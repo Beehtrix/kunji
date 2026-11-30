@@ -323,12 +323,16 @@ def use(ref: str = typer.Argument(..., help="provider:model to use by default"))
     success(f"Default model is now {spec.id}:{model}")
 
 
+def _json_number(value: float) -> float | None:
+    return value if math.isfinite(value) else None
+
+
 def _model_json(catalog: Catalog, spec: ProviderSpec, model: str) -> dict:
     price = catalog.price_for(spec.id, model, spec.openrouter_prefix)
     return {
         "id": model,
-        "input_usd_per_1m": None if price is None else price.input,
-        "output_usd_per_1m": None if price is None else price.output,
+        "input_usd_per_1m": None if price is None else _json_number(price.input),
+        "output_usd_per_1m": None if price is None else _json_number(price.output),
         "price_source": None if price is None else price.source,
     }
 
@@ -372,7 +376,8 @@ def models(
     catalog = Catalog(cfg)
     shown = [m for m in found if search.lower() in m.lower()]
     if as_json:
-        print(json.dumps([_model_json(catalog, spec, m) for m in shown[:limit]], indent=2))
+        payload = [_model_json(catalog, spec, m) for m in shown[:limit]]
+        print(json.dumps(payload, indent=2, allow_nan=False))
         return
     current = cfg.provider_entry(spec.id).get("default_model")
     rows = []
