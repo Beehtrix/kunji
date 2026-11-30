@@ -120,13 +120,15 @@ def test_usage_json_is_parseable_and_numeric():
     result = runner.invoke(app, ["usage", "--json", "-d", "30"])
 
     assert result.exit_code == 0
-    data = json.loads(result.output)
+    assert result.stderr == ""
+    data = json.loads(result.stdout)
     assert data["days"] == 30
     assert data["totals"] == {
         "requests": 2,
         "input_tokens": 110,
         "output_tokens": 55,
         "cost_usd": 0.25,
+        "today_usd": 0.25,
         "unknown_cost_requests": 1,
     }
     assert data["models"] == [
@@ -147,7 +149,25 @@ def test_usage_json_with_no_usage_is_empty():
 
     result = runner.invoke(app, ["usage", "--json"])
 
-    data = json.loads(result.output)
+    assert result.exit_code == 0
+    data = json.loads(result.stdout)
     assert data["days"] == 7
     assert data["models"] == []
     assert data["totals"]["cost_usd"] == 0
+    assert data["totals"]["today_usd"] == 0
+
+
+def test_usage_json_clamps_days_and_skips_non_finite_costs():
+    import json
+
+    from kunji import usage
+
+    usage.record("openai", "gpt-x", 1, 1, float("inf"))
+
+    result = runner.invoke(app, ["usage", "--json", "-d", "0"])
+
+    assert result.exit_code == 0
+    data = json.loads(result.stdout)
+    assert data["days"] == 1
+    assert data["models"][0]["cost_usd"] is None
+    assert data["totals"]["cost_usd"] is None

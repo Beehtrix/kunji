@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import platform
 import sys
@@ -952,14 +953,19 @@ def history_delete(
 # Usage & budget -----------------------------------------------------------------
 
 
-def _usage_json(days: int, rows: list[ledger.Row]) -> dict:
+def _json_number(value: float) -> float | None:
+    return round(value, 8) if math.isfinite(value) else None
+
+
+def _usage_json(days: int, rows: list[ledger.Row], today_usd: float) -> dict:
     return {
         "days": days,
         "totals": {
             "requests": sum(r.requests for r in rows),
             "input_tokens": sum(r.input_tokens for r in rows),
             "output_tokens": sum(r.output_tokens for r in rows),
-            "cost_usd": round(sum(r.cost_usd for r in rows), 8),
+            "cost_usd": _json_number(sum(r.cost_usd for r in rows)),
+            "today_usd": _json_number(today_usd),
             "unknown_cost_requests": sum(r.unknown_cost for r in rows),
         },
         "models": [
@@ -969,7 +975,7 @@ def _usage_json(days: int, rows: list[ledger.Row]) -> dict:
                 "requests": r.requests,
                 "input_tokens": r.input_tokens,
                 "output_tokens": r.output_tokens,
-                "cost_usd": round(r.cost_usd, 8),
+                "cost_usd": _json_number(r.cost_usd),
                 "unknown_cost_requests": r.unknown_cost,
             }
             for r in rows
@@ -983,11 +989,13 @@ def usage_cmd(
     as_json: bool = typer.Option(False, "--json", help="Print JSON for scripts (costs in USD)."),
 ) -> None:
     """Tokens and cost per model (tracked locally, never uploaded)."""
-    cfg = load_config()
+    days = max(days, 1)
     rows_data = ledger.summary(days)
     if as_json:
-        print(json.dumps(_usage_json(days, rows_data), indent=2))
+        payload = _usage_json(days, rows_data, ledger.spent_today_usd())
+        print(json.dumps(payload, indent=2, allow_nan=False))
         return
+    cfg = load_config()
     rows = [
         [
             r.provider,
