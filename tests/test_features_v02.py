@@ -290,6 +290,7 @@ def test_home_usage_menu_shows_table_not_json(monkeypatch, action, days):
     calls = []
     monkeypatch.setattr(home_mod, "select", lambda *a, **k: action)
     monkeypatch.setattr("kunji.cli.usage_cmd", lambda *a, **k: calls.append((a, k.get("as_json"))))
+    monkeypatch.setattr(home_mod.checkin, "check_updates_in_background", lambda cfg: None)
     home_mod.Home().do_usage()
     assert calls == [((days,), False)]
 
