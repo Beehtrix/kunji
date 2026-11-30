@@ -317,11 +317,22 @@ def use(
     """Set your default model, or show it when no model is given."""
     cfg = load_config()
     if not ref:
-        current = str(cfg.get("default_model") or "").strip()
-        if not current:
+        raw = cfg.get("default_model")
+        if not raw:
             warn("No default model yet.", "Set one: kunji use provider:model")
             return
-        get_console().print(Text.assemble(("Default model: ", "k.dim"), (current, "k.accent")))
+        if not isinstance(raw, str) or not raw.strip() or not raw.isprintable():
+            warn("Saved default model is invalid.", "Set one again: kunji use provider:model")
+            return
+        current = raw.strip()
+        try:
+            resolve_ref(cfg, current)
+        except ProviderError as exc:
+            warn(exc.message, exc.hint)
+            return
+        get_console().print(
+            Capped(Text.assemble(("Default model: ", "k.dim"), (current, "k.accent")))
+        )
         hint("  Change it: kunji use provider:model")
         return
     spec, model = resolve_ref(cfg, ref)

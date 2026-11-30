@@ -251,3 +251,23 @@ def test_use_without_argument_shows_current_default():
     assert "Default model: anthropic:claude-sonnet-4-5" in shown.output
     assert "Change it: kunji use provider:model" in shown.output
     assert Config.load().get("default_model") == "anthropic:claude-sonnet-4-5"
+
+
+def test_use_without_argument_rejects_unusable_defaults():
+    from kunji.config import Config
+
+    cfg = Config.load()
+    cfg.set("default_model", "openai:\x1b]0;pwned\x07")
+    cfg.save()
+    escaped = runner.invoke(app, ["use"])
+    assert escaped.exit_code == 0
+    assert "\x1b" not in escaped.output
+    assert "Saved default model is invalid" in escaped.output
+
+    cfg = Config.load()
+    cfg.set("default_model", "nosuchprovider:some-model")
+    cfg.save()
+    removed = runner.invoke(app, ["use"])
+    assert removed.exit_code == 0
+    assert "Default model:" not in removed.output
+    assert "! " in removed.output
