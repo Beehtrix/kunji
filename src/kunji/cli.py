@@ -309,9 +309,21 @@ def compare(
 
 
 @app.command()
-def use(ref: str = typer.Argument(..., help="provider:model to use by default")) -> None:
-    """Set your default model."""
+def use(
+    ref: str = typer.Argument(
+        None, help="provider:model to use by default. Leave out to show the current default."
+    ),
+) -> None:
+    """Set your default model, or show it when no model is given."""
     cfg = load_config()
+    if not ref:
+        current = str(cfg.get("default_model") or "").strip()
+        if not current:
+            warn("No default model yet.", "Set one: kunji use provider:model")
+            return
+        get_console().print(Text.assemble(("Default model: ", "k.dim"), (current, "k.accent")))
+        hint("  Change it: kunji use provider:model")
+        return
     spec, model = resolve_ref(cfg, ref)
     if spec.needs_key and not key_for(spec)[0]:
         warn(f"No API key for {spec.name} yet.", f"Add one: kunji keys add {spec.id}")
