@@ -283,6 +283,17 @@ def test_home_menu_choices_adapt_to_setup():
             assert hasattr(home, f"do_{value}"), value
 
 
+@pytest.mark.parametrize("action, days", [("week", 7), ("month", 30)])
+def test_home_usage_menu_shows_table_not_json(monkeypatch, action, days):
+    from kunji import home as home_mod
+
+    calls = []
+    monkeypatch.setattr(home_mod, "select", lambda *a, **k: action)
+    monkeypatch.setattr("kunji.cli.usage_cmd", lambda *a, **k: calls.append((a, k.get("as_json"))))
+    home_mod.Home().do_usage()
+    assert calls == [((days,), False)]
+
+
 def test_plain_kunji_without_tty_shows_welcome():
     result = runner.invoke(app, [])
     assert result.exit_code == 0 and "kunji keys add" in result.output

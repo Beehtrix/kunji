@@ -432,9 +432,9 @@ class Home:
             ],
         )
         if action == "week":
-            self.run_safely(cli.usage_cmd, 7)
+            self.run_safely(cli.usage_cmd, 7, as_json=False)
         elif action == "month":
-            self.run_safely(cli.usage_cmd, 30)
+            self.run_safely(cli.usage_cmd, 30, as_json=False)
         elif action == "budgets":
             self.run_safely(cli.budget_show)
         elif action in ("set", "clear"):
