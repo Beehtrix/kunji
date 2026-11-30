@@ -20,7 +20,7 @@ from kunji.catalog import Catalog, fmt_money, refresh
 from kunji.config import DEFAULTS, Config, ConfigError, coerce, config_path, data_dir
 from kunji.keystore import KeyStoreError, mask
 from kunji.providers import Message, ProviderError, make_provider, resolve_ref
-from kunji.providers.registry import all_specs, get_spec, key_for, valid_provider_id
+from kunji.providers.registry import ProviderSpec, all_specs, get_spec, key_for, valid_provider_id
 from kunji.ui import (
     Capped,
     Card,
@@ -323,11 +323,22 @@ def use(ref: str = typer.Argument(..., help="provider:model to use by default"))
     success(f"Default model is now {spec.id}:{model}")
 
 
+def _model_json(catalog: Catalog, spec: ProviderSpec, model: str) -> dict:
+    price = catalog.price_for(spec.id, model, spec.openrouter_prefix)
+    return {
+        "id": model,
+        "input_usd_per_1m": None if price is None else price.input,
+        "output_usd_per_1m": None if price is None else price.output,
+        "price_source": None if price is None else price.source,
+    }
+
+
 @app.command()
 def models(
     provider: str = typer.Argument(None, help="Provider id (default: your current provider)."),
     search: str = typer.Option("", "--search", "-q", help="Filter by text."),
     limit: int = typer.Option(50, "--limit", "-n", help="Max rows to show."),
+    as_json: bool = typer.Option(False, "--json", help="Print JSON for scripts (prices in USD)."),
 ) -> None:
     """List models a provider offers (fetched live with your key)."""
     if limit <= 0:
@@ -343,20 +354,26 @@ def models(
         error("Which provider?", "Usage: kunji models openai")
         raise typer.Exit(2)
     spec = get_spec(cfg, pid)
-    with Steps() as steps:
-        provider_obj = make_provider(spec)
-        try:
-            found = steps.run(
-                f"Fetching models from {spec.name}",
-                provider_obj.list_models,
-                done=lambda m: f"{len(m)} models",
-            )
-        finally:
-            provider_obj.close()
+    provider_obj = make_provider(spec)
+    try:
+        if as_json:
+            found = provider_obj.list_models()
+        else:
+            with Steps() as steps:
+                found = steps.run(
+                    f"Fetching models from {spec.name}",
+                    provider_obj.list_models,
+                    done=lambda m: f"{len(m)} models",
+                )
+    finally:
+        provider_obj.close()
     save_models_cache(spec.id, found)
     refresh(cfg)
     catalog = Catalog(cfg)
     shown = [m for m in found if search.lower() in m.lower()]
+    if as_json:
+        print(json.dumps([_model_json(catalog, spec, m) for m in shown[:limit]], indent=2))
+        return
     current = cfg.provider_entry(spec.id).get("default_model")
     rows = []
     for m in shown[:limit]:
