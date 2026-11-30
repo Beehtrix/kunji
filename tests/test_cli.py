@@ -1,4 +1,5 @@
 import httpx
+import pytest
 from typer.testing import CliRunner
 
 from kunji import __version__, keystore
@@ -238,8 +239,6 @@ def test_models_json_nulls_non_finite_prices(monkeypatch):
 
 
 def test_use_without_argument_shows_current_default():
-    from kunji.config import Config
-
     empty = runner.invoke(app, ["use"])
     assert empty.exit_code == 0
     assert "No default model yet" in empty.output
@@ -254,8 +253,6 @@ def test_use_without_argument_shows_current_default():
 
 
 def test_use_without_argument_rejects_unusable_defaults():
-    from kunji.config import Config
-
     cfg = Config.load()
     cfg.set("default_model", "openai:\x1b]0;pwned\x07")
     cfg.save()
@@ -271,3 +268,18 @@ def test_use_without_argument_rejects_unusable_defaults():
     assert removed.exit_code == 0
     assert "Default model:" not in removed.output
     assert "! " in removed.output
+
+
+@pytest.mark.parametrize("width", [40, 200])
+def test_use_default_line_fits_terminal_width(console_at, width):
+    cfg = Config.load()
+    cfg.set("default_model", "anthropic:" + "m" * 120)
+    cfg.save()
+    console = console_at(width)
+
+    result = runner.invoke(app, ["use"])
+
+    assert result.exit_code == 0
+    lines = console.export_text(styles=False, clear=False).splitlines()
+    assert any("Default model:" in line for line in lines)
+    assert all(len(line) <= width for line in lines), lines
