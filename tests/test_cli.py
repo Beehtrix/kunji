@@ -107,3 +107,47 @@ def test_models_rejects_non_positive_limit():
 
         assert result.exit_code == 2
         assert "greater than 0" in result.output
+
+
+def test_usage_json_is_parseable_and_numeric():
+    import json
+
+    from kunji import usage
+
+    usage.record("openai", "gpt-x", 100, 50, 0.25)
+    usage.record("openai", "gpt-x", 10, 5, None)
+
+    result = runner.invoke(app, ["usage", "--json", "-d", "30"])
+
+    assert result.exit_code == 0
+    data = json.loads(result.output)
+    assert data["days"] == 30
+    assert data["totals"] == {
+        "requests": 2,
+        "input_tokens": 110,
+        "output_tokens": 55,
+        "cost_usd": 0.25,
+        "unknown_cost_requests": 1,
+    }
+    assert data["models"] == [
+        {
+            "provider": "openai",
+            "model": "gpt-x",
+            "requests": 2,
+            "input_tokens": 110,
+            "output_tokens": 55,
+            "cost_usd": 0.25,
+            "unknown_cost_requests": 1,
+        }
+    ]
+
+
+def test_usage_json_with_no_usage_is_empty():
+    import json
+
+    result = runner.invoke(app, ["usage", "--json"])
+
+    data = json.loads(result.output)
+    assert data["days"] == 7
+    assert data["models"] == []
+    assert data["totals"]["cost_usd"] == 0
