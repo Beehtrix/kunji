@@ -975,8 +975,9 @@ def prompts_export(
     output: str = typer.Option(None, "--output", "-o", help="Write to this file, not the screen."),
 ) -> None:
     """Print your prompts as TOML to share them. Redirect it: > my-prompts.toml"""
+    import tempfile
+
     from kunji import prompts
-    from kunji.config import atomic_write
 
     try:
         text = prompts.export_toml(names or [])
@@ -989,7 +990,19 @@ def prompts_export(
             "Export fewer prompts at a time: kunji prompts export <name> ...",
         )
     if output:
-        atomic_write(Path(output), text.encode("utf-8"))  # 0600, like your prompt files
+        # Private (0600) like your prompt files, but leave the folder's permissions alone:
+        # it may be a shared project folder. Only a missing folder is created.
+        target = Path(output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".tmp-", suffix=target.suffix)
+        try:
+            with os.fdopen(fd, "wb") as fh:  # mkstemp creates the file as 0600
+                fh.write(text.encode("utf-8"))
+            os.replace(tmp, target)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
         success(f"Exported to {output}")
     else:
         print(text, end="")

@@ -49,6 +49,18 @@ def test_export_output_is_private(tmp_path):
     assert set(prompts.parse_bundle(out.read_text(encoding="utf-8"))) == {"a"}
 
 
+@pytest.mark.skipif(os.name != "posix", reason="file modes are POSIX only")
+def test_export_leaves_existing_directory_permissions(tmp_path):
+    prompts.save("a", "x {input}")
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o755)
+    result = runner.invoke(app, ["prompts", "export", "-o", str(shared / "p.toml")])
+    assert result.exit_code == 0, result.output
+    assert stat.S_IMODE(shared.stat().st_mode) == 0o755
+    assert stat.S_IMODE((shared / "p.toml").stat().st_mode) == 0o600
+
+
 def test_export_errors():
     assert runner.invoke(app, ["prompts", "export"]).exit_code == 1  # none of yours
     prompts.save("a", "x")
