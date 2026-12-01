@@ -109,6 +109,7 @@ Chats are stored only on your computer. Stop saving with
 | Command | What it does |
 | --- | --- |
 | `kunji usage` | Tokens and cost per model for the last 7 days (`-d 30` for a month) |
+| `kunji usage --provider groq` / `--model gpt-4o-mini` | Only the rows for that provider and/or model, with totals (including Today) for just those rows. Use both together, with `-d`, and with `--json`, `--csv` or `--by day`. Matching ignores case; an unknown provider id is an error that lists the known ones |
 | `kunji usage --by day` | One row per day (requests, tokens, cost) with a ▇ bar so you can see trends. Days with no usage show 0, dates are your local dates. The bar is scaled by cost, and any day with requests gets at least one block. If no cost in the window is known, the bar is scaled by request count instead, so it shows volume, not spend. The bar and token columns hide on narrow terminals. Works with `-d 30`; not combinable with `--json` or `--csv` |
 | `kunji usage --json` | Same data as JSON for scripts; costs are numeric USD (`-d 30 --json` works too) |
 | `kunji usage --csv` | One row per request for spreadsheets: ISO 8601 local time, provider, model, tokens, `cost_usd`, cost in your display currency, `estimated`. Unknown prices leave the cost cells empty. Example: `kunji usage --csv -d 30 > ai-costs.csv` (not combinable with `--json`) |

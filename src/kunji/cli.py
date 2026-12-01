@@ -1157,7 +1157,9 @@ def _csv_text(value: object) -> str:
     return text
 
 
-def _usage_csv(days: int, cfg: Config) -> bytes:
+def _usage_csv(
+    days: int, cfg: Config, provider: str | None = None, model: str | None = None
+) -> bytes:
     currency = str(cfg.get("display.currency", "USD")).upper()
     buf = io.StringIO(newline="")
     writer = csv.writer(buf, lineterminator="\r\n")
@@ -1174,7 +1176,8 @@ def _usage_csv(days: int, cfg: Config) -> bytes:
         ]
     )
     for item in sorted(
-        ledger.entries(ledger.window_start(days)), key=lambda i: float(i.get("ts", 0))
+        ledger.entries(ledger.window_start(days), provider, model),
+        key=lambda i: float(i.get("ts", 0)),
     ):
         ts = datetime.fromtimestamp(float(item.get("ts", 0))).astimezone()
         cost = item.get("cost")
@@ -1204,9 +1207,14 @@ def _usage_bar(value: float, peak: float) -> str:
     return "▇" * max(1, round(BAR_WIDTH * value / peak))
 
 
-def _usage_by_day(days: int) -> None:
+def _usage_filter_text(provider: str | None, model: str | None) -> str:
+    parts = ([f"provider {provider}"] if provider else []) + ([f"model {model}"] if model else [])
+    return "".join(f" · {part}" for part in parts)
+
+
+def _usage_by_day(days: int, provider: str | None = None, model: str | None = None) -> None:
     cfg = load_config()
-    rows_data = ledger.daily(days)
+    rows_data = ledger.daily(days, provider, model)
     costs = [r.cost_usd for r in rows_data]
     # With no known prices at all, scale the bar by request count instead.
     by_cost = any(c > 0 for c in costs)
@@ -1238,8 +1246,9 @@ def _usage_by_day(days: int) -> None:
                 Column("Trend", priority=5, min_width=BAR_WIDTH),
             ],
             rows,
-            title=f"Usage by day · last {days} day{'s' if days != 1 else ''}",
-            empty="No usage yet.",
+            title=f"Usage by day · last {days} day{'s' if days != 1 else ''}"
+            + _usage_filter_text(provider, model),
+            empty="No usage matches those filters." if provider or model else "No usage yet.",
         )
     )
     total = sum(costs)
@@ -1247,7 +1256,7 @@ def _usage_by_day(days: int) -> None:
         Strip(
             [
                 ("Total", fmt_money(cfg, total), 0),
-                ("Today", fmt_money(cfg, ledger.spent_today_usd()), 1),
+                ("Today", fmt_money(cfg, ledger.spent_today_usd(provider, model)), 1),
                 ("Requests", f"{sum(r.requests for r in rows_data):,}", 2),
             ],
             title="Totals",
@@ -1268,9 +1277,15 @@ def usage_cmd(
         False, "--csv", help="Print one CSV row per request for spreadsheets."
     ),
     by: str = typer.Option("model", "--by", help="Group rows by 'model' or by 'day'."),
+    provider: str = typer.Option(None, "--provider", help="Only this provider, e.g. groq."),
+    model: str = typer.Option(None, "--model", help="Only this model id, e.g. gpt-4o-mini."),
 ) -> None:
     """Tokens and cost per model or per day (tracked locally, never uploaded)."""
     days = max(days, 1)
+    provider = (provider or "").strip().lower() or None
+    model = (model or "").strip() or None
+    if provider:
+        get_spec(load_config(), provider)
     by = by.strip().lower()
     if by not in ("model", "day"):
         error(f"Unknown --by value '{by}'.", "Use --by model or --by day.")
@@ -1283,15 +1298,15 @@ def usage_cmd(
         raise typer.Exit(2)
     if as_csv:
         sys.stdout.flush()
-        sys.stdout.buffer.write(_usage_csv(days, load_config()))
+        sys.stdout.buffer.write(_usage_csv(days, load_config(), provider, model))
         sys.stdout.buffer.flush()
         return
     if by == "day":
-        _usage_by_day(days)
+        _usage_by_day(days, provider, model)
         return
-    rows_data = ledger.summary(days)
+    rows_data = ledger.summary(days, provider, model)
     if as_json:
-        payload = _usage_json(days, rows_data, ledger.spent_today_usd())
+        payload = _usage_json(days, rows_data, ledger.spent_today_usd(provider, model))
         print(json.dumps(payload, indent=2, allow_nan=False))
         return
     cfg = load_config()
@@ -1317,8 +1332,9 @@ def usage_cmd(
                 Column("Cost", min_width=8, justify="right"),
             ],
             rows,
-            title=f"Usage · last {days} day{'s' if days != 1 else ''}",
-            empty="No usage yet.",
+            title=f"Usage · last {days} day{'s' if days != 1 else ''}"
+            + _usage_filter_text(provider, model),
+            empty="No usage matches those filters." if provider or model else "No usage yet.",
         )
     )
     total = sum(r.cost_usd for r in rows_data)
@@ -1326,7 +1342,7 @@ def usage_cmd(
         Strip(
             [
                 ("Total", fmt_money(cfg, total), 0),
-                ("Today", fmt_money(cfg, ledger.spent_today_usd()), 1),
+                ("Today", fmt_money(cfg, ledger.spent_today_usd(provider, model)), 1),
                 ("Requests", f"{sum(r.requests for r in rows_data):,}", 2),
             ],
             title="Totals",
