@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from typing import Any
 
 import httpx
 
@@ -47,10 +48,17 @@ class OpenAICompatProvider(Provider):
                 ids.append(str(model_id).removeprefix("models/"))
         return sorted(set(ids))
 
-    def _body(self, model, messages, system, max_tokens, include_usage) -> dict:
-        msgs = [{"role": "system", "content": system}] if system else []
+    def _body(
+        self,
+        model: str,
+        messages: list[Message],
+        system: str,
+        max_tokens: int,
+        include_usage: bool,
+    ) -> dict[str, Any]:
+        msgs: list[dict[str, Any]] = [{"role": "system", "content": system}] if system else []
         msgs += [{"role": m.role, "content": m.content} for m in messages]
-        body: dict = {"model": model, "messages": msgs, "stream": True}
+        body: dict[str, Any] = {"model": model, "messages": msgs, "stream": True}
         # OpenAI's newer models require max_completion_tokens; others use max_tokens.
         body["max_completion_tokens" if self.spec.id == "openai" else "max_tokens"] = max_tokens
         if include_usage:
