@@ -1028,6 +1028,82 @@ def test_config_price_with_dotted_model_name(tmp_path, monkeypatch):
     assert Config.load().data["pricing"] == {"openai:gpt-4.1": {"output": 8}}
 
 
+def _compare_json_run(monkeypatch, extra=()):
+    import json
+
+    from kunji import compare as compare_mod
+
+    calls = []
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret-key-123456")
+
+    def handler(request):
+        body = json.loads(request.content)
+        calls.append(body["model"])
+        if body["model"] == "bad":
+            return httpx.Response(401, json={"error": {"message": "bad key sk-secret-key-123456"}})
+        return httpx.Response(
+            200,
+            content=(
+                b'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n'
+                b'data: {"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":3}}\n\n'
+                b"data: [DONE]\n\n"
+            ),
+        )
+
+    real = compare_mod.stream_turn
+
+    def patched(*args, **kwargs):
+        return real(*args, transport=httpx.MockTransport(handler), record=False, **kwargs)
+
+    monkeypatch.setattr(compare_mod, "stream_turn", patched)
+    result = runner.invoke(
+        app, ["compare", "hi", "there", "-m", "openai:good", "-m", "openai:bad", "--json", *extra]
+    )
+    return result, calls
+
+
+def test_compare_json_two_models_one_fails(monkeypatch):
+    import json
+
+    result, calls = _compare_json_run(monkeypatch)
+    assert result.exit_code == 0
+    data = json.loads(result.output)  # the whole output is the JSON, nothing else
+    assert sorted(calls) == ["bad", "good"]
+    assert data["prompt"] == "hi there"
+    good, bad = data["models"]
+    assert [good["model"], bad["model"]] == ["openai:good", "openai:bad"]
+    assert [good["requested"], bad["requested"]] == ["openai:good", "openai:bad"]
+    assert good["ok"] is True and good["error"] is None
+    assert good["answer"] == "Hello"
+    assert (good["input_tokens"], good["output_tokens"]) == (7, 3)
+    assert good["elapsed_seconds"] >= 0 and good["cost_usd"] is None  # no price known
+    assert bad["ok"] is False and bad["answer"] is None
+    assert bad["error"] and "sk-secret-key-123456" not in result.output
+    assert bad["elapsed_seconds"] is None and bad["cost_usd"] is None
+
+
+def test_compare_json_provider_only_ref_reports_resolved_model(monkeypatch):
+    import json
+
+    cfg = Config.load()
+    cfg.set("providers.openai.default_model", "good")
+    cfg.save()
+    result, calls = _compare_json_run(monkeypatch, extra=("-m", "openai"))
+    entries = json.loads(result.output)["models"]
+    assert calls.count("good") == 2
+    assert entries[2]["requested"] == "openai"
+    assert entries[2]["model"] == "openai:good"
+
+
+def test_compare_json_unknown_provider_is_an_error_entry(monkeypatch):
+    import json
+
+    result = runner.invoke(app, ["compare", "hi", "-m", "nope:x", "--json"])
+    assert result.exit_code == 0
+    entry = json.loads(result.output)["models"][0]
+    assert entry["ok"] is False and entry["error"]
+
+
 def test_keys_list_survives_naive_added_timestamp():
     from kunji.config import config_path
 

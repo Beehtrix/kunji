@@ -43,6 +43,7 @@ all its options.
 | `/prompts` | List saved prompts |
 | `/history` or `/history docker` | Recent chats, or search them |
 | `/cost` | What this chat and today have cost |
+| `/tokens` | Roughly how many tokens the next message sends, and what that input costs |
 | `/system You are concise.` | Set the system prompt (`/system off` clears it) |
 | `/retry` | Ask again for a new answer |
 | `/edit` | Edit your last message in your editor (`$VISUAL` or `$EDITOR`), then resend it |
@@ -98,6 +99,7 @@ Chats are stored only on your computer. Stop saving with
 | Command | What it does |
 | --- | --- |
 | `kunji compare "Explain recursion" -m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile` | Same prompt, several models; shows the fastest and cheapest |
+| `kunji compare "Explain recursion" -m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile --json` | Same comparison as one JSON object for scripts and small evals: per model `model` (the `provider:model` that answered), `requested` (what you passed to `-m`), `ok`, `answer`, `error`, `elapsed_seconds`, `input_tokens`, `output_tokens`, `tokens_estimated`, `cost_usd` (USD, `null` when unknown), `interrupted`. No live screen. A model that fails gets `"ok": false` and an `error` (never a key); the command still exits 0 |
 | `kunji models openai` | List a provider's models with prices |
 | `kunji models openai --json` | Same list as JSON for scripts (prices in USD per 1M tokens, `null` when unknown) |
 | `kunji use anthropic:claude-sonnet-4-5` | Set your default model (`kunji use` on its own shows the current one) |

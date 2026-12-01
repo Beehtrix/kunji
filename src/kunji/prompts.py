@@ -112,6 +112,18 @@ BUILTIN: dict[str, Prompt] = {
             "{input}",
             builtin=True,
         ),
+        Prompt(
+            "docstring",
+            "Add docstrings and comments to code, leaving the logic unchanged",
+            "Add clear documentation to the code below, in the usual style for its language "
+            "(Python docstrings, JSDoc, Go doc comments, Javadoc, and so on). Document every "
+            "public function, class and module: what it does, its parameters, return value and "
+            "errors it raises. Add short comments only where the code is hard to follow. "
+            "Keep existing comments that are still accurate. Do not change the logic, names, "
+            "formatting or behavior of the code. Reply with the complete updated code only, "
+            "in one code block, with no explanation.\n\n{input}",
+            builtin=True,
+        ),
     )
 }
 

@@ -467,6 +467,7 @@ class ChatSession:
         "/models": "cmd_models",
         "/system": "cmd_system",
         "/cost": "cmd_cost",
+        "/tokens": "cmd_tokens",
         "/retry": "cmd_retry",
         "/edit": "cmd_edit",
         "/copy": "cmd_copy",
@@ -603,6 +604,27 @@ class ChatSession:
         self.console.print(Strip(rows, title="Cost"))
         if price is None:
             hint("  No known price for this model. Set one: see docs/CONFIG.md (pricing)")
+
+    def cmd_tokens(self, _: str) -> None:
+        tokens = self.conversation_tokens()
+        if self.pending:
+            tokens += estimate_tokens(attachments.with_files("", self.pending))
+        if tokens <= 0:
+            hint("  Nothing in this conversation yet.")
+            return
+        line = f"  ~{tokens:,} tokens in this conversation"
+        price = self.catalog.price_for(self.spec.id, self.model, self.spec.openrouter_prefix)
+        if price is None:
+            line += " · price unknown"
+        else:
+            cost = tokens * price.input / 1_000_000
+            line += f" · next message input ≈ {fmt_money(self.cfg, cost)}"
+        hint(line)
+        limit = self.catalog.context_for(self.spec.id, self.model, self.spec.openrouter_prefix)
+        if limit:
+            share = tokens * 100 // limit
+            hint(f"  {'<1' if share < 1 else share}% of the model's context window")
+        hint("  Tip: /new starts a fresh conversation")
 
     def cmd_retry(self, _: str) -> None:
         if not self.messages:
