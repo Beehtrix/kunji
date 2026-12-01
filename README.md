@@ -129,7 +129,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `kunji models [provider]` | Live model list with prices |
 | `kunji use provider:model` | Set your default model |
 | `kunji providers` | Supported providers; `providers add` for custom servers |
-| `kunji usage` | Tokens and cost per model (stored locally only); `--by day` for daily spend with a bar chart; `--json` or `--csv` for scripts and spreadsheets |
+| `kunji usage` | Tokens and cost per model (stored locally only); `--by day` for a daily table with a bar chart (table only, no `--json` or `--csv`); `--json` or `--csv` for scripts and spreadsheets (per model and per request). If no cost is known, the bar shows request count |
 | `kunji budget set <provider\|all> <amount>` | Daily spending limit |
 | `kunji config show` / `set` / `path` | Settings |
 | `kunji doctor` | Check Python, config, keychain and providers |
