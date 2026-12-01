@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Homebrew formula.** `packaging/homebrew/kunji.rb` is ready for a tap, so macOS and Linux
+  users will be able to run `brew install testwithsuraj/tap/kunji` once the tap repository is
+  published. Until then, the other install methods work as before.
 - **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
   `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
   save and close, the last question and its answer are replaced and the edited message is sent.

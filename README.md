@@ -94,6 +94,7 @@ don't have it) in its own folder, and adds `kunji` to your PATH. Open a new term
 | uv | `uv tool install kunji` |
 | pipx | `pipx install kunji` |
 | pip (Python 3.11+) | `python -m pip install kunji` (Windows: `py -m pip install kunji`) |
+| Homebrew (once the tap exists) | `brew install testwithsuraj/tap/kunji` |
 | Single file, no install | `kunji-windows-x64.exe` or `kunji-linux-x64` from the [latest release](https://github.com/testwithsuraj/kunji/releases/latest) |
 
 With pip, if `kunji` isn't found afterwards ("not recognized" / "command not found"), pip put
@@ -102,7 +103,8 @@ above. The command is lowercase: `kunji`.
 
 </details>
 
-`winget`, Scoop and Homebrew packages are on the [roadmap](ROADMAP.md).
+`winget` and Scoop packages are on the [roadmap](ROADMAP.md). The Homebrew formula is in
+[packaging/homebrew](packaging/homebrew/) and will be installable once the tap repository is published.
 
 ## Quick start
 
