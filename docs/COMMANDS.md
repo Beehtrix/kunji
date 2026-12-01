@@ -45,6 +45,7 @@ all its options.
 | `/cost` | What this chat and today have cost |
 | `/system You are concise.` | Set the system prompt (`/system off` clears it) |
 | `/retry` | Ask again for a new answer |
+| `/retry openai:gpt-4o` | Ask again with that model for this one answer, then go back to the current model |
 | `/new` | Start a fresh conversation |
 | `/save notes.md` | Export this chat as a Markdown file |
 | `/help` | All commands and shortcuts |

@@ -43,6 +43,7 @@ Type `/` to see them all. The most useful ones:
 | `@explain …` | Use a saved prompt ([more](/docs/guides/saved-prompts/)) |
 | `/cost` | What this chat and today have cost |
 | `/retry` | Get a new answer to your last message |
+| `/retry openai:gpt-4o` | Get a second opinion from another model for this one answer (Tab completes) |
 | `/new` | Start a fresh conversation |
 | `/save notes.md` | Export the chat as Markdown |
 

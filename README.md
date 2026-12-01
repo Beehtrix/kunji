@@ -147,7 +147,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `@name text` | Use a saved prompt, e.g. `@explain this error` |
 | `/prompts` · `/history` | List saved prompts · recent chats |
 | `/system …` | Set the system prompt |
-| `/retry` · `/new` / `/clear` · `/save [file]` | Regenerate · new conversation · export markdown |
+| `/retry [provider:model]` · `/new` / `/clear` · `/save [file]` | Regenerate (optionally with another model, once) · new conversation · export markdown |
 | `/copy` | Copy the latest assistant response to the clipboard |
 | `/exit` · `/quit` · `/q` | Leave the chat |
 | `enter` · `alt+enter` / `ctrl+j` | Send · new line |

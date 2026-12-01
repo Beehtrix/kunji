@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`/retry` with another model.** `/retry openai:gpt-4o` asks your last question again with
+  that model for this one answer, then goes back to your current model. The answer line and the
+  cost show the model that answered. An unknown model or a missing key is reported and your
+  chat is left as it was. This one-off request does not use your fallback models. Tab completes
+  the model name.
 - **`@grammar` saved prompt.** `kunji @grammar "their going to the market tomorow"` returns the
   text with spelling and grammar fixed, keeping your meaning and tone, and nothing else. It is
   listed by `kunji prompts`.

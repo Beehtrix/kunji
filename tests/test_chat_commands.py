@@ -124,3 +124,67 @@ def test_copy_handles_unavailable_clipboard(console_at, monkeypatch):
     output = console.export_text(styles=False)
     assert "Could not copy to the clipboard." in output
     assert "Copied the latest assistant response" not in output
+
+
+def _retry_session(monkeypatch, seen):
+    import httpx
+
+    import kunji.engine as engine
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(
+            200, content=b'data: {"choices":[{"delta":{"content":"again"}}]}\n\ndata: [DONE]\n\n'
+        )
+
+    real = engine.make_provider
+    monkeypatch.setattr(
+        engine,
+        "make_provider",
+        lambda spec, **kw: real(spec, transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    session = ChatSession(cfg)
+    session.messages = [Message("user", "hi"), Message("assistant", "old")]
+    return session
+
+
+def test_retry_with_model_answers_once_with_it(console_at, monkeypatch):
+    from kunji import usage
+
+    console = console_at(120)
+    seen = []
+    session = _retry_session(monkeypatch, seen)
+    session.command("/retry groq:llama-3.3-70b-versatile")
+    assert [m.content for m in session.messages] == ["hi", "again"]
+    assert "api.groq.com" in seen[0]
+    assert "llama-3.3-70b-versatile" in console.export_text(styles=False, clear=False)
+    assert usage.spent_today_usd("groq") is not None
+    assert session.ref == "ollama:llama"  # back to the current model
+    session.command("/retry")
+    assert "api.groq.com" not in seen[1]
+
+
+def test_retry_with_bad_model_changes_nothing(console_at, monkeypatch):
+    console = console_at(120)
+    seen = []
+    session = _retry_session(monkeypatch, seen)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    for arg in ("nonsense:x", "openai:gpt-4o"):
+        session.command("/retry " + arg)
+    assert [m.content for m in session.messages] == ["hi", "old"]
+    assert seen == []
+    assert "No API key" in console.export_text(styles=False, clear=False)
+
+
+def test_retry_completes_model_names():
+    from prompt_toolkit.completion import CompleteEvent
+    from prompt_toolkit.document import Document
+
+    from kunji.ui.input import SlashCompleter
+
+    completer = SlashCompleter(lambda: ["groq:llama-3.3-70b-versatile"], lambda: [])
+    got = list(completer.get_completions(Document("/retry groq"), CompleteEvent()))
+    assert [c.text for c in got] == ["groq:llama-3.3-70b-versatile"]

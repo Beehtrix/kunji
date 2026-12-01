@@ -324,14 +324,22 @@ class ChatSession:
         hint(f"  Using @{prompt.name}: {prompt.description}")
         self.send(content, title=line)
 
-    def send(self, text: str, already_added: bool = False, title: str | None = None) -> None:
-        if not self.budget_allows(self.spec):
+    def send(
+        self,
+        text: str,
+        already_added: bool = False,
+        title: str | None = None,
+        using: tuple[ProviderSpec, str] | None = None,
+    ) -> None:
+        """Send a message. `using` answers this one turn with another model (no fallbacks)."""
+        spec, model = using or (self.spec, self.model)
+        if not self.budget_allows(spec):
             return
         attached = list(self.pending)
         if not already_added:
             self.messages.append(Message("user", attachments.with_files(text, attached)))
-        self.warn_context()
-        result = self._answer_with_fallback()
+        self.warn_context(spec, model)
+        result = self._answer_with_fallback(using) if using else self._answer_with_fallback()
         if result is None:
             self.messages.pop()
             hint("  Your message was not sent. Press ↑ to edit and try again.")
@@ -366,8 +374,11 @@ class ChatSession:
         else:
             self.session_cost += result.cost_usd
 
-    def _answer_with_fallback(self) -> TurnResult | None:
-        chain = fallback_chain(self.cfg, self.spec, self.model)
+    def _answer_with_fallback(
+        self, using: tuple[ProviderSpec, str] | None = None
+    ) -> TurnResult | None:
+        # An explicit one-turn model is asked for by name, so it never falls back to others.
+        chain = [using] if using else fallback_chain(self.cfg, self.spec, self.model)
         for index, (spec, model) in enumerate(chain):
             view = StreamView()
             if index:  # the first model was checked in send(); fallbacks may have smaller windows
@@ -551,15 +562,25 @@ class ChatSession:
         if price is None:
             hint("  No known price for this model. Set one: see docs/CONFIG.md (pricing)")
 
-    def cmd_retry(self, _: str) -> None:
+    def cmd_retry(self, arg: str) -> None:
         if not self.messages:
             hint("  Nothing to retry yet.")
             return
+        using = None
+        if arg.strip():  # check the model before touching the history
+            try:
+                using = resolve_ref(self.cfg, arg.strip())
+            except ProviderError as exc:
+                error(exc.message, exc.hint)
+                return
+            if using[0].needs_key and not key_for(using[0])[0]:
+                error(f"No API key for {using[0].name}", f"Add one: kunji keys add {using[0].id}")
+                return
         if self.messages[-1].role == "assistant":
             self.messages.pop()
             self.forget_token_count()
         if self.messages and self.messages[-1].role == "user":
-            self.send(self.messages[-1].content, already_added=True)
+            self.send(self.messages[-1].content, already_added=True, using=using)
 
     def cmd_copy(self, _: str) -> None:
         for message in reversed(self.messages):
