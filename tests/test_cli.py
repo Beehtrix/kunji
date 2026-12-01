@@ -290,3 +290,89 @@ def test_use_default_line_fits_terminal_width(console_at, width):
     lines = console.export_text(styles=False, clear=False).splitlines()
     assert any("Default model:" in line for line in lines)
     assert all(len(line) <= width for line in lines), lines
+
+
+def _usage_csv_rows(*args):
+    import csv
+    import io
+
+    result = runner.invoke(app, ["usage", "--csv", *args])
+    assert result.exit_code == 0
+    assert "\x1b" not in result.stdout and "[" not in result.stdout.split("\r\n")[0]
+    return result, list(csv.reader(io.StringIO(result.stdout, newline="")))
+
+
+def test_usage_csv_header_known_unknown_and_estimated_rows():
+    from datetime import datetime
+
+    from kunji import usage
+
+    usage.record("openai", "gpt-x", 100, 50, 0.25)
+    usage.record("openai", "gpt-y", 10, 5, None, estimated=True)
+
+    result, rows = _usage_csv_rows("-d", "30")
+
+    raw = result.stdout_bytes
+    assert raw.count(b"\r\n") == 3 and raw.count(b"\n") == 3
+    assert rows[0] == [
+        "time",
+        "provider",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "cost_usd",
+        "cost_USD",
+        "estimated",
+    ]
+    known, unknown = rows[1], rows[2]
+    assert datetime.fromisoformat(known[0]).utcoffset() is not None
+    assert known[1:] == ["openai", "gpt-x", "100", "50", "0.25", "0.25", "false"]
+    assert unknown[1:] == ["openai", "gpt-y", "10", "5", "", "", "true"]
+
+
+def test_usage_csv_display_currency_column():
+    from kunji import usage
+
+    cfg = Config.load()
+    cfg.set("display.currency", "INR")
+    cfg.set("display.usd_rate", 80)
+    cfg.save()
+    usage.record("openai", "gpt-x", 1, 1, 0.5)
+
+    _, rows = _usage_csv_rows()
+
+    assert rows[0][5:7] == ["cost_usd", "cost_INR"]
+    assert rows[1][5:7] == ["0.5", "40"]
+
+
+def test_usage_csv_days_filter_and_clamp():
+    import json
+    import time
+
+    from kunji import usage
+
+    usage.record("openai", "new", 1, 1, 0.1)
+    old = {"ts": time.time() - 10 * 86400, "provider": "openai", "model": "old", "in": 1, "out": 1}
+    with usage.ledger_path().open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(old) + "\n")
+
+    assert [r[2] for r in _usage_csv_rows("-d", "3")[1][1:]] == ["new"]
+    assert [r[2] for r in _usage_csv_rows("-d", "30")[1][1:]] == ["old", "new"]
+    assert [r[2] for r in _usage_csv_rows("-d", "0")[1][1:]] == ["new"]
+
+
+def test_usage_csv_empty_has_header_only_and_blocks_formulas():
+    from kunji import usage
+
+    _, rows = _usage_csv_rows()
+    assert len(rows) == 1
+
+    usage.record("openai", "=cmd()", 1, 1, 0.1)
+    _, rows = _usage_csv_rows()
+    assert rows[1][2] == "'=cmd()"
+
+
+def test_usage_csv_and_json_are_mutually_exclusive():
+    result = runner.invoke(app, ["usage", "--csv", "--json"])
+    assert result.exit_code == 2
+    assert "not both" in result.output

@@ -83,8 +83,12 @@ class Row:
     unknown_cost: int = 0
 
 
+def window_start(days: int) -> float:
+    return start_of_day(date.today() - timedelta(days=max(days, 1) - 1))
+
+
 def summary(days: int = 7) -> list[Row]:
-    since = start_of_day(date.today() - timedelta(days=max(days, 1) - 1))
+    since = window_start(days)
     rows: dict[tuple[str, str], Row] = defaultdict(lambda: Row("", ""))
     for item in entries(since):
         key = (item.get("provider", "?"), item.get("model", "?"))
