@@ -6,8 +6,12 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from rich.console import Console, ConsoleOptions, RenderResult
+from rich import box
+from rich.console import Console, ConsoleOptions, Group, RenderableType, RenderResult
 from rich.live import Live
+from rich.markdown import Markdown
+from rich.padding import Padding
+from rich.panel import Panel
 from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
@@ -17,7 +21,7 @@ from kunji.config import Config
 from kunji.engine import TurnResult, stream_turn
 from kunji.providers import Message, ProviderError, resolve_ref
 from kunji.providers.registry import all_specs, key_for
-from kunji.ui import Column, Frame, ResponsiveTable, answer, fmt_elapsed, get_console, hint
+from kunji.ui import Column, Frame, ResponsiveTable, answer, chip, fmt_elapsed, get_console, hint
 
 
 @dataclass
@@ -58,6 +62,80 @@ class LanesView:
                 elapsed = fmt_elapsed(time.monotonic() - lane.started)
                 grid.add_row(self.spinner, Text.assemble(lane.ref, (f"  {elapsed}", "k.dim")))
             yield grid
+
+
+WIDE_MIN = 140  # terminal columns needed to put answers side by side
+MAX_ACROSS = 3  # answers per row in the wide layout
+
+
+def meta_line(cfg: Config, r: TurnResult) -> Text:
+    approx = "~" if r.usage.estimated else ""
+    return Text(
+        f"{fmt_elapsed(r.elapsed)} · {approx}{r.usage.input_tokens:,} in · "
+        f"{approx}{r.usage.output_tokens:,} out · {fmt_money(cfg, r.cost_usd)}",
+        style="k.dim",
+    )
+
+
+def answer_rows(count: int) -> list[int]:
+    """How many answers go in each row: up to 3, split evenly (4 becomes 2 + 2)."""
+    rows = -(-count // MAX_ACROSS)
+    base, extra = divmod(count, rows)
+    return [base + (1 if i < extra else 0) for i in range(rows)]
+
+
+class AnswerColumns:
+    """Answers side by side on wide terminals, stacked frames otherwise.
+
+    The wide layout follows the terminal width, not ``display.max_width`` (whose default of
+    100 would otherwise make it unreachable). The stacked layout keeps honouring the cap.
+    """
+
+    def __init__(self, cfg: Config, results: list[TurnResult]):
+        self.cfg = cfg
+        self.results = results
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        if options.max_width < WIDE_MIN or len(self.results) < 2:
+            for r in self.results:
+                yield Frame(answer(r.text), title=r.ref)
+                yield Padding(meta_line(self.cfg, r), (0, 0, 1, 2))
+            return
+        start = 0
+        for n in answer_rows(len(self.results)):
+            row = self.results[start : start + n]
+            start += n
+            yield self._row(console, options, row)
+
+    def _row(
+        self, console: Console, options: ConsoleOptions, row: list[TurnResult]
+    ) -> RenderableType:
+        gap = 1
+        width = (options.max_width - gap * (len(row) - 1)) // len(row)
+
+        def panel(r: TurnResult, height: int | None = None) -> Panel:
+            body = Group(
+                chip(r.ref),
+                Text(""),
+                Markdown(r.text, code_theme="monokai"),
+                Text(""),
+                meta_line(self.cfg, r),
+            )
+            return Panel(
+                body,
+                box=box.SQUARE,
+                border_style="k.border",
+                padding=(0, 1),
+                width=width,
+                height=height,
+            )
+
+        tallest = max(len(console.render_lines(panel(r), options, pad=False)) for r in row)
+        grid = Table.grid(padding=(0, gap, 1, 0))
+        for _ in row:
+            grid.add_column(width=width)
+        grid.add_row(*[panel(r, tallest) for r in row])
+        return grid
 
 
 def default_refs(cfg: Config, limit: int = 3) -> list[str]:
@@ -111,19 +189,9 @@ def run_compare(cfg: Config, prompt: str, refs: list[str]) -> list[Lane]:
     if any(lane.error_hint for lane in lanes):
         console.print()
 
-    for lane in lanes:
-        if lane.result and lane.result.text:
-            r = lane.result
-            console.print(Frame(answer(r.text), title=lane.ref))
-            approx = "~" if r.usage.estimated else ""
-            console.print(
-                Text(
-                    f"  {fmt_elapsed(r.elapsed)} · {approx}{r.usage.input_tokens:,} in · "
-                    f"{approx}{r.usage.output_tokens:,} out · {fmt_money(cfg, r.cost_usd)}",
-                    style="k.dim",
-                )
-            )
-            console.print()
+    answered = [lane.result for lane in lanes if lane.result and lane.result.text]
+    if answered:
+        console.print(AnswerColumns(cfg, answered))
 
     ok = [lane.result for lane in lanes if lane.result]
     if len(ok) >= 2:
