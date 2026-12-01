@@ -1,4 +1,5 @@
 import re
+from datetime import UTC
 
 import httpx
 import pytest
@@ -8,7 +9,7 @@ from kunji import __version__, keystore
 from kunji.cli import app
 from kunji.config import Config
 from kunji.engine import fallback_chain, stream_turn
-from kunji.providers import BUILTIN, Message
+from kunji.providers import BUILTIN, Message, ProviderError
 
 runner = CliRunner()
 
@@ -290,3 +291,110 @@ def test_use_default_line_fits_terminal_width(console_at, width):
     lines = console.export_text(styles=False, clear=False).splitlines()
     assert any("Default model:" in line for line in lines)
     assert all(len(line) <= width for line in lines), lines
+
+
+# --- 429 Retry-After -------------------------------------------------------------
+
+
+def _rate_limited_transport(first_headers, calls):
+    ok = b'data: {"choices":[{"delta":{"content":"hey"}}]}\n\ndata: [DONE]\n\n'
+
+    def handler(request):
+        calls.append(1)
+        if len(calls) == 1 or first_headers is None:
+            return httpx.Response(429, headers=first_headers or {}, json={"error": "slow down"})
+        return httpx.Response(200, content=ok)
+
+    return httpx.MockTransport(handler)
+
+
+def _run_429(monkeypatch, headers, max_wait=None, interrupt=False, always_429=False):
+    import time as _time
+
+    sleeps, ticks, calls = [], [], []
+    if interrupt:
+
+        def fake_sleep(s):
+            raise KeyboardInterrupt
+
+    else:
+        fake_sleep = sleeps.append
+    monkeypatch.setattr(_time, "sleep", fake_sleep)
+    cfg = Config.load()
+    if max_wait is not None:
+        cfg.set("network.max_retry_wait", max_wait)
+    transport = _rate_limited_transport(None if always_429 else headers, calls)
+    if always_429:
+        transport = httpx.MockTransport(
+            lambda r: calls.append(1) or httpx.Response(429, headers=headers, json={"error": "x"})
+        )
+    try:
+        result = stream_turn(
+            cfg,
+            BUILTIN["ollama"],
+            "llama",
+            [Message("user", "hi")],
+            transport=transport,
+            on_wait=ticks.append,
+        )
+    except ProviderError as exc:
+        return exc, sleeps, ticks, calls
+    return result, sleeps, ticks, calls
+
+
+def test_429_retry_after_seconds_retries_same_model_once(monkeypatch):
+    result, sleeps, ticks, calls = _run_429(monkeypatch, {"retry-after": "3"})
+    assert result.text == "hey" and len(calls) == 2
+    assert sleeps == [1.0, 1.0, 1.0] and ticks == [3, 2, 1, 0]
+
+
+def test_429_retry_after_http_date(monkeypatch):
+    from datetime import datetime, timedelta
+    from email.utils import format_datetime
+
+    when = datetime.now(UTC) + timedelta(seconds=5)
+    result, sleeps, _, calls = _run_429(
+        monkeypatch, {"retry-after": format_datetime(when, usegmt=True)}
+    )
+    assert result.text == "hey" and len(calls) == 2 and 3 <= len(sleeps) <= 5
+
+
+def test_429_wait_longer_than_max_falls_back_immediately(monkeypatch):
+    exc, sleeps, _, calls = _run_429(monkeypatch, {"retry-after": "30"})
+    assert isinstance(exc, ProviderError) and exc.retry_after == 30
+    assert sleeps == [] and len(calls) == 1
+
+
+def test_429_max_retry_wait_zero_never_waits(monkeypatch):
+    exc, sleeps, _, calls = _run_429(monkeypatch, {"retry-after": "1"}, max_wait=0)
+    assert isinstance(exc, ProviderError) and sleeps == [] and len(calls) == 1
+
+
+def test_429_second_429_after_retry_raises(monkeypatch):
+    exc, sleeps, _, calls = _run_429(monkeypatch, {"retry-after": "1"}, always_429=True)
+    assert isinstance(exc, ProviderError) and len(calls) == 2 and sleeps == [1.0]
+
+
+def test_429_garbage_retry_after_ignored(monkeypatch):
+    for bad in ("soon", "-5", "nan", "inf", "99999999999", ""):
+        exc, sleeps, _, calls = _run_429(monkeypatch, {"retry-after": bad})
+        assert isinstance(exc, ProviderError) and exc.retry_after is None
+        assert sleeps == [] and len(calls) == 1
+
+
+def test_429_ctrl_c_during_wait_skips_to_fallback(monkeypatch):
+    exc, _, _, calls = _run_429(monkeypatch, {"retry-after": "4"}, interrupt=True)
+    assert isinstance(exc, ProviderError) and exc.retryable and len(calls) == 1
+
+
+def test_429_without_on_wait_does_not_retry(monkeypatch):
+    import time as _time
+
+    monkeypatch.setattr(_time, "sleep", lambda s: pytest.fail("slept"))
+    transport = httpx.MockTransport(
+        lambda r: httpx.Response(429, headers={"retry-after": "1"}, json={"error": "x"})
+    )
+    with pytest.raises(ProviderError):
+        stream_turn(
+            Config.load(), BUILTIN["ollama"], "llama", [Message("user", "hi")], transport=transport
+        )

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 
 import httpx
 
@@ -56,6 +59,7 @@ class ProviderError(Exception):
     retryable: bool = False
     hint: str = ""
     extra: dict = field(default_factory=dict)
+    retry_after: float | None = None  # seconds the server asked us to wait (429)
 
     def __str__(self) -> str:
         return self.message
@@ -136,6 +140,7 @@ class Provider(ABC):
                 f"{name} rate limit or quota reached: {detail}",
                 status=status,
                 retryable=True,
+                retry_after=parse_retry_after(response.headers.get("retry-after")),
                 hint="Wait a moment, or set a fallback: kunji config set fallback '[\"groq:...\"]'",
             )
         if status >= 500:
@@ -154,6 +159,30 @@ class Provider(ABC):
             retryable=True,
             hint=hint,
         )
+
+
+MAX_RETRY_AFTER = 86400.0
+
+
+def parse_retry_after(value: str | None) -> float | None:
+    """Parse a Retry-After header (seconds or HTTP date). None if missing or invalid."""
+    if not value or not value.strip():
+        return None
+    value = value.strip()
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            when = parsedate_to_datetime(value)
+        except (TypeError, ValueError, IndexError):
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
+        seconds = (when - datetime.now(UTC)).total_seconds()
+        return max(0.0, seconds) if seconds <= MAX_RETRY_AFTER else None
+    if not math.isfinite(seconds) or seconds < 0 or seconds > MAX_RETRY_AFTER:
+        return None
+    return seconds
 
 
 def _extract_error_message(body: str) -> str:

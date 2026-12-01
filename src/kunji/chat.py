@@ -300,6 +300,7 @@ class ChatSession:
                         self.system,
                         on_text=lambda t, v=view: setattr(v, "text", v.text + t),
                         catalog=self.catalog,
+                        on_wait=lambda n, v=view: setattr(v, "countdown", n or None),
                     )
                 return result
             except ProviderError as exc:

@@ -22,7 +22,7 @@ DEFAULTS: dict[str, Any] = {
     "display": {"currency": "USD", "usd_rate": 1.0, "max_width": 100},
     "budget": {"daily": {}},
     "updates": {"check": True},
-    "network": {"catalog": True},
+    "network": {"catalog": True, "max_retry_wait": 10},
     "cloud": {"url": "", "checkin": True},
     "providers": {},
     "custom_providers": {},

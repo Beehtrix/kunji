@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -41,24 +42,46 @@ def stream_turn(
     catalog: Catalog | None = None,
     transport: httpx.BaseTransport | None = None,
     record: bool = True,
+    on_wait: Callable[[int], None] | None = None,
 ) -> TurnResult:
+    """Run one turn. With `on_wait`, a 429 that carries a short Retry-After is waited out
+    (calling `on_wait(seconds_left)` every second) and the same request is retried once."""
     catalog = catalog or Catalog(cfg)
     max_tokens = int(cfg.get("chat.max_tokens", 4096) or 4096)
     started = time.monotonic()
     parts: list[str] = []
     usage: Usage | None = None
     interrupted = False
+    max_wait = _max_retry_wait(cfg) if on_wait else 0.0
+    retried = False
     with make_provider(spec, transport=transport) as provider:
-        try:
-            for event in provider.stream(model, messages, system=system, max_tokens=max_tokens):
-                if event.text:
-                    parts.append(event.text)
-                    if on_text:
-                        on_text(event.text)
-                if event.usage:
-                    usage = event.usage
-        except KeyboardInterrupt:
-            interrupted = True
+        while True:
+            try:
+                for event in provider.stream(model, messages, system=system, max_tokens=max_tokens):
+                    if event.text:
+                        parts.append(event.text)
+                        if on_text:
+                            on_text(event.text)
+                    if event.usage:
+                        usage = event.usage
+            except ProviderError as exc:
+                wait = exc.retry_after
+                if (
+                    on_wait is None
+                    or retried
+                    or parts
+                    or exc.status != 429
+                    or wait is None
+                    or not 0 < wait <= max_wait
+                ):
+                    raise
+                retried = True
+                if _countdown(wait, on_wait):
+                    continue
+                raise
+            except KeyboardInterrupt:
+                interrupted = True
+            break
     text = "".join(parts)
     if usage is None or usage.total == 0:
         prompt_chars = system + "".join(m.content for m in messages)
@@ -71,6 +94,28 @@ def stream_turn(
             spec.id, model, usage.input_tokens, usage.output_tokens, cost, usage.estimated
         )
     return TurnResult(spec, model, text, usage, cost, time.monotonic() - started, interrupted)
+
+
+def _max_retry_wait(cfg: Config) -> float:
+    try:
+        return max(0.0, float(cfg.get("network.max_retry_wait", 10)))
+    except (TypeError, ValueError):
+        return 10.0
+
+
+def _countdown(seconds: float, on_wait: Callable[[int], None]) -> bool:
+    """Sleep `seconds`, reporting whole seconds left. False if ctrl+c skipped the wait."""
+    left = seconds
+    try:
+        while left > 0:
+            on_wait(math.ceil(left))
+            step = min(1.0, left)
+            time.sleep(step)
+            left -= step
+        on_wait(0)
+    except KeyboardInterrupt:
+        return False
+    return True
 
 
 def fallback_chain(cfg: Config, spec: ProviderSpec, model: str) -> list[tuple[ProviderSpec, str]]:
