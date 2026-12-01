@@ -122,10 +122,28 @@ def ago(iso: str | None) -> str:
 # Root ---------------------------------------------------------------------------
 
 
-def version_callback(value: bool) -> None:
-    if value:
-        console.print(f"kunji {__version__}")
-        raise typer.Exit()
+def system_summary() -> str:
+    """Python and OS line for bug reports. Never includes user or host names."""
+    system = platform.system()
+    release = platform.release()
+    if system == "Windows":
+        try:
+            # Windows 11 reports release "10"; the build number tells them apart.
+            release = "11" if int(platform.version().split(".")[2]) >= 22000 else release
+        except (IndexError, ValueError):
+            pass
+        os_name = f"Windows {release}"
+    elif system == "Darwin":
+        os_name = f"macOS {platform.mac_ver()[0] or release}"
+    else:
+        os_name = f"{system or 'Unknown'} {release}".strip()
+    return f"Python {platform.python_version()} · {os_name} ({platform.machine()})"
+
+
+def print_version(verbose: bool) -> None:
+    console.print(f"kunji {__version__}")
+    if verbose:
+        console.print(system_summary(), highlight=False)
 
 
 @app.callback(invoke_without_command=True)
@@ -136,12 +154,17 @@ def root(
         False,
         "--version",
         "-V",
-        callback=version_callback,
         is_eager=True,
         help="Show the version and exit.",
     ),
+    verbose: bool = typer.Option(
+        False, "--verbose", help="With --version, also show the Python version and OS."
+    ),
 ) -> None:
     """Run [bold]kunji[/] with no command to open the interactive menu."""
+    if version:  # handled here so --verbose works in either order
+        print_version(verbose)
+        raise typer.Exit()
     if ctx.invoked_subcommand is None:
         if model:
             chat(model=model, system=None, resume=None, last=False, no_history=False)

@@ -120,6 +120,7 @@ Chats are stored only on your computer. Stop saving with
 | `kunji config set fallback '["groq:llama-3.3-70b-versatile"]'` | Model to try when yours is rate-limited |
 | `kunji config show` | All settings |
 | `kunji config path` | Where kunji keeps its files |
+| `kunji --version --verbose` | Version plus Python and OS, for bug reports |
 | `kunji version` | Version, latest version and system info |
 
 All settings: [CONFIG.md](CONFIG.md).

@@ -7,6 +7,8 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
+  `kunji --version` is unchanged. The bug report template asks for it.
 - **Configurable request timeouts.** `network.timeout` (default 180 s) sets how long kunji waits
   for a provider's reply, so slow local models such as a big Ollama model can finish, or a short value
   can make kunji fail fast. `network.connect_timeout` (default 10 s) sets the connection wait.
