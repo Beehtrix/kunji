@@ -151,7 +151,7 @@ def user_prompts() -> dict[str, Prompt]:
             continue
         try:
             out[name] = _parse_file(name, path.read_text(encoding="utf-8"))
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             continue
     return out
 
@@ -224,6 +224,19 @@ def export_toml(names: list[str]) -> str:
     return tomli_w.dumps(data)
 
 
+def read_bundle_file(path: Path) -> str:
+    """Read an export file without loading more than the size limit into memory."""
+    try:
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_IMPORT_BYTES + 1)
+        text = raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise PromptError(f"Can't read {path}: {exc}") from exc
+    if len(raw) > MAX_IMPORT_BYTES:
+        raise PromptError("That file is too large to be a prompt list.")
+    return text
+
+
 def parse_bundle(text: str) -> dict[str, Prompt]:
     """Read and fully validate exported prompts. Raises one PromptError listing every problem."""
     if len(text.encode("utf-8")) > MAX_IMPORT_BYTES:
@@ -232,6 +245,8 @@ def parse_bundle(text: str) -> dict[str, Prompt]:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise PromptError(f"That is not valid TOML: {exc}") from exc
+    except RecursionError as exc:
+        raise PromptError("That file is nested too deeply to be a prompt list.") from exc
     if not data:
         raise PromptError("The file has no prompts in it.")
     problems: list[str] = []
@@ -247,7 +262,7 @@ def parse_bundle(text: str) -> dict[str, Prompt]:
             problems.append(f"{name}: needs a non-empty template")
         elif not isinstance(entry.get("description", ""), str):
             problems.append(f"{name}: description must be text")
-        elif "\n" in entry.get("description", "").strip() or "\r" in entry.get("description", ""):
+        elif len(entry.get("description", "").strip().splitlines()) > 1:
             problems.append(f"{name}: description must be one line")
         else:
             description = entry.get("description", "").strip() or "Your prompt"
@@ -268,6 +283,8 @@ def plan_import(incoming: dict[str, Prompt]) -> dict[str, list[str]]:
         if old is not None:
             same = (old.description, old.template) == (prompt.description, prompt.template)
             plan["same" if same else "replace"].append(name)
+        elif path_for(name).exists():
+            plan["replace"].append(name)  # a file we can't read is still yours: ask first
         elif name in BUILTIN:
             plan["builtin"].append(name)
         else:

@@ -982,6 +982,11 @@ def prompts_export(
     except prompts.PromptError as exc:
         error(str(exc), exc.hint)
         raise typer.Exit(1) from exc
+    if len(text.encode("utf-8")) > prompts.MAX_IMPORT_BYTES:
+        warn(
+            "That export is over 1 MB, so `kunji prompts import` will refuse it.",
+            "Export fewer prompts at a time: kunji prompts export <name> ...",
+        )
     if output:
         Path(output).write_text(text, encoding="utf-8")
         success(f"Exported to {output}")
@@ -999,11 +1004,7 @@ def prompts_import(
 
     path = Path(file)
     try:
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as exc:
-            raise prompts.PromptError(f"Can't read {file}: {exc}") from exc
-        incoming = prompts.parse_bundle(text)
+        incoming = prompts.parse_bundle(prompts.read_bundle_file(path))
     except prompts.PromptError as exc:
         error(str(exc), exc.hint)
         raise typer.Exit(1) from exc

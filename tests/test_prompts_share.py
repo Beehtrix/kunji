@@ -1,6 +1,7 @@
 """kunji prompts export / import."""
 
 import pytest
+import tomli_w
 from typer.testing import CliRunner
 
 from kunji import prompts
@@ -102,3 +103,51 @@ def test_builtin_name_overrides_with_confirmation(tmp_path):
 
 def test_missing_file():
     assert runner.invoke(app, ["prompts", "import", "nope.toml"]).exit_code == 1
+
+
+def test_deeply_nested_toml_is_a_friendly_error(tmp_path):
+    f = tmp_path / "p.toml"
+    f.write_text("a = " + "[" * 50_000, encoding="utf-8")
+    result = runner.invoke(app, ["prompts", "import", str(f)])
+    assert result.exit_code == 1
+    assert "nested too deeply" in result.output
+
+
+def test_oversized_file_is_not_fully_read(tmp_path):
+    f = tmp_path / "p.toml"
+    f.write_bytes(b"#" * (prompts.MAX_IMPORT_BYTES + 10))
+    with pytest.raises(prompts.PromptError, match="too large"):
+        prompts.read_bundle_file(f)
+    assert runner.invoke(app, ["prompts", "import", str(f)]).exit_code == 1
+
+
+def test_unreadable_existing_prompt_needs_confirmation(tmp_path):
+    folder = prompts.prompts_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "a.md").write_bytes(b"\xff\xfe not utf-8")
+    f = tmp_path / "p.toml"
+    f.write_text('[a]\ntemplate = "new"\n', encoding="utf-8")
+    plan = prompts.plan_import(prompts.parse_bundle(f.read_text(encoding="utf-8")))
+    assert plan["replace"] == ["a"] and plan["new"] == []
+
+
+def test_export_over_limit_warns(monkeypatch):
+    prompts.save("a", "x")
+    monkeypatch.setattr(prompts, "MAX_IMPORT_BYTES", 5)
+    result = runner.invoke(app, ["prompts", "export"])
+    assert result.exit_code == 0
+    assert "over 1 MB" in result.output
+
+
+@pytest.mark.parametrize("sep", ["\u2028", "\u2029", "\x85", "\x0b", "\x0c", "\x1c", "\r"])
+def test_description_line_separators_rejected(sep):
+    text = tomli_w.dumps({"ok": {"template": "x", "description": f"First{sep}Second"}})
+    with pytest.raises(prompts.PromptError, match="one line"):
+        prompts.parse_bundle(text)
+
+
+def test_imported_description_survives_reload(tmp_path):
+    f = tmp_path / "p.toml"
+    f.write_text('[ok]\ntemplate = "x"\ndescription = "  Some text  "\n', encoding="utf-8")
+    assert runner.invoke(app, ["prompts", "import", str(f)]).exit_code == 0
+    assert prompts.user_prompts()["ok"].description == "Some text"

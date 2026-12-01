@@ -68,7 +68,7 @@ Ctrl+C stops an answer.
 | `kunji prompts add standup -t "Turn into a standup update: {input}"` | Create one in a single line |
 | `kunji prompts edit explain` | Change a prompt (editing a built-in saves your own copy) |
 | `kunji prompts remove standup` | Delete your prompt |
-| `kunji prompts export standup > p.toml` | Share your prompts as a TOML file (no names: all of yours) |
+| `kunji prompts export standup > p.toml` | Share your prompts as a TOML file (no names: all of yours); warns over 1 MB, the import limit |
 | `kunji prompts import p.toml` | Add prompts from a file; asks before replacing (`--yes` skips) |
 
 In your own prompts, `{input}` is replaced by the text you give, and `{git_diff}` by your
