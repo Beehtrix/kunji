@@ -128,6 +128,9 @@ class Home:
 
     # Main loop -------------------------------------------------------------------
     def run(self) -> None:
+        from kunji.cli import _auto_prune
+
+        _auto_prune(self.cfg)
         self.header()
         if not self.configured():
             hint(

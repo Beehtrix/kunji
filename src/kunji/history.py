@@ -6,6 +6,7 @@ Turn off with:  kunji config set chat.history false
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import time
 from dataclasses import asdict, dataclass, field
@@ -145,6 +146,58 @@ def delete_all() -> int:
             path.unlink(missing_ok=True)
             count += 1
     return count
+
+
+DURATION_FORMS = "7d (days), 4w (weeks), 6m (months of 30 days), 1y (years of 365 days)"
+_UNIT_DAYS = {"d": 1, "w": 7, "m": 30, "y": 365}
+_DURATION = re.compile(r"(\d+)([a-z]*)")
+
+
+def parse_duration(text: str) -> float:
+    """Turn '30d', '4w', '6m' or '1y' into seconds. Raises HistoryError for anything else."""
+    raw = str(text).strip().lower()
+    match = _DURATION.fullmatch(raw)
+    if not match or not match.group(2) or match.group(2) not in _UNIT_DAYS:
+        raise HistoryError(
+            f"Can't read '{text}' as a length of time.",
+            hint=f"Use a whole number and a unit: {DURATION_FORMS}.",
+        )
+    number = int(match.group(1))
+    if number <= 0:
+        raise HistoryError(
+            f"The length of time must be more than zero (got '{text}').",
+            hint=f"Examples: {DURATION_FORMS}.",
+        )
+    return number * _UNIT_DAYS[match.group(2)] * 86400.0
+
+
+def older_than(seconds: float, keep: tuple[str, ...] | list[str] = ()) -> list[ChatRecord]:
+    """Chats whose last activity (`updated`) is more than `seconds` ago, oldest first."""
+    cutoff = time.time() - seconds
+    old = [r for r in list_all() if r.updated < cutoff and r.id not in keep]
+    return sorted(old, key=lambda r: r.updated)
+
+
+def prune(seconds: float, keep: tuple[str, ...] | list[str] = ()) -> int:
+    """Delete chats not touched for `seconds`. Returns how many were deleted."""
+    count = 0
+    for record in older_than(seconds, keep):
+        try:
+            (chats_dir() / f"{record.id}.json").unlink(missing_ok=True)
+            count += 1
+        except OSError:
+            continue
+    return count
+
+
+def auto_prune(keep_days: int, keep: tuple[str, ...] | list[str] = ()) -> int:
+    """Startup clean-up for chat.keep_days. Never raises; 0 means off."""
+    if keep_days <= 0:
+        return 0
+    try:
+        return prune(keep_days * 86400.0, keep)
+    except Exception:
+        return 0
 
 
 def to_markdown(record: ChatRecord) -> str:
