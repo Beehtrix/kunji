@@ -58,14 +58,27 @@ def make_title(text: str, limit: int = 60) -> str:
     return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
 
 
-def save(record: ChatRecord) -> None:
+def _drops_text(old: ChatRecord | None, new: ChatRecord) -> bool:
+    """True if saving `new` over `old` removes or rewrites any message text."""
+    if old is None:
+        return False
+    before = [m.get("content") for m in old.messages]
+    after = [m.get("content") for m in new.messages]
+    return after[: len(before)] != before
+
+
+def save(record: ChatRecord, index_dirty: list[bool] | None = None) -> None:
+    """Write a chat. If this save removed text and the search index may still hold it, append
+    True to `index_dirty` so the caller can warn."""
     record.updated = time.time()
     if not record.title:
         first = next((m["content"] for m in record.messages if m.get("role") == "user"), "")
         record.title = make_title(first) or "Untitled chat"
     path = chats_dir() / f"{record.id}.json"
+    old = _read(path) if index_dirty is not None and path.exists() else None
     atomic_write(path, json.dumps(asdict(record), ensure_ascii=False).encode("utf-8"))
-    _index_update(path, record)
+    if not _index_update(path, record) and _drops_text(old, record) and index_dirty is not None:
+        index_dirty.append(True)
 
 
 def _read(path: Path) -> ChatRecord | None:
@@ -191,23 +204,26 @@ def _index_failed(exc: sqlite3.Error) -> None:
         history_index.drop()
 
 
-def _index_update(path: Path, record: ChatRecord) -> None:
+def _index_update(path: Path, record: ChatRecord) -> bool:
     """Keep an existing index current after a save. Never fails the save.
+
+    Returns False if the index could not be updated and could not be deleted either, so it may
+    still hold text this save removed.
 
     If the index can't be updated (busy, damaged), it may still hold text this save removed, so it
     is deleted. It is only a cache and is rebuilt by the next search.
     """
     if not history_index.available():
         # An index built by a Python that has FTS5 may still be here; it can't be updated.
-        history_index.drop()
-        return
+        return history_index.drop()
     if not history_index.exists():
-        return
+        return True
     try:
         with closing(history_index.connect()) as conn:
             history_index.upsert(conn, path, _read)
+        return True
     except (sqlite3.Error, OSError):
-        history_index.drop()
+        return history_index.drop()
 
 
 def _index_forget(stems: list[str]) -> bool:

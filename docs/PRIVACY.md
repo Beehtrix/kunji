@@ -45,7 +45,7 @@ server.
   be deleted either (Windows won't delete a file another program has open), `kunji history delete`
   (with or without `--all`) and `prune` warn that the index may still hold the text. kunji also
   leaves a small marker file `history-index.sqlite3.stale` beside it, and deletes the index at
-  the next search or save that can, before using it. A save (`/edit`, `/undo`) doesn't warn.
+  the next search or save that can, before using it. A save that drops text (`/edit`, `/undo`) prints the same warning in the chat.
   If this computer's SQLite has no FTS5, kunji never builds the index, but it still deletes one
   left by a different Python install whenever you delete chats or save a chat.
 - Your saved prompts — Markdown files in the `prompts` folder (`kunji prompts path`).

@@ -648,3 +648,62 @@ def test_save_removes_a_left_over_index_when_fts5_is_missing(monkeypatch):
     record.messages = record.messages[:1]
     history.save(record)
     assert not history_index.exists()
+
+
+@needs_fts
+def test_save_that_drops_text_reports_undeletable_index(monkeypatch):
+    rec = chat("Secret", "question", "zebracorn_unique_word")
+    history.search("zebracorn")
+    blocker = _hold_lock()
+    try:
+        _fast_timeout(monkeypatch)
+        _undeletable(monkeypatch)
+        rec.messages = rec.messages[:1]
+        dirty: list[bool] = []
+        history.save(rec, dirty)
+    finally:
+        blocker.rollback()
+        blocker.close()
+    assert dirty
+
+
+@needs_fts
+def test_save_that_only_appends_is_quiet(monkeypatch):
+    rec = chat("Secret", "question", "zebracorn_unique_word")
+    history.search("zebracorn")
+    blocker = _hold_lock()
+    try:
+        _fast_timeout(monkeypatch)
+        _undeletable(monkeypatch)
+        rec.messages.append({"role": "user", "content": "more"})
+        dirty: list[bool] = []
+        history.save(rec, dirty)
+    finally:
+        blocker.rollback()
+        blocker.close()
+    assert not dirty
+
+
+@needs_fts
+def test_chat_session_warns_after_text_dropping_save(console_at, monkeypatch):
+    from kunji.chat import ChatSession
+    from kunji.config import Config
+    from kunji.providers import Message
+
+    console = console_at(120)
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    session = ChatSession(cfg)
+    session.messages = [Message("user", "question"), Message("assistant", "zebracorn_unique_word")]
+    session.save()
+    history.search("zebracorn")
+    blocker = _hold_lock()
+    try:
+        _fast_timeout(monkeypatch)
+        _undeletable(monkeypatch)
+        session.messages.pop()
+        session.save()
+    finally:
+        blocker.rollback()
+        blocker.close()
+    assert "may still hold the removed text" in console.export_text(styles=False)

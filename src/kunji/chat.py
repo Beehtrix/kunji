@@ -13,7 +13,7 @@ from rich.cells import cell_len
 from rich.live import Live
 from rich.text import Text
 
-from kunji import attachments, checkin, editor, history, prompts, upgrade, usage
+from kunji import attachments, checkin, editor, history, history_index, prompts, upgrade, usage
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
@@ -455,10 +455,18 @@ class ChatSession:
             {"role": m.role, "content": m.content, **({"meta": m.meta} if m.meta else {})}
             for m in self.messages
         ]
+        dirty: list[bool] = []
         try:
-            history.save(self.record)
+            history.save(self.record, dirty)
         except OSError as exc:
             warn(f"Could not save this chat: {exc}")
+            return
+        if dirty:
+            warn(
+                "The search index could not be cleaned, so it may still hold the removed text.",
+                f"Close other kunji processes and delete {history_index.index_path()}"
+                " (or run: kunji history reindex).",
+            )
 
     # Slash commands ------------------------------------------------------------
     COMMAND_HANDLERS: dict[str, str] = {
