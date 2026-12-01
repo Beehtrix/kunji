@@ -128,9 +128,6 @@ class Home:
 
     # Main loop -------------------------------------------------------------------
     def run(self) -> None:
-        from kunji.cli import _auto_prune
-
-        _auto_prune(self.cfg)
         self.header()
         if not self.configured():
             hint(
@@ -141,11 +138,23 @@ class Home:
             self.run_safely(self._keys_add)
         while True:
             action = select("What would you like to do?", self.main_choices())
+            self._prune_for(action)
             if action in (None, EXIT):
                 self.console.print(Text("  bye", style="k.dim"))
                 return
             handler = getattr(self, f"do_{action}")
             handler()
+            if action == "history":
+                self._prune_for(None)  # the picker may open any chat, so prune afterwards
+
+    def _prune_for(self, action) -> None:
+        """Apply chat.keep_days once we know what the user chose, never pruning a chat they open."""
+        from kunji.cli import _auto_prune
+
+        if action == "history":
+            return
+        last = history.latest() if action == "continue" else None
+        _auto_prune(self.cfg, keep=[last.id] if last else [])
 
     def main_choices(self) -> list:
         has_model = bool(self.cfg.get("default_model"))

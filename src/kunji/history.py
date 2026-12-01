@@ -151,6 +151,7 @@ def delete_all() -> int:
 DURATION_FORMS = "7d (days), 4w (weeks), 6m (months of 30 days), 1y (years of 365 days)"
 _UNIT_DAYS = {"d": 1, "w": 7, "m": 30, "y": 365}
 _DURATION = re.compile(r"(\d+)([a-z]*)")
+MAX_PRUNE_DAYS = 100 * 365  # 100 years: more than any chat history, far below time overflow
 
 
 def parse_duration(text: str) -> float:
@@ -162,40 +163,81 @@ def parse_duration(text: str) -> float:
             f"Can't read '{text}' as a length of time.",
             hint=f"Use a whole number and a unit: {DURATION_FORMS}.",
         )
-    number = int(match.group(1))
+    digits = match.group(1).lstrip("0") or "0"
+    number = int(digits) if len(digits) <= 9 else MAX_PRUNE_DAYS + 1  # huge: rejected below
     if number <= 0:
         raise HistoryError(
             f"The length of time must be more than zero (got '{text}').",
             hint=f"Examples: {DURATION_FORMS}.",
         )
-    return number * _UNIT_DAYS[match.group(2)] * 86400.0
+    days = number * _UNIT_DAYS[match.group(2)]
+    if days > MAX_PRUNE_DAYS:
+        raise HistoryError(
+            f"'{text}' is too long a time (the limit is 100 years).",
+            hint=f"Examples: {DURATION_FORMS}.",
+        )
+    return days * 86400.0
 
 
-def older_than(seconds: float, keep: tuple[str, ...] | list[str] = ()) -> list[ChatRecord]:
+@dataclass
+class Stale:
+    """A chat file that was older than `cutoff` when it was listed."""
+
+    path: Path  # the file that was actually read, never rebuilt from the id inside it
+    record: ChatRecord
+    cutoff: float
+
+
+@dataclass
+class PruneResult:
+    deleted: int = 0
+    skipped: int = 0  # changed since listed (used again), so kept
+    failed: list[tuple[Path, str]] = field(default_factory=list)
+
+
+def older_than(seconds: float, keep: tuple[str, ...] | list[str] = ()) -> list[Stale]:
     """Chats whose last activity (`updated`) is more than `seconds` ago, oldest first."""
+    folder = chats_dir()
+    if not folder.is_dir():
+        return []
     cutoff = time.time() - seconds
-    old = [r for r in list_all() if r.updated < cutoff and r.id not in keep]
-    return sorted(old, key=lambda r: r.updated)
+    found = []
+    for path in folder.glob("*.json"):
+        record = _read(path)
+        if record and record.updated < cutoff and record.id not in keep:
+            found.append(Stale(path, record, cutoff))
+    return sorted(found, key=lambda s: s.record.updated)
 
 
-def prune(seconds: float, keep: tuple[str, ...] | list[str] = ()) -> int:
-    """Delete chats not touched for `seconds`. Returns how many were deleted."""
-    count = 0
-    for record in older_than(seconds, keep):
-        try:
-            (chats_dir() / f"{record.id}.json").unlink(missing_ok=True)
-            count += 1
-        except OSError:
+def prune(stale: list[Stale]) -> PruneResult:
+    """Delete the listed chat files, unless one was used again since it was listed."""
+    result = PruneResult()
+    folder = chats_dir().resolve()
+    for item in stale:
+        path = item.path
+        if path.parent.resolve() != folder or path.suffix != ".json":
+            result.failed.append((path, "not inside the chats folder"))
             continue
-    return count
+        current = _read(path)
+        if current is None or current.updated >= item.cutoff:
+            result.skipped += 1  # gone, unreadable, or saved again since we looked
+            continue
+        try:
+            path.unlink()
+            result.deleted += 1
+        except FileNotFoundError:
+            result.skipped += 1
+        except OSError as exc:
+            result.failed.append((path, exc.strerror or type(exc).__name__))
+    return result
 
 
 def auto_prune(keep_days: int, keep: tuple[str, ...] | list[str] = ()) -> int:
     """Startup clean-up for chat.keep_days. Never raises; 0 means off."""
-    if keep_days <= 0:
+    if keep_days <= 0 or keep_days > MAX_PRUNE_DAYS:
         return 0
     try:
-        return prune(keep_days * 86400.0, keep)
+        return prune(older_than(keep_days * 86400.0, keep)).deleted
     except Exception:
         return 0
 

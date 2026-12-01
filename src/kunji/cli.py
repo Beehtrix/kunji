@@ -1047,13 +1047,13 @@ def history_prune(
     except history.HistoryError as exc:
         error(str(exc), exc.hint)
         raise typer.Exit(2) from exc
-    old = history.older_than(seconds)
+    old = history.older_than(seconds)  # only these are deleted, even if asked later
     if not old:
         console.print(f"No chats older than {older_than}.")
         return
     count = f"{len(old)} saved chat{'s' if len(old) != 1 else ''}"
-    first = time.strftime("%d %b %Y", time.localtime(old[0].updated))
-    last = time.strftime("%d %b %Y", time.localtime(old[-1].updated))
+    first = time.strftime("%d %b %Y", time.localtime(old[0].record.updated))
+    last = time.strftime("%d %b %Y", time.localtime(old[-1].record.updated))
     span = first if first == last else f"{first} to {last}"
     console.print(f"{count} with no activity for {older_than} (last used {span}).")
     if not yes:
@@ -1064,7 +1064,17 @@ def history_prune(
 
         if not confirm(f"Delete {count}? This can't be undone.", default=False):
             raise typer.Exit(1)
-    success(f"Deleted {history.prune(seconds)} chats")
+    result = history.prune(old)
+    success(f"Deleted {result.deleted} chat{'s' if result.deleted != 1 else ''}")
+    if result.skipped:
+        hint(f"  Kept {result.skipped} that changed while pruning.")
+    if result.failed:
+        why = "; ".join(sorted({reason for _, reason in result.failed}))
+        error(
+            f"Couldn't delete {len(result.failed)} chat{'s' if len(result.failed) != 1 else ''}.",
+            why,
+        )
+        raise typer.Exit(1)
 
 
 # Usage & budget -----------------------------------------------------------------
