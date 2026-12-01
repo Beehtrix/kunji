@@ -128,11 +128,21 @@ def system_summary() -> str:
     release = platform.release()
     if system == "Windows":
         try:
-            # Windows 11 reports release "10"; the build number tells them apart.
-            release = "11" if int(platform.version().split(".")[2]) >= 22000 else release
-        except (IndexError, ValueError):
-            pass
-        os_name = f"Windows {release}"
+            edition = platform.win32_edition() or ""
+        except Exception:  # noqa: BLE001
+            edition = ""
+        if "server" in f"{release} {edition}".lower():
+            # Server builds (2022: 20348, 2025: 26100) are not Windows 11; keep what Python reports.
+            os_name = f"Windows {release}"
+            if release == "10":
+                os_name = "Windows Server"
+        else:
+            try:
+                # Windows 11 reports release "10"; the build number tells them apart.
+                release = "11" if int(platform.version().split(".")[2]) >= 22000 else release
+            except (IndexError, ValueError):
+                pass
+            os_name = f"Windows {release}"
     elif system == "Darwin":
         os_name = f"macOS {platform.mac_ver()[0] or release}"
     else:
