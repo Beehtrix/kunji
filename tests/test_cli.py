@@ -209,6 +209,7 @@ def test_providers_menu_list_shows_table_not_json(monkeypatch, capsys):
 
     monkeypatch.setenv("GROQ_API_KEY", "gsk_abcdefghijklmnopqrstuvwx")
     monkeypatch.setattr(home_mod, "select", lambda *a, **k: "list")
+    monkeypatch.setattr(home_mod.checkin, "check_updates_in_background", lambda cfg: None)
 
     home_mod.Home().do_providers()
 
