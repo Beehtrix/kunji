@@ -7,6 +7,14 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Costs now account for cached input. kunji reads cached token counts from OpenAI-style and
+  Anthropic answers, and reasoning token counts from OpenAI-style answers (Anthropic does not
+  report them), and prices cached input at the model's cached rate when one is known (from
+  OpenRouter's list or your own `cache_read` / `cache_write` in `[pricing."provider:model"]`).
+  Without a known cached price, that input is priced at the normal rate, which over-states
+  cache reads but can under-state cache writes that cost more than normal input. Anthropic's
+  cached tokens, which were left out of the input count, are now included. The usage log gains
+  optional `cached_in`, `cache_write_in` and `reasoning_out` fields; old logs still work.
 - `kunji usage --by day` shows one row per day with requests, tokens, cost and a small bar, so
   you can see spending trends. Days with no usage show 0 so gaps are visible. Example:
   `kunji usage --by day -d 30`.
