@@ -68,7 +68,10 @@ def test_future_timestamp_is_just_now():
     assert _ago(seconds=-3600) == "just now"
 
 
-def test_naive_timestamp_raises_type_error():
-    # Current behaviour: naive input cannot be subtracted from an aware now().
-    with pytest.raises(TypeError):
-        cli.ago("2025-06-15T11:00:00")
+@pytest.mark.xfail(
+    strict=True,
+    raises=TypeError,
+    reason="ago() raises TypeError for naive timestamps; only ValueError is caught",
+)
+def test_naive_timestamp_returns_dash():
+    assert cli.ago("2025-06-15T11:00:00") == "—"
