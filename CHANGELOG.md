@@ -22,6 +22,12 @@ All notable changes are listed here. The format follows
   run. `kunji doctor` shows the proxy used for HTTPS
   requests and where it came from, with passwords hidden (`user:****@host`), as do
   `kunji config get/show` and error messages.
+- **Fireworks AI provider.** Add it with `kunji keys add fireworks` (key from `FIREWORKS_API_KEY`
+  or the Fireworks dashboard). It uses Fireworks' OpenAI-compatible API. Model names look like
+  `accounts/fireworks/models/<model>`, for example
+  `kunji chat -m fireworks:accounts/fireworks/models/glm-5p3-flash`. Prices for Fireworks models are
+  not taken from OpenRouter's list, so costs show as unknown until you set them under
+  `[pricing."fireworks:<model>"]`.
 - **DeepInfra provider.** Add it with `kunji keys add deepinfra` (key from `DEEPINFRA_API_KEY`
   or the DeepInfra dashboard). It uses DeepInfra's OpenAI-compatible API. Prices for DeepInfra models are not taken from
   OpenRouter's list, so costs show as unknown until you set them under

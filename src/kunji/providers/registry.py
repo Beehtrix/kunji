@@ -108,6 +108,14 @@ BUILTIN: dict[str, ProviderSpec] = {
             key_url="https://deepinfra.com/dash/keys",
         ),
         ProviderSpec(
+            "fireworks",
+            "Fireworks AI",
+            "openai",
+            "https://api.fireworks.ai/inference/v1",
+            env_vars=("FIREWORKS_API_KEY",),
+            key_url="https://app.fireworks.ai/settings/users/api-keys",
+        ),
+        ProviderSpec(
             "ollama",
             "Ollama (local)",
             "openai",
