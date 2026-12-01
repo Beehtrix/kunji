@@ -233,7 +233,7 @@ def resolve_system(system: str | None, system_file: str | None) -> str | None:
         error("Use either --system or --system-file, not both.")
         raise typer.Exit(2)
     try:
-        text = attachments.load(system_file).text.strip()
+        text = attachments.load(system_file).text.replace("\r\n", "\n").strip()
     except (attachments.AttachmentError, OSError) as exc:
         raise attachments.AttachmentError(f"--system-file: {exc}") from exc
     if not text:

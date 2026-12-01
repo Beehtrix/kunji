@@ -47,7 +47,7 @@ def _ask(*args):
 @pytest.fixture
 def persona(tmp_path):
     path = tmp_path / "persona.txt"
-    path.write_text(PERSONA, encoding="utf-8")
+    path.write_bytes(PERSONA.encode("utf-8"))
     return path
 
 
@@ -56,6 +56,16 @@ def test_ask_sends_the_file_as_system_prompt(sent, persona):
 
     assert result.exit_code == 0, result.output
     assert sent == [PERSONA.strip()]
+
+
+def test_ask_normalizes_windows_line_endings(sent, tmp_path):
+    path = tmp_path / "crlf.txt"
+    path.write_bytes(b"Line one.\r\nLine two.\r\n")
+
+    result = _ask("--system-file", str(path))
+
+    assert result.exit_code == 0, result.output
+    assert sent == ["Line one.\nLine two."]
 
 
 def test_ask_file_wins_over_config_default_and_keeps_utf8(sent, tmp_path):
