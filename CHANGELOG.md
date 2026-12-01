@@ -7,13 +7,17 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
-- **Proxy support.** `network.proxy` sends every kunji request (providers, price lists, update
+- **Proxy support.** `network.proxy` sends kunji's own requests (providers, price lists, update
   check) through an HTTP or HTTPS proxy, for example
-  `kunji config set network.proxy http://proxy.example.com:8080`. Without it, the standard
-  `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` variables work, now documented and
-  tested. `localhost` and `NO_PROXY` hosts never use the proxy. `kunji doctor` shows the proxy
-  in use and where it came from; passwords are always hidden (`user:****@host`), also in
-  `kunji config get/show/set` and error messages.
+  `kunji config set network.proxy http://proxy.example.com:8080`. It does not apply to
+  `kunji upgrade`, whose installer reads the environment variables. Without the setting, the
+  standard `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` variables work, now documented
+  and tested. With the setting, loopback addresses (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`)
+  and `NO_PROXY` hosts (names, IPs, CIDR ranges) go direct; with only environment variables, list
+  them in `NO_PROXY` yourself. The setting cannot hold a password (config.toml is plain text): a
+  proxy that needs one goes in `HTTPS_PROXY`. `kunji doctor` shows the proxy used for HTTPS
+  requests and where it came from, with passwords hidden (`user:****@host`), as do
+  `kunji config get/show` and error messages.
 - `kunji chat` warns once when a conversation reaches 75% of the model's context window, before
   the provider returns an error: `! This chat is ~150k tokens; claude-sonnet-4-5's limit is
   ~200k. /new starts fresh.` It uses the last answer's real input size and falls back to an

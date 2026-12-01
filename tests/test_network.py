@@ -10,7 +10,14 @@ from typer.testing import CliRunner
 from kunji import catalog, checkin
 from kunji.cli import app
 from kunji.config import Config, ConfigError, validate_setting
-from kunji.network import client_options, redact_proxy, redact_url
+from kunji.network import (
+    ProxyRouter,
+    client_options,
+    proxy_status,
+    redact_proxy,
+    redact_url,
+    redact_value,
+)
 from kunji.providers import BUILTIN, make_provider
 
 runner = CliRunner()
@@ -21,7 +28,10 @@ PROXY_WITH_PASSWORD = f"http://alice:{SECRET}@proxy.example.com:8080"
 
 def route(client: httpx.Client, url: str) -> str | None:
     """The proxy URL this client would use for `url`, or None for a direct connection."""
-    pool = client._transport_for_url(httpx.URL(url))._pool
+    transport = client._transport_for_url(httpx.URL(url))
+    if isinstance(transport, ProxyRouter):
+        transport = transport.select(httpx.URL(url))
+    pool = transport._pool
     if isinstance(pool, httpcore.HTTPProxy):
         url = pool._proxy_url
         return f"{url.scheme.decode()}://{url.host.decode()}:{url.port}"
@@ -149,9 +159,17 @@ def test_loopback_never_uses_the_proxy():
             "http://localhost:11434/v1",
             "http://127.0.0.1:1234/v1",
             "http://[::1]:8000/v1",
+            "http://127.0.0.2:1234/v1",
+            "http://127.255.255.254/v1",
+            "http://0.0.0.0:8080/v1",
+            "http://[::]:8080/v1",
+            "http://[::ffff:127.0.0.1]:8080/v1",
+            "http://LOCALHOST:8080/v1",
         ):
             assert route(provider.client, url) is None, url
         assert route(provider.client, "http://models.example.com/v1") is not None
+        assert route(provider.client, "http://128.0.0.1/v1") is not None
+        assert route(provider.client, "http://foo.localhost/v1") is not None
 
 
 def test_no_proxy_env_bypasses_the_setting(monkeypatch):
@@ -168,6 +186,52 @@ def test_no_proxy_env_bypasses_the_setting(monkeypatch):
         assert (
             route(provider.client, "https://corp.test/v1") is not None
         )  # ".corp.test" is subdomains
+
+
+@pytest.mark.parametrize(
+    "no_proxy",
+    [
+        "localhost,127.0.0.1,::1",
+        "::1",
+        "[::1]",
+        "fd00::/8,::1",
+        "::1,,  ,",
+        "10.0.0.0/8,::/zz,a:b:c:d,[bad",
+    ],
+)
+def test_odd_no_proxy_values_never_crash(monkeypatch, no_proxy):
+    monkeypatch.setenv("NO_PROXY", no_proxy)
+    with make_provider(BUILTIN["openai"], api_key="k", cfg=config_with_proxy()) as provider:
+        assert route(provider.client, "https://api.openai.com/v1") is not None
+        assert route(provider.client, "http://[::1]:8000/v1") is None
+
+
+def test_no_proxy_ipv6_and_cidr(monkeypatch):
+    monkeypatch.setenv("NO_PROXY", "fd00::/8,2001:db8::5,10.0.0.0/8,192.168.1.0/24,172.16.0.9:8443")
+    with make_provider(BUILTIN["openai"], api_key="k", cfg=config_with_proxy()) as provider:
+        for url in (
+            "http://[fd12::1]/v1",
+            "http://[2001:db8::5]:9000/v1",
+            "http://10.200.3.4/v1",
+            "https://192.168.1.77/v1",
+            "https://172.16.0.9:8443/v1",
+        ):
+            assert route(provider.client, url) is None, url
+        for url in (
+            "http://[2001:db8::6]/v1",
+            "http://11.0.0.1/v1",
+            "https://192.168.2.1/v1",
+            "https://172.16.0.9/v1",  # other port
+        ):
+            assert route(provider.client, url) is not None, url
+
+
+def test_no_proxy_localhost_is_an_exact_match(monkeypatch):
+    monkeypatch.setenv("NO_PROXY", "localhost")
+    with make_provider(BUILTIN["openai"], api_key="k", cfg=config_with_proxy()) as provider:
+        assert route(provider.client, "http://localhost:1/v1") is None
+        assert route(provider.client, "http://foo.localhost:1/v1") is not None
+        assert route(provider.client, "http://notlocalhost:1/v1") is not None
 
 
 def test_no_proxy_star_disables_the_setting(monkeypatch):
@@ -211,31 +275,80 @@ def test_validate_rejects_bad_proxy(value):
         validate_setting("network.proxy", value)
 
 
-@pytest.mark.parametrize("value", [PROXY, "https://proxy.example.com", PROXY_WITH_PASSWORD, ""])
+@pytest.mark.parametrize(
+    "value", [PROXY, "https://proxy.example.com", "http://alice@proxy:8080", ""]
+)
 def test_validate_accepts_good_proxy(value):
     validate_setting("network.proxy", value)
 
 
-def test_config_set_proxy_validates_and_hides_password():
+def test_config_set_proxy_validates():
     ok = runner.invoke(app, ["config", "set", "network.proxy", PROXY])
     assert ok.exit_code == 0
     assert Config.load().get("network.proxy") == PROXY
-    bad = runner.invoke(app, ["config", "set", "network.proxy", f"socks5://u:{SECRET}@h:1080"])
-    assert bad.exit_code == 2
-    assert "network.proxy" in bad.output and SECRET not in bad.output
+    for bad in (f"socks5://u:{SECRET}@h:1080", f"http//alice:{SECRET}@host:8080"):
+        result = runner.invoke(app, ["config", "set", "network.proxy", bad])
+        assert result.exit_code == 2
+        assert "network.proxy" in result.output and SECRET not in result.output
     assert Config.load().get("network.proxy") == PROXY
 
 
-def test_config_commands_hide_proxy_password():
-    result = runner.invoke(app, ["config", "set", "network.proxy", PROXY_WITH_PASSWORD])
-    assert result.exit_code == 0
-    assert Config.load().get("network.proxy") == PROXY_WITH_PASSWORD  # stored as given
-    assert "alice:****@proxy.example.com" in result.output
-    for args in (["get", "network.proxy"], ["show"]):
+@pytest.mark.parametrize("value", [PROXY_WITH_PASSWORD, f"https://:{SECRET}@proxy.example.com"])
+def test_config_set_rejects_a_password_and_points_to_the_environment(value):
+    result = runner.invoke(app, ["config", "set", "network.proxy", value])
+    assert result.exit_code == 2
+    text = " ".join(result.output.split())
+    assert "must not contain a password" in text and "HTTPS_PROXY" in text
+    assert SECRET not in result.output
+    assert Config.load().get("network.proxy") is None
+
+
+def test_hand_edited_proxy_with_password_is_ignored():
+    cfg = Config.load()
+    cfg.set("network.proxy", PROXY_WITH_PASSWORD)
+    assert cfg.proxy is None
+    assert "password" in cfg.proxy_problem()
+    assert SECRET not in cfg.proxy_problem()
+    with make_provider(BUILTIN["openai"], api_key="k", cfg=cfg) as provider:
+        assert route(provider.client, "https://api.openai.com/v1") is None
+
+
+def write_config(text: str) -> None:
+    path = Config.load().path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_config_commands_hide_password_in_hand_edited_file():
+    write_config(f'[network]\nproxy = "{PROXY_WITH_PASSWORD}"\ntimeout = 5\n')
+    for args in (["get", "network.proxy"], ["get", "network"], ["show"]):
         out = runner.invoke(app, ["config", *args])
         assert out.exit_code == 0 and SECRET not in out.output, args
         assert "alice:****@proxy.example.com" in " ".join(out.output.split()), args
-    assert SECRET not in result.output
+
+
+def test_config_get_and_show_survive_odd_types():
+    write_config("[network]\nproxy = 123\n")
+    get = runner.invoke(app, ["config", "get", "network.proxy"])
+    assert get.exit_code == 0 and "123" in get.output
+    write_config('network = "oops"\n')
+    assert runner.invoke(app, ["config", "show"]).exit_code == 0
+    assert runner.invoke(app, ["config", "get", "network.proxy"]).exit_code == 1
+
+
+@pytest.mark.parametrize("value", ["false", "0", "[]"])
+def test_falsy_invalid_proxy_values_are_not_treated_as_unset(value, offline):
+    write_config(f"[network]\nproxy = {value}\n")
+    cfg = Config.load()
+    assert cfg.proxy is None
+    assert cfg.proxy_problem()
+    assert doctor_json()["checks"]["proxy_setting"]["status"] == "warn"
+
+
+def test_empty_proxy_means_unset(offline):
+    write_config('[network]\nproxy = ""\n')
+    assert Config.load().proxy_problem() is None
+    assert "proxy_setting" not in doctor_json()["checks"]
 
 
 def test_invalid_proxy_in_config_toml_is_ignored():
@@ -254,6 +367,16 @@ def test_redact_url():
     assert redact_url(PROXY) == PROXY
     assert redact_url("http://alice@proxy.example.com") == "http://alice@proxy.example.com"
     assert SECRET not in redact_url(f"http://:{SECRET}@proxy.example.com")
+    mistyped = redact_url(f"http//alice:{SECRET}@proxy.example.com:8080")
+    assert SECRET not in mistyped and "alice:****@" in mistyped
+    assert SECRET not in redact_url("http://alice:p@ss@proxy.example.com")
+
+
+def test_redact_value_goes_inside_containers():
+    value = {"proxy": PROXY_WITH_PASSWORD, "list": [PROXY_WITH_PASSWORD, 3], "n": 5, "ok": True}
+    out = redact_value(value)
+    assert SECRET not in json.dumps(out)
+    assert out["n"] == 5 and out["ok"] is True and out["list"][1] == 3
 
 
 def test_redact_proxy_in_text():
@@ -297,19 +420,13 @@ def test_doctor_proxy_none(offline):
     assert "Proxy: none" in runner.invoke(app, ["doctor"]).output
 
 
-def test_doctor_shows_setting_and_hides_password(offline):
+def test_doctor_shows_setting(offline):
     cfg = Config.load()
-    cfg.set("network.proxy", PROXY_WITH_PASSWORD)
+    cfg.set("network.proxy", "http://alice@proxy.example.com:8080")
     cfg.save()
-    live = runner.invoke(app, ["doctor"])
-    text = " ".join(live.output.split())
-    assert "alice:****@proxy.example.com:8080" in text
-    assert "network.proxy setting" in text
-    assert SECRET not in live.output
-    out = doctor_json()
-    assert "alice:****@proxy.example.com:8080" in out["checks"]["proxy"]["detail"]
-    assert "network.proxy setting" in out["checks"]["proxy"]["detail"]
-    assert SECRET not in out["raw"]
+    text = " ".join(runner.invoke(app, ["doctor"]).output.split())
+    assert "alice@proxy.example.com:8080" in text and "network.proxy setting" in text
+    assert "network.proxy setting" in doctor_json()["checks"]["proxy"]["detail"]
 
 
 def test_doctor_shows_env_proxy_and_hides_password(offline, monkeypatch):
@@ -325,16 +442,109 @@ def test_doctor_shows_env_proxy_and_hides_password(offline, monkeypatch):
 
 def test_doctor_json_scrubs_ip_proxy_hosts(offline):
     cfg = Config.load()
-    cfg.set("network.proxy", "http://bob:pw123456@10.9.8.7:3128")
+    cfg.set("network.proxy", "http://10.9.8.7:3128")
     cfg.save()
-    detail = doctor_json()["checks"]["proxy"]["detail"]
-    assert "10.9.8.7" not in detail and "pw123456" not in detail
+    assert "10.9.8.7" not in doctor_json()["checks"]["proxy"]["detail"]
 
 
 def test_doctor_warns_about_invalid_proxy_setting(offline):
-    cfg = Config.load()
-    cfg.set("network.proxy", f"socks5://u:{SECRET}@h:1080")
-    cfg.save()
+    write_config(f'[network]\nproxy = "http//alice:{SECRET}@h:1080"\n')
     out = doctor_json()
-    assert out["checks"]["proxy"]["status"] == "warn"
-    assert SECRET not in out["raw"]
+    assert out["checks"]["proxy_setting"]["status"] == "warn"
+    assert SECRET not in out["raw"] + runner.invoke(app, ["doctor"]).output
+
+
+def test_doctor_warns_about_password_in_setting(offline):
+    write_config(f'[network]\nproxy = "{PROXY_WITH_PASSWORD}"\n')
+    live = " ".join(runner.invoke(app, ["doctor"]).output.split())
+    assert "network.proxy is not valid" in live and "HTTPS_PROXY" in live
+    assert SECRET not in live + doctor_json()["raw"]
+
+
+def test_doctor_invalid_setting_still_shows_env_proxy(offline, monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://envproxy.example.com:3128")
+    write_config('[network]\nproxy = "not a url"\n')
+    checks = doctor_json()["checks"]
+    assert checks["proxy_setting"]["status"] == "warn"
+    assert "HTTPS_PROXY environment variable" in checks["proxy"]["detail"]
+
+
+def test_doctor_reports_no_proxy_star(offline, monkeypatch):
+    monkeypatch.setenv("NO_PROXY", "*")
+    cfg = Config.load()
+    cfg.set("network.proxy", PROXY)
+    cfg.save()
+    detail = doctor_json()["checks"]["proxy"]["detail"]
+    assert detail.startswith("none") and "NO_PROXY=*" in detail
+    assert "proxy.example.com" not in detail
+    monkeypatch.setenv("HTTPS_PROXY", PROXY)
+    assert proxy_status(None)[0] == "none"
+
+
+def test_doctor_reports_the_proxy_used_for_https(offline, monkeypatch):
+    monkeypatch.setenv("ALL_PROXY", "http://allproxy.example.com:1")
+    monkeypatch.setenv("HTTPS_PROXY", "http://httpsproxy.example.com:2")
+    assert proxy_status(None) == (
+        "http://httpsproxy.example.com:2",
+        "HTTPS_PROXY environment variable",
+    )
+    monkeypatch.delenv("HTTPS_PROXY")
+    assert proxy_status(None) == ("http://allproxy.example.com:1", "ALL_PROXY environment variable")
+    monkeypatch.delenv("ALL_PROXY")
+    monkeypatch.setenv("HTTP_PROXY", "http://httpproxy.example.com:3")
+    label, source = proxy_status(None)
+    assert label == "none" and "HTTP_PROXY" in source
+
+
+def test_https_proxy_scheme_does_tls_to_the_proxy():
+    """httpcore opens a TLS connection to an https:// proxy (checked with a failing handshake)."""
+    import socket
+    import threading
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    seen = []
+
+    def accept():
+        conn, _ = server.accept()
+        seen.append(conn.recv(8))
+        conn.close()
+
+    thread = threading.Thread(target=accept)
+    thread.start()
+    port = server.getsockname()[1]
+    with (
+        httpx.Client(proxy=f"https://127.0.0.1:{port}", timeout=5) as client,
+        pytest.raises(httpx.HTTPError),
+    ):
+        client.get("https://example.com/")
+    thread.join()
+    server.close()
+    assert seen and seen[0][:1] == b"\x16"  # a TLS ClientHello, not "CONNECT"
+
+
+def test_loopback_request_really_bypasses_an_unreachable_proxy():
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.2", 0), Handler)
+    server.timeout = 5  # a failing test must not hang waiting for a request
+    thread = threading.Thread(target=server.handle_request)
+    thread.start()
+    try:
+        with httpx.Client(timeout=5, **client_options("http://proxy.invalid:9")) as client:
+            assert client.get(f"http://127.0.0.2:{server.server_port}/").text == "ok"
+    finally:
+        thread.join()
+        server.server_close()

@@ -121,11 +121,10 @@ class Provider(ABC):
         self.api_key = api_key
         self.client = httpx.Client(
             timeout=timeout or DEFAULT_TIMEOUT,
-            transport=transport,
             headers={"user-agent": f"kunji/{__version__}"},
             follow_redirects=False,
             # a test transport replaces the network, so a proxy would only get in its way
-            **({} if transport else client_options(proxy)),
+            **({"transport": transport} if transport else client_options(proxy)),
         )
         self.proxy = proxy
 

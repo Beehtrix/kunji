@@ -11,7 +11,7 @@ servers in the path of your conversations.
 | `pypi.org/pypi/kunji/json` | At most once a day | Nothing about you (plain GET) | `kunji config set updates.check false` |
 | `openrouter.ai/api/v1/models` | At most once a day | Nothing about you (plain GET, public price list) | `kunji config set network.catalog false` |
 | `raw.githubusercontent.com/…/catalog/pricing.json` | At most once a day | Nothing about you | `kunji config set network.catalog false` |
-| Proxy | Only if you set `network.proxy` or `HTTPS_PROXY` | The requests above, sent through your proxy, which can see the host names (and, for plain `http://` targets, more) | `kunji config unset network.proxy` |
+| Proxy | Only if you set `network.proxy` or the `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` environment variables (`NO_PROXY` lists exceptions; lower-case names work too) | The requests above, sent through your proxy, which can see the host names (and, for plain `http://` targets, more) | `kunji config unset network.proxy`, unset the environment variables, or set `NO_PROXY=*` |
 | kunji cloud check-in | **Only if you set `cloud.url`** | Random install id, kunji version, OS name, license key if you have one | `kunji config set cloud.checkin false` |
 
 **The one-line installer** (`install.sh` / `install.ps1`) downloads

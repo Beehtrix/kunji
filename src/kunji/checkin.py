@@ -204,7 +204,8 @@ def checkin(
         body["license_key"] = license_key
     try:
         with httpx.Client(
-            timeout=5.0, transport=transport, **({} if transport else client_options(cfg.proxy))
+            timeout=5.0,
+            **({"transport": transport} if transport else client_options(cfg.proxy)),
         ) as client:
             response = client.post(f"{url}/v1/checkin", json=body)
             response.raise_for_status()

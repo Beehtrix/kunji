@@ -28,8 +28,8 @@ falls back to a plain-text file.
 | Your messages and the API key | Only to the provider you're chatting with | — |
 | Files you attach | Only to that provider | — |
 | A version check (no data about you) | PyPI, at most once a day | `kunji config set updates.check false` |
-| The requests above, if you use a proxy | Your proxy, only if you set `network.proxy` or `HTTPS_PROXY` | `kunji config unset network.proxy` |
 | Price list downloads (no data about you) | OpenRouter and GitHub, at most once a day | `kunji config set network.catalog false` |
+| All of the requests above, if you use a proxy (including the price list downloads) | Your proxy, only if you set `network.proxy` or the `HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY` environment variables (`NO_PROXY` lists exceptions; lower-case names work too) | `kunji config unset network.proxy`, unset the variables, or set `NO_PROXY=*` |
 
 kunji does **not** send your keys, prompts, answers, files or usage to the kunji project.
 There are no analytics.

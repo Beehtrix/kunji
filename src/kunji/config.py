@@ -217,13 +217,23 @@ class Config:
     @property
     def proxy(self) -> str | None:
         """network.proxy; None if unset, empty or invalid (httpx's env-var proxies then apply)."""
+        value = self._proxy_value()
+        return None if value is None or self.proxy_problem() else value.strip()
+
+    def _proxy_value(self) -> str | None:
         value = self.get("network.proxy")
-        if not value:
+        return None if value is None or value == "" else value
+
+    def proxy_problem(self) -> str | None:
+        """Why network.proxy in config.toml cannot be used (it is then ignored), or None."""
+        value = self._proxy_value()
+        if value is None:
             return None
         try:
-            return validate_proxy(value)
-        except ValueError:
-            return None
+            validate_proxy(value)
+        except ValueError as exc:
+            return str(exc)
+        return None
 
     def provider_entry(self, provider_id: str) -> dict[str, Any]:
         entry = self.data.setdefault("providers", {}).get(provider_id)

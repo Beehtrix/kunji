@@ -124,15 +124,20 @@ about it in one of two ways:
 - Set the environment variable before you run kunji, for example
   `export HTTPS_PROXY=http://proxy.example.com:8080` (Windows PowerShell:
   `$env:HTTPS_PROXY = "http://proxy.example.com:8080"`). This works for every provider, the price
-  lists and the update check.
+  lists and the update check. Also set `NO_PROXY=localhost,127.0.0.1,::1` so a local Ollama or
+  LM Studio doesn't go through the proxy. A login goes in the URL:
+  `http://user:password@proxy.example.com:8080`.
 - Or set it only for kunji: `kunji config set network.proxy http://proxy.example.com:8080`.
   This wins over the environment variables. It has to be an `http://` or `https://` URL
-  (SOCKS isn't supported). A login goes in the URL: `http://user:password@proxy.example.com:8080`.
+  (SOCKS isn't supported) and cannot contain a password, because `config.toml` is plain text.
+  If your proxy needs a password, use the environment variable.
 
-Requests to `localhost` (Ollama, LM Studio) never go through the proxy, and neither do hosts in
-`NO_PROXY`. Run `kunji doctor` to see which proxy kunji uses and where it comes from; passwords
-are shown as `****`. `kunji upgrade` uses the installer, which reads `HTTPS_PROXY` but not the
-kunji setting.
+With `network.proxy`, requests to loopback addresses (`localhost`, `127.0.0.1`, `::1` and the rest
+of `127.0.0.0/8`) never go through the proxy, and neither do hosts in `NO_PROXY`. With only
+environment variables, list those hosts in `NO_PROXY` yourself. To switch a proxy off, unset the
+setting and the variables, or set `NO_PROXY=*`. Run `kunji doctor` to see which proxy kunji uses
+for HTTPS requests and where it comes from; passwords are shown as `****`. `kunji upgrade` uses
+the installer, which reads `HTTPS_PROXY` but not the kunji setting.
 
 ## Chatting
 

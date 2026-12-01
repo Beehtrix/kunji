@@ -88,7 +88,9 @@ def test_parse_openrouter_context_skips_missing_and_invalid():
 
 
 def test_refresh_stores_context_next_to_prices(monkeypatch):
-    monkeypatch.setattr(catalog, "_fetch_json", lambda url, timeout=6.0: OPENROUTER_DATA)
+    monkeypatch.setattr(
+        catalog, "_fetch_json", lambda url, timeout=6.0, proxy=None: OPENROUTER_DATA
+    )
     cfg = Config(path=cache_dir() / "c.toml", data={"network": {"catalog": True}})
     catalog.refresh(cfg, force=True)
     blob = json.loads((cache_dir() / "openrouter_prices.json").read_text())
@@ -101,7 +103,7 @@ def test_refresh_refetches_fresh_cache_without_context(monkeypatch):
     _write_openrouter({})  # written by an older kunji, still fresh
     calls = []
 
-    def fetch(url, timeout=6.0):
+    def fetch(url, timeout=6.0, proxy=None):
         calls.append(url)
         return OPENROUTER_DATA
 
@@ -119,7 +121,7 @@ def test_failed_migration_refetch_is_not_repeated_within_the_period(monkeypatch)
     _write_openrouter({})
     calls = []
 
-    def fetch(url, timeout=6.0):
+    def fetch(url, timeout=6.0, proxy=None):
         calls.append(url)
         raise OSError("offline")
 
