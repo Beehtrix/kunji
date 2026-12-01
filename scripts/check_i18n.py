@@ -42,6 +42,7 @@ CONVERTED: dict[str, list[str]] = {
 
 # Calls whose positional string arguments are shown to the user.
 FLAT_CALLS = {"choice", "select", "text", "hint", "error", "success", "warn", "print", "Choice"}
+FLAT_CALLS |= {"Text", "from_markup", "Panel", "Rule"}  # Rich constructors that hold prose
 # Calls whose arguments hold strings nested in lists/tuples (labels, titles, cells).
 DEEP_CALLS = {"Strip", "Card", "Column", "Frame", "assemble", "ResponsiveTable"}
 # Keyword arguments that carry user-facing text.

@@ -71,6 +71,13 @@ def test_the_same_string_elsewhere_is_only_a_todo():
         "Strip([('Provider', 'x')])",
         "console.print('Bye')",
         "hint('a' + 'Part two')",
+        "console.print(Text('Goodbye'))",
+        "console.print(Text('Goodbye', style='k.dim'))",
+        "Text.from_markup('[b]Goodbye[/b]')",
+        "Text.assemble(('Goodbye', 'k.dim'))",
+        "console.print(Panel('Goodbye'))",
+        "console.print(Panel(t('home.bye'), title='Goodbye'))",
+        "console.print(Rule('Goodbye'))",
     ],
 )
 def test_user_facing_calls_are_scanned(call):
@@ -84,6 +91,9 @@ def test_user_facing_calls_are_scanned(call):
         "choice(t('home.menu.settings'), 'settings')",
         "hint('  ' + t('home.welcome'))",
         "Text('x', style='k.dim')",
+        "console.print(Text(t('home.bye'), style='k.dim'))",
+        "console.print(Panel(t('home.bye'), title=t('home.bye'), border_style='k.dim'))",
+        "Text.from_markup(t('home.bye'))",
         "hint('—')",
         "choice(t('home.menu.exit'), EXIT)",
         "hint('Welcome')  # i18n: ignore",
