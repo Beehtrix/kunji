@@ -69,6 +69,14 @@ All notable changes are listed here. The format follows
   `kunji chat -m fireworks:accounts/fireworks/models/glm-5p3-flash`. Prices for Fireworks models are
   not taken from OpenRouter's list, so costs show as unknown until you set them under
   `[pricing."fireworks:<model>"]`.
+- **Hugging Face provider.** Add it with `kunji keys add huggingface` (key from `HF_TOKEN` or a
+  token from huggingface.co/settings/tokens; a read token is enough). It uses Hugging Face
+  Inference Providers' OpenAI-compatible router (`https://router.huggingface.co/v1`), and
+  `kunji models huggingface` lists the models it serves. Model ids look like
+  `deepseek-ai/DeepSeek-R1`, and you can add `:fastest`, `:cheapest` or a provider name to choose
+  how a request is routed, for example `kunji chat -m huggingface:deepseek-ai/DeepSeek-R1:fastest`.
+  Prices for Hugging Face models are not taken from OpenRouter's list, so costs show as unknown
+  until you set them under `[pricing."huggingface:<model>"]`.
 - **Perplexity provider.** Add it with `kunji keys add perplexity` (key from `PERPLEXITY_API_KEY`
   or the Perplexity API console). It uses Perplexity's OpenAI-compatible Orchestrator API
   (`https://api.perplexity.ai/orchestrator/v1`), and `kunji models perplexity` lists the models

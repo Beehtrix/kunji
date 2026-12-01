@@ -132,6 +132,14 @@ BUILTIN: dict[str, ProviderSpec] = {
             key_url="https://app.fireworks.ai/settings/users/api-keys",
         ),
         ProviderSpec(
+            "huggingface",
+            "Hugging Face",
+            "openai",
+            "https://router.huggingface.co/v1",
+            env_vars=("HF_TOKEN",),
+            key_url="https://huggingface.co/settings/tokens",
+        ),
+        ProviderSpec(
             "ollama",
             "Ollama (local)",
             "openai",

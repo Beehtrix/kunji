@@ -22,6 +22,7 @@ Ollama, which runs on your computer.
 | DeepInfra | `deepinfra` | No | [Set up](/docs/providers/deepinfra/) |
 | Cerebras | `cerebras` | Free tier | [Set up](/docs/providers/cerebras/) |
 | Fireworks AI | `fireworks` | No | [Set up](/docs/providers/fireworks/) |
+| Hugging Face | `huggingface` | No | [Set up](/docs/providers/huggingface/) |
 | Perplexity | `perplexity` | No | [Set up](/docs/providers/perplexity/) |
 | Ollama (local) | `ollama` | Always free | [Set up](/docs/providers/ollama/) |
 
