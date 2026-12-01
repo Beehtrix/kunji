@@ -15,6 +15,10 @@ All notable changes are listed here. The format follows
   cache reads but can under-state cache writes that cost more than normal input. Anthropic's
   cached tokens, which were left out of the input count, are now included. The usage log gains
   optional `cached_in`, `cache_write_in` and `reasoning_out` fields; old logs still work.
+
+- `kunji usage --by day` shows one row per day with requests, tokens, cost and a small bar, so
+  you can see spending trends. Days with no usage show 0 so gaps are visible. Example:
+  `kunji usage --by day -d 30`.
 - **Chat waits out short rate limits.** On a 429 with a `Retry-After` of up to
   `network.max_retry_wait` seconds (default 10, 0 = never wait or retry), `kunji chat` shows a countdown
   and retries the same model once before using your fallback. A `Retry-After` of 0 retries at once. Ctrl+C skips the wait.
