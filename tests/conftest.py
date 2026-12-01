@@ -100,3 +100,12 @@ def real_fetch_json(isolated):
     from kunji import catalog
 
     return catalog._real_fetch_json
+
+
+@pytest.fixture(autouse=True)
+def _reset_theme():
+    from kunji.ui.theme import apply_theme
+
+    apply_theme("dark")
+    yield
+    apply_theme("dark")

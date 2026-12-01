@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.padding import Padding
 from rich.syntax import Syntax
 from rich.text import Text
 
@@ -59,6 +60,7 @@ from kunji.ui import (
     warn,
 )
 from kunji.ui.components import _short
+from kunji.ui.theme import apply_theme, palette
 
 app = typer.Typer(
     name="kunji",
@@ -94,7 +96,17 @@ console = get_console()
 def load_config() -> Config:
     cfg = Config.load()
     set_max_width(cfg.max_width)
+    apply_theme(str(cfg.get("display.theme", "dark")))
     return cfg
+
+
+def apply_saved_theme() -> None:
+    """Apply display.theme without failing: a broken config falls back to the dark palette."""
+    try:
+        theme = str(Config.load().get("display.theme", "dark"))
+    except Exception:  # noqa: BLE001
+        theme = "dark"
+    apply_theme(theme)
 
 
 def require_interactive(what: str, alternative: str) -> None:
@@ -178,6 +190,7 @@ def root(
     ),
 ) -> None:
     """Run [bold]kunji[/] with no command to open the interactive menu."""
+    apply_saved_theme()  # every command, including ones that never call load_config()
     if version:  # handled here so --verbose works in either order
         print_version(verbose)
         raise typer.Exit()
@@ -1064,6 +1077,7 @@ def history_show(
     from kunji import history
 
     record = history.find(chat_id)
+    cfg = load_config()
     console.print(
         Strip(
             [
@@ -1079,6 +1093,10 @@ def history_show(
             console.print(Capped(Text.assemble(("› ", "k.accent"), str(m.get("content", "")))))
         else:
             console.print(Capped(answer(str(m.get("content", "")))))
+            if line := history.answer_meta_text(m.get("meta"), cfg):
+                # Keep each detail whole when the line wraps, and indent every wrapped row.
+                parts = [part.replace(" ", "\u00a0") for part in line.split(" · ")]
+                console.print(Padding(Text("\u00a0· ".join(parts), style="k.dim"), (0, 0, 0, 2)))
         console.print()
 
 
@@ -1094,7 +1112,7 @@ def history_export(
 
     record = history.find(chat_id)
     path = Path(output or f"kunji-chat-{record.id}.md")
-    path.write_text(history.to_markdown(record), encoding="utf-8")
+    path.write_text(history.to_markdown(record, load_config()), encoding="utf-8")
     success(f"Exported to {path}")
 
 
@@ -1442,30 +1460,41 @@ def budget_set(
 
 
 @budget_app.command("show")
-def budget_show() -> None:
+def budget_show(
+    as_json: bool = typer.Option(False, "--json", help="Print JSON for scripts."),
+) -> None:
     """Show today's spend against each limit."""
     from kunji.catalog import to_display
 
     cfg = load_config()
     rows = []
+    budgets = []
     for scope, limit in (cfg.get("budget.daily") or {}).items():
         spent = to_display(cfg, ledger.spent_today_usd(None if scope == "all" else scope))
         limit = float(limit)
-        state = (
-            "BLOCKED"
-            if spent >= limit
-            else "NEAR LIMIT"
-            if spent >= limit * ledger.WARN_AT
-            else "OK"
-        )
+        state = "block" if spent >= limit else "warn" if spent >= limit * ledger.WARN_AT else "ok"
+        if as_json:
+            budgets.append(
+                {
+                    "scope": scope,
+                    "limit": _json_number(limit),
+                    "spent": _json_number(spent),
+                    "state": state,
+                }
+            )
+            continue
         rows.append(
             [
                 scope,
                 fmt_money(cfg, None, display_amount=spent),
                 fmt_money(cfg, None, display_amount=limit),
-                status_text(state),
+                status_text({"block": "BLOCKED", "warn": "NEAR LIMIT", "ok": "OK"}[state]),
             ]
         )
+    if as_json:
+        currency = str(cfg.get("display.currency", "USD")).upper()
+        print(json.dumps({"currency": currency, "budgets": budgets}, indent=2, allow_nan=False))
+        return
     console.print(
         ResponsiveTable(
             [
@@ -1525,7 +1554,7 @@ def config_show() -> None:
             Syntax(
                 tomli_w.dumps(data),
                 "toml",
-                theme="ansi_dark",
+                theme=palette().syntax_theme,
                 background_color="default",
                 word_wrap=True,
             ),
@@ -1560,6 +1589,8 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
         raise typer.Exit(2) from exc
     cfg.set(key, parsed)
     cfg.save()
+    if key == "display.theme":
+        apply_theme(str(parsed))
     success(f"{key} = {cfg.get(key)!r}")
 
 

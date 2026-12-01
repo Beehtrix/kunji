@@ -25,6 +25,7 @@ git diff | kunji @review                     # review changes
 | `@translate` | Translates text; start with `to Hindi:` (or any language) to choose |
 | `@grammar` | Fixes spelling and grammar, keeping your meaning and tone; replies with the corrected text only |
 | `@tests` | Generates pytest unit tests for your code, covering happy paths and edge cases |
+| `@docstring` | Adds docstrings and comments in the language's usual style (Python docstrings, JSDoc, Go doc comments), leaving the logic unchanged |
 
 ## Giving prompts something to work on
 
