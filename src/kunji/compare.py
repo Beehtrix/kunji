@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from dataclasses import dataclass, field
@@ -12,6 +13,7 @@ from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
 
+from kunji import keystore
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config
 from kunji.engine import TurnResult, stream_turn
@@ -73,16 +75,20 @@ def default_refs(cfg: Config, limit: int = 3) -> list[str]:
     return list(dict.fromkeys(refs))[:limit]
 
 
-def run_compare(cfg: Config, prompt: str, refs: list[str]) -> list[Lane]:
-    console = get_console()
+def collect_lanes(cfg: Config, prompt: str, refs: list[str], *, live: bool = True) -> list[Lane]:
+    """Send the prompt to every model at once and wait for all of them.
+
+    With `live=False` nothing is printed. Both the table output and --json use this."""
     refresh_in_background(cfg)
     catalog = Catalog(cfg)
     lanes = [Lane(ref) for ref in refs]
     messages = [Message("user", prompt)]
 
     def work(lane: Lane) -> None:
+        secret: str | None = None
         try:
             spec, model = resolve_ref(cfg, lane.ref)
+            secret = key_for(spec)[0]
             lane.result = stream_turn(
                 cfg,
                 spec,
@@ -92,17 +98,65 @@ def run_compare(cfg: Config, prompt: str, refs: list[str]) -> list[Lane]:
                 on_text=lambda t: setattr(lane, "chars", lane.chars + len(t)),
             )
         except ProviderError as exc:
-            lane.error = exc.message
+            lane.error = keystore.redact(exc.message, secret)
             lane.error_hint = exc.hint
         except Exception as exc:  # noqa: BLE001 - one lane failing must not break the others
-            lane.error = str(exc) or type(exc).__name__
+            lane.error = keystore.redact(str(exc), secret) or type(exc).__name__
 
     threads = [threading.Thread(target=work, args=(lane,), daemon=True) for lane in lanes]
-    with Live(LanesView(lanes), console=console, refresh_per_second=12, transient=False):
+    if live:
+        with Live(LanesView(lanes), console=get_console(), refresh_per_second=12, transient=False):
+            for t in threads:
+                t.start()
+            while not all(lane.done for lane in lanes):
+                time.sleep(0.05)
+    else:
         for t in threads:
             t.start()
-        while not all(lane.done for lane in lanes):
-            time.sleep(0.05)
+        for t in threads:
+            t.join()
+    return lanes
+
+
+def _json_number(value: float | None) -> float | None:
+    if value is None or not math.isfinite(value):
+        return None
+    return round(value, 8)
+
+
+def compare_json(prompt: str, lanes: list[Lane]) -> dict:
+    """The --json payload: one entry per model, in the order they were asked for.
+
+    `model` is the `provider:model` that answered (a bare provider name resolves to its
+    saved default model); `requested` is what was asked for. If the model could not be
+    resolved or failed, `model` repeats `requested`.
+
+    Costs are numeric USD (`null` when the price is unknown). A model that failed has
+    `"ok": false`, an `error` (keys already removed), and `null` for the rest."""
+    models = []
+    for lane in lanes:
+        r = lane.result
+        models.append(
+            {
+                "model": lane.ref if r is None else r.ref,
+                "requested": lane.ref,
+                "ok": r is not None,
+                "answer": None if r is None else r.text,
+                "error": lane.error,
+                "elapsed_seconds": None if r is None else round(r.elapsed, 3),
+                "input_tokens": None if r is None else r.usage.input_tokens,
+                "output_tokens": None if r is None else r.usage.output_tokens,
+                "tokens_estimated": None if r is None else r.usage.estimated,
+                "cost_usd": None if r is None else _json_number(r.cost_usd),
+                "interrupted": None if r is None else r.interrupted,
+            }
+        )
+    return {"prompt": prompt, "models": models}
+
+
+def run_compare(cfg: Config, prompt: str, refs: list[str]) -> list[Lane]:
+    console = get_console()
+    lanes = collect_lanes(cfg, prompt, refs)
     console.print()
 
     for lane in lanes:
