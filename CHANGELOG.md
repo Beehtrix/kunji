@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `kunji usage --by day` shows one row per day with requests, tokens, cost and a small bar, so
+  you can see spending trends. Days with no usage show 0 so gaps are visible. Example:
+  `kunji usage --by day -d 30`.
 - `kunji usage --csv` writes one row per request (time, provider, model, tokens, cost in USD and
   in your display currency, estimated) so you can open it in Excel or LibreOffice.
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.

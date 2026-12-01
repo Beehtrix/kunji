@@ -105,6 +105,38 @@ def summary(days: int = 7) -> list[Row]:
 
 
 @dataclass
+class DayRow:
+    day: date
+    requests: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    unknown_cost: int = 0
+
+
+def daily(days: int = 7) -> list[DayRow]:
+    """One row per local calendar day in the window, oldest first, zero days included."""
+    today = date.today()
+    first = today - timedelta(days=max(days, 1) - 1)
+    rows = {
+        first + timedelta(days=i): DayRow(first + timedelta(days=i)) for i in range(max(days, 1))
+    }
+    for item in entries(start_of_day(first)):
+        row = rows.get(datetime.fromtimestamp(float(item.get("ts", 0))).date())
+        if row is None:
+            continue
+        row.requests += 1
+        row.input_tokens += int(item.get("in") or 0)
+        row.output_tokens += int(item.get("out") or 0)
+        cost = item.get("cost")
+        if cost is None:
+            row.unknown_cost += 1
+        else:
+            row.cost_usd += float(cost)
+    return list(rows.values())
+
+
+@dataclass
 class BudgetStatus:
     state: str  # "ok" | "warn" | "block" | "none"
     scope: str = ""
