@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Light theme.** `display.theme = "light"` (or Settings, Colour theme) switches every colour to a
+  palette that is readable on a white background: chat, toolbar, menus, tables, code blocks and
+  `kunji config show`. `"auto"` reads `COLORFGBG` and falls back to dark. The default stays `"dark"`.
 - **Pending files show in the chat toolbar.** After `/file app.py` the bottom toolbar reads
   `📎 1 file` (or `📎 2 files`) until the next message sends them. On narrow terminals `/help` and
   then today's spend are dropped first, so the model and the file count stay visible. A model name that still does not fit is shortened
