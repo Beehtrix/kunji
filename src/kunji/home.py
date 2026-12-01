@@ -23,7 +23,7 @@ from kunji.prompts import PromptError
 from kunji.providers import ProviderError
 from kunji.providers.registry import all_specs, expand_alias, key_for, parse_ref
 from kunji.ui import Capped, Strip, chip, error, get_console, hint, status_text, success
-from kunji.ui.input import PICKER_STYLE
+from kunji.ui.input import picker_style
 
 BACK = "__back__"
 EXIT = "__exit__"
@@ -43,7 +43,7 @@ def select(message: str, choices: list, default=None):
             message,
             choices=choices,
             default=default,
-            style=PICKER_STYLE,
+            style=picker_style(),
             qmark="◆",
             pointer="❯",
             instruction="(↑/↓ enter · ctrl+c back)",
@@ -57,7 +57,7 @@ def text(message: str, default: str = "", validate=None, multiline: bool = False
         questionary.text(
             message,
             default=default,
-            style=PICKER_STYLE,
+            style=picker_style(),
             qmark="◆",
             validate=validate,
             multiline=multiline,
@@ -301,7 +301,9 @@ class Home:
             if user_text is None:
                 return
         path = _ask(
-            questionary.path("Attach a file? (leave empty to skip)", style=PICKER_STYLE, qmark="◆")
+            questionary.path(
+                "Attach a file? (leave empty to skip)", style=picker_style(), qmark="◆"
+            )
         )
         if path is None:
             return
@@ -325,7 +327,7 @@ class Home:
             questionary.checkbox(
                 "Models to compare (space to tick, enter to start)",
                 choices=[questionary.Choice(r, value=r, checked=r in defaults) for r in refs],
-                style=PICKER_STYLE,
+                style=picker_style(),
                 qmark="◆",
                 validate=lambda v: bool(v) or "Tick at least one model",
             )
@@ -462,7 +464,7 @@ class Home:
                 model=None,
             )
         elif action == "budgets":
-            self.run_safely(cli.budget_show)
+            self.run_safely(cli.budget_show, as_json=False)
         elif action in ("set", "clear"):
             scopes = ["all"] + self.configured()
             scope = select(
@@ -498,6 +500,7 @@ class Home:
                     "currency",
                     f"{self.cfg.get('display.currency')} (rate {self.cfg.get('display.usd_rate')})",
                 ),
+                choice("Colour theme", "theme", str(self.cfg.get("display.theme", "dark"))),
                 choice("Save chat history", "history", on("chat.history")),
                 choice(
                     "Default system prompt",
@@ -530,6 +533,19 @@ class Home:
             if rate:
                 self.run_safely(cli.config_set, "display.currency", cur.upper())
                 self.run_safely(cli.config_set, "display.usd_rate", rate)
+        elif action == "theme":
+            theme = select(
+                "Colour theme",
+                [
+                    choice("Dark", "dark", "for dark terminals"),
+                    choice("Light", "light", "for light terminals"),
+                    choice("Auto", "auto", "best effort, falls back to dark"),
+                    choice("Back", BACK),
+                ],
+            )
+            if theme in (None, BACK):
+                return
+            self.run_safely(cli.config_set, "display.theme", theme)
         elif action in ("history", "updates", "catalog"):
             key = {
                 "history": "chat.history",

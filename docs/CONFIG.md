@@ -18,6 +18,7 @@ currency = "USD"          # USD, INR, EUR, GBP, JPY, BRL, CNY, KRW, IDR, AUD, CA
                           # PKR, BDT, NGN, TRY, RUB get a symbol; any other code works too
 usd_rate = 1.0            # how many units of your currency per 1 USD
 max_width = 100           # cap for content width on wide terminals
+theme = "dark"            # "dark", "light" (for white backgrounds) or "auto" (reads COLORFGBG, else dark)
 
 [budget.daily]            # in your display currency
 all = 5                   # all providers combined

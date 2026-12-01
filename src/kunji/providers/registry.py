@@ -116,6 +116,14 @@ BUILTIN: dict[str, ProviderSpec] = {
             key_url="https://console.perplexity.ai/project/keys",
         ),
         ProviderSpec(
+            "cerebras",
+            "Cerebras",
+            "openai",
+            "https://api.cerebras.ai/v1",
+            env_vars=("CEREBRAS_API_KEY",),
+            key_url="https://cloud.cerebras.ai",
+        ),
+        ProviderSpec(
             "fireworks",
             "Fireworks AI",
             "openai",
@@ -226,7 +234,7 @@ def expand_alias(cfg: Config, ref: str) -> str:
 
 
 def resolve_ref(cfg: Config, ref: str | None) -> tuple[ProviderSpec, str]:
-    ref = str(ref or cfg.get("default_model") or "").strip()
+    ref = (ref or "").strip() or str(cfg.get("default_model") or "").strip()
     if not ref:
         raise ProviderError(
             "No model selected yet.",
