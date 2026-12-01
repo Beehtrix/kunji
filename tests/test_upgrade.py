@@ -166,3 +166,17 @@ def test_background_check_respects_updates_check_setting(monkeypatch):
     assert checkin.check_updates(cfg) is None
     assert requests == []
     assert upgrade.available(cfg) is None
+
+
+def test_goodbye_notice_respects_updates_check_setting(console_at):
+    from kunji.chat import ChatSession
+
+    console = console_at(120)
+    _cache_latest("99.0.0")
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    ChatSession(cfg).goodbye()
+    assert "99.0.0" in console.export_text(styles=False, clear=True)
+    cfg.set("updates.check", False)
+    ChatSession(cfg).goodbye()
+    assert "99.0.0" not in console.export_text(styles=False, clear=True)
