@@ -1234,12 +1234,17 @@ def config_unset(key: str = typer.Argument(...)) -> None:
 # Doctor & version ---------------------------------------------------------------
 
 
-_IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+_IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w]|\.\d)")
 _IPV6 = re.compile(
     r"(?<![\w:])(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}"
     r"|(?:[0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{0,4}::(?:[0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{0,4})(?![\w:])"
 )
-_USER_DIR = re.compile(r"(/home/|/Users/|[A-Za-z]:[\\/]+Users[\\/]+)[^/\\\s]+")
+# Only at the start of a path (string start or after a non-path character), so
+# /srv/data/home/config is left alone.
+_USER_DIR = re.compile(
+    r"(?<![^\s\"'=(\[<,;:])(?:/home/|/Users/|[A-Za-z]:[\\/]+Users[\\/]+)[^/\\\s\"')\]>,;:]+",
+    re.IGNORECASE,
+)
 
 
 def _private(text: str) -> str:
@@ -1247,7 +1252,7 @@ def _private(text: str) -> str:
     home = str(Path.home())
     if len(home) > 1:
         text = text.replace(home, "~").replace(home.replace("\\", "/"), "~")
-    text = _USER_DIR.sub(lambda m: m.group(1) + "~", text)
+    text = _USER_DIR.sub("~", text)
     text = _IPV4.sub("<ip>", text)
     return _IPV6.sub("<ip>", text)
 

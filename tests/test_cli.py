@@ -366,6 +366,31 @@ def test_doctor_json_strips_ips_and_user_dirs():
     assert "bob" not in out.lower()
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("/srv/data/home/config/config.toml", "/srv/data/home/config/config.toml"),
+        ("/projects/x/home/~/c", "/projects/x/home/~/c"),
+        ("/home/alice/x", "~/x"),
+        ("/Users/alice/x", "~/x"),
+        ("C:\\Users\\Alice\\x", "~\\x"),
+        ("d:/users/alice/x", "~/x"),
+        ("error at /home/bob/app: denied", "error at ~/app: denied"),
+        ("path='/home/bob/app'", "path='~/app'"),
+        ("connect 10.0.0.5 failed", "connect <ip> failed"),
+        ("peer fe80::1:2 down", "peer <ip> down"),
+        ("3.11.15", "3.11.15"),
+        ("0.1.4, up to date or offline", "0.1.4, up to date or offline"),
+        ("0.1.4, latest 0.2.0", "0.1.4, latest 0.2.0"),
+        ("1.2.3.4.5", "1.2.3.4.5"),
+    ],
+)
+def test_private_scrubs_only_what_it_should(text, expected):
+    from kunji.cli import _private
+
+    assert _private(text) == expected
+
+
 def test_doctor_json_exits_nonzero_when_a_check_fails(monkeypatch):
     import json
 
