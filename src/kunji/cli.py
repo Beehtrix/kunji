@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.padding import Padding
 from rich.syntax import Syntax
 from rich.text import Text
 
@@ -1056,6 +1057,7 @@ def history_show(
     from kunji import history
 
     record = history.find(chat_id)
+    cfg = load_config()
     console.print(
         Strip(
             [
@@ -1071,6 +1073,10 @@ def history_show(
             console.print(Capped(Text.assemble(("› ", "k.accent"), str(m.get("content", "")))))
         else:
             console.print(Capped(answer(str(m.get("content", "")))))
+            if line := history.answer_meta_text(m.get("meta"), cfg):
+                # Keep each detail whole when the line wraps, and indent every wrapped row.
+                parts = [part.replace(" ", "\u00a0") for part in line.split(" · ")]
+                console.print(Padding(Text("\u00a0· ".join(parts), style="k.dim"), (0, 0, 0, 2)))
         console.print()
 
 
@@ -1086,7 +1092,7 @@ def history_export(
 
     record = history.find(chat_id)
     path = Path(output or f"kunji-chat-{record.id}.md")
-    path.write_text(history.to_markdown(record), encoding="utf-8")
+    path.write_text(history.to_markdown(record, load_config()), encoding="utf-8")
     success(f"Exported to {path}")
 
 
