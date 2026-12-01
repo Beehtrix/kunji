@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import io
 import json
 import math
 import os
 import platform
+import re
 import sys
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 
 import typer
 from rich.syntax import Syntax
@@ -42,6 +47,7 @@ from kunji.ui import (
     success,
     warn,
 )
+from kunji.ui.components import _short
 
 app = typer.Typer(
     name="kunji",
@@ -1292,49 +1298,206 @@ def config_unset(key: str = typer.Argument(...)) -> None:
 # Doctor & version ---------------------------------------------------------------
 
 
+_IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w]|\.\d)")
+_IPV6 = re.compile(
+    r"(?<![\w:])(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}"
+    r"|(?:[0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{0,4}::(?:[0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{0,4})(?![\w:])"
+)
+# Only at the start of a path (string start or after a non-path character), so
+# /srv/data/home/config is left alone.
+_USER_DIR = re.compile(
+    r"""(?<![^\s"'=(\[<,;:])(?:/home/|/Users/|[A-Za-z]:[\\/]+Users[\\/]+)[^/\\\s"')\]>,;:]+""",
+    re.IGNORECASE,
+)
+
+
+def _private(text: str) -> str:
+    """Make text safe to paste into a public issue: ~ for home, no user names, no IPs."""
+    home = str(Path.home())
+    if len(home) > 1:
+        text = text.replace(home, "~").replace(home.replace("\\", "/"), "~")
+    text = _USER_DIR.sub("~", text)
+    text = _IPV4.sub("<ip>", text)
+    return _IPV6.sub("<ip>", text)
+
+
+@dataclass
+class DoctorCheck:
+    name: str  # stable id used in JSON
+    label: str  # what the live UI shows
+    status: str  # "ok", "warn" or "fail"
+    detail: str | None = None
+    hint: str | None = None
+    problem: bool = False  # counts towards a non-zero exit code
+    mark: str = "ok"  # how the live UI draws it: "ok", "warn" or "err"
+    json_detail: str | None = None  # replaces detail in --json (e.g. versions the label shows)
+
+
+def _doctor_checks(
+    cfg: Config,
+    on_start: Callable[[str], None] | None = None,
+    on_done: Callable[[DoctorCheck], None] | None = None,
+) -> list[DoctorCheck]:
+    """Run every doctor check once. Both the live UI and --json use this list.
+
+    on_start(label) is called before a slow check runs; on_done(check) after each check.
+    """
+    checks: list[DoctorCheck] = []
+
+    def add(check: DoctorCheck) -> None:
+        checks.append(check)
+        if on_done:
+            on_done(check)
+
+    def starting(label: str) -> None:
+        if on_start:
+            on_start(label)
+
+    py = platform.python_version()
+    add(DoctorCheck("python", f"Python {py}", "ok", json_detail=py))
+    try:
+        cfg.save()
+        add(
+            DoctorCheck(
+                "config",
+                "Config is writable",
+                "ok",
+                str(config_path()),
+                json_detail=_private(str(config_path())),
+            )
+        )
+    except OSError as exc:
+        add(
+            DoctorCheck(
+                "config",
+                "Config is not writable",
+                "fail",
+                str(exc),
+                None,
+                True,
+                "warn",
+                json_detail=_private(str(exc)),
+            )
+        )
+    if keystore.backend_available():
+        backend = keystore.backend_name()
+        starting(f"Keychain: {backend}")
+        try:
+            try:
+                keystore.set_key("kunji-doctor", "probe-value-123456")
+                if keystore.get_key("kunji-doctor")[0] != "probe-value-123456":
+                    raise RuntimeError("keychain readback did not match the stored value")
+            finally:
+                with contextlib.suppress(Exception):
+                    keystore.delete_key("kunji-doctor")
+            add(DoctorCheck("keychain", f"Keychain: {backend}", "ok", json_detail=backend))
+        except Exception as exc:  # noqa: BLE001
+            add(
+                DoctorCheck(
+                    "keychain",
+                    f"Keychain: {backend}",
+                    "fail",
+                    _short(exc),
+                    None,
+                    True,
+                    "err",
+                    json_detail=_private(keystore.redact(_short(exc), "probe-value-123456")),
+                )
+            )
+    else:
+        add(
+            DoctorCheck(
+                "keychain",
+                "No OS keychain found",
+                "fail",
+                None,
+                "use environment variables for keys",
+                True,
+                "warn",
+            )
+        )
+    configured = [
+        pid for pid, spec in all_specs(cfg).items() if cfg.provider_entry(pid) or key_for(spec)[0]
+    ]
+    if configured:
+        add(DoctorCheck("providers", "Providers", "ok", ", ".join(configured)))
+    else:
+        add(
+            DoctorCheck(
+                "providers", "No providers yet", "warn", None, "run: kunji keys add", mark="warn"
+            )
+        )
+    if cfg.get("updates.check", True):
+        starting("Checking for updates")
+        latest = checkin.check_updates(cfg, force=True)
+    else:
+        latest = None
+    if latest:
+        add(
+            DoctorCheck(
+                "update",
+                f"Update available: {latest}",
+                "warn",
+                None,
+                "run: kunji upgrade",
+                mark="warn",
+                json_detail=f"{__version__}, latest {latest}",
+            )
+        )
+    else:
+        add(
+            DoctorCheck(
+                "version",
+                f"kunji {__version__}",
+                "ok",
+                "up to date or offline",
+                json_detail=f"{__version__}, up to date or offline",
+            )
+        )
+    return checks
+
+
+def _doctor_json(checks: list[DoctorCheck]) -> list[dict]:
+    return [
+        {
+            "name": c.name,
+            "status": c.status,
+            "detail": c.json_detail or c.detail,
+            "hint": c.hint,
+        }
+        for c in checks
+    ]
+
+
 @app.command()
-def doctor() -> None:
+def doctor(
+    as_json: bool = typer.Option(
+        False, "--json", help="Print the checks as JSON (safe to paste into bug reports)."
+    ),
+) -> None:
     """Check that everything kunji needs is working."""
     cfg = load_config()
-    problems = 0
-    with Steps() as steps:
-        py = platform.python_version()
-        steps.ok(f"Python {py}")
-        try:
-            cfg.save()
-            steps.ok("Config is writable", str(config_path()))
-        except OSError as exc:
-            steps.warn("Config is not writable", str(exc))
-            problems += 1
-        if keystore.backend_available():
+    if as_json:
+        checks = _doctor_checks(cfg)
+        print(json.dumps(_doctor_json(checks), indent=2, allow_nan=False))
+    else:
+        with Steps() as steps:
 
-            def probe() -> None:
-                keystore.set_key("kunji-doctor", "probe-value-123456")
-                assert keystore.get_key("kunji-doctor")[0] == "probe-value-123456"
-                keystore.delete_key("kunji-doctor")
+            def start(label: str) -> None:
+                steps.current = label
+                steps.started = time.monotonic()
 
-            try:
-                steps.run(f"Keychain: {keystore.backend_name()}", probe)
-            except Exception:  # noqa: BLE001
-                problems += 1
-        else:
-            steps.warn("No OS keychain found", "use environment variables for keys")
-            problems += 1
-        configured = [
-            pid
-            for pid, spec in all_specs(cfg).items()
-            if cfg.provider_entry(pid) or key_for(spec)[0]
-        ]
-        if configured:
-            steps.ok("Providers", ", ".join(configured))
-        else:
-            steps.warn("No providers yet", "run: kunji keys add")
-        latest = checkin.check_updates(cfg, force=True) if cfg.get("updates.check", True) else None
-        if latest:
-            steps.warn(f"Update available: {latest}", "run: kunji upgrade")
-        else:
-            steps.ok(f"kunji {__version__}", "up to date or offline")
-    if problems:
+            def show(c: DoctorCheck) -> None:
+                note = c.detail or c.hint or ""
+                if c.mark == "ok":
+                    steps.ok(c.label, note)
+                elif c.mark == "warn":
+                    steps.warn(c.label, note)
+                else:
+                    steps.fail(c.label, note)
+
+            checks = _doctor_checks(cfg, on_start=start, on_done=show)
+    if any(c.problem for c in checks):
         raise typer.Exit(1)
 
 

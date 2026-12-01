@@ -534,7 +534,7 @@ class Home:
     def do_doctor(self) -> None:
         from kunji.cli import doctor
 
-        self.run_safely(doctor)
+        self.run_safely(doctor, as_json=False)
 
 
 def run_home() -> None:

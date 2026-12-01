@@ -292,6 +292,187 @@ def test_use_default_line_fits_terminal_width(console_at, width):
     assert all(len(line) <= width for line in lines), lines
 
 
+def _offline_doctor(monkeypatch):
+    from kunji import checkin
+
+    monkeypatch.setattr(checkin, "check_updates", lambda cfg, force=False: None)
+
+
+def test_doctor_json_shape(monkeypatch):
+    import json
+
+    _offline_doctor(monkeypatch)
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    assert result.exit_code == 0
+    checks = json.loads(result.stdout)
+    assert [c["name"] for c in checks][:3] == ["python", "config", "keychain"]
+    for c in checks:
+        assert set(c) == {"name", "status", "detail", "hint"}
+        assert c["status"] in {"ok", "warn", "fail"}
+
+
+def test_doctor_json_includes_python_and_kunji_versions(monkeypatch):
+    import json
+    import platform
+
+    _offline_doctor(monkeypatch)
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    by_name = {c["name"]: c for c in json.loads(result.stdout)}
+    assert by_name["python"]["detail"] == platform.python_version()
+    assert by_name["version"]["detail"] == f"{__version__}, up to date or offline"
+
+
+def test_doctor_json_update_check_includes_current_version(monkeypatch):
+    import json
+
+    from kunji import checkin
+
+    monkeypatch.setattr(checkin, "check_updates", lambda cfg, force=False: "99.0.0")
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    update = next(c for c in json.loads(result.stdout) if c["name"] == "update")
+    assert update["detail"] == f"{__version__}, latest 99.0.0"
+
+
+def test_doctor_json_never_contains_keys_or_private_paths(monkeypatch, tmp_path):
+    fake_key = "sk-fake-doctor-secret-1234567890"
+    monkeypatch.setenv("OPENAI_API_KEY", fake_key)
+    home = tmp_path / "alice"
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: home))
+    monkeypatch.setenv("KUNJI_HOME", str(home / ".kunji"))
+    _offline_doctor(monkeypatch)
+
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    assert result.exit_code == 0
+    assert fake_key not in result.output
+    assert str(home) not in result.output
+    config = next(c for c in __import__("json").loads(result.stdout) if c["name"] == "config")
+    assert config["detail"].startswith("~")
+    assert "openai" in next(
+        c["detail"] for c in __import__("json").loads(result.stdout) if c["name"] == "providers"
+    )
+
+
+def test_doctor_json_strips_ips_and_user_dirs():
+    from kunji.cli import _private
+
+    text = "failed 192.168.1.20 and fe80::1:2 in /home/bob/.config and C:\\Users\\Bob\\x"
+    out = _private(text)
+    assert "192.168.1.20" not in out
+    assert "fe80" not in out
+    assert "bob" not in out.lower()
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("/srv/data/home/config/config.toml", "/srv/data/home/config/config.toml"),
+        ("/projects/x/home/~/c", "/projects/x/home/~/c"),
+        ("/home/alice/x", "~/x"),
+        ("/Users/alice/x", "~/x"),
+        ("C:\\Users\\Alice\\x", "~\\x"),
+        ("d:/users/alice/x", "~/x"),
+        ("error at /home/bob/app: denied", "error at ~/app: denied"),
+        ("path='/home/bob/app'", "path='~/app'"),
+        ("connect 10.0.0.5 failed", "connect <ip> failed"),
+        ("peer fe80::1:2 down", "peer <ip> down"),
+        ("3.11.15", "3.11.15"),
+        ("0.1.4, up to date or offline", "0.1.4, up to date or offline"),
+        ("0.1.4, latest 0.2.0", "0.1.4, latest 0.2.0"),
+        ("1.2.3.4.5", "1.2.3.4.5"),
+    ],
+)
+def test_private_scrubs_only_what_it_should(text, expected):
+    from kunji.cli import _private
+
+    assert _private(text) == expected
+
+
+def test_doctor_json_exits_nonzero_when_a_check_fails(monkeypatch):
+    import json
+
+    _offline_doctor(monkeypatch)
+    monkeypatch.setattr(keystore, "backend_available", lambda: False)
+
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    assert result.exit_code == 1
+    keychain = next(c for c in json.loads(result.stdout) if c["name"] == "keychain")
+    assert keychain["status"] == "fail"
+    assert keychain["hint"]
+
+
+def test_doctor_keychain_probe_deleted_on_success(monkeypatch):
+    import json
+
+    _offline_doctor(monkeypatch)
+    deleted = []
+    monkeypatch.setattr(keystore, "backend_available", lambda: True)
+    monkeypatch.setattr(keystore, "set_key", lambda name, value: None)
+    monkeypatch.setattr(keystore, "get_key", lambda n, env=(): ("probe-value-123456", "x"))
+    monkeypatch.setattr(keystore, "delete_key", lambda name: deleted.append(name) or True)
+
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    keychain = next(c for c in json.loads(result.stdout) if c["name"] == "keychain")
+    assert keychain["status"] == "ok"
+    assert deleted == ["kunji-doctor"]
+
+
+def test_doctor_keychain_readback_mismatch_fails_and_cleans_up(monkeypatch):
+    import json
+
+    _offline_doctor(monkeypatch)
+    deleted = []
+    monkeypatch.setattr(keystore, "backend_available", lambda: True)
+    monkeypatch.setattr(keystore, "set_key", lambda name, value: None)
+    monkeypatch.setattr(keystore, "get_key", lambda name, env=(): ("something-else", "keychain"))
+    monkeypatch.setattr(keystore, "delete_key", lambda name: deleted.append(name) or True)
+
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    keychain = next(c for c in json.loads(result.stdout) if c["name"] == "keychain")
+    assert keychain["status"] == "fail"
+    assert deleted == ["kunji-doctor"]
+
+
+def test_doctor_live_ui_still_works(monkeypatch):
+    _offline_doctor(monkeypatch)
+    result = runner.invoke(app, ["doctor"])
+
+    assert result.exit_code == 0
+    assert "Python" in result.output
+    assert "Config is writable" in result.output
+
+
+def test_doctor_live_ui_shows_upgrade_hint_when_update_available(monkeypatch, console_at):
+    from kunji import checkin
+
+    console = console_at(100)
+    monkeypatch.setattr(checkin, "check_updates", lambda cfg, force=False: "99.0.0")
+    result = runner.invoke(app, ["doctor"])
+
+    text = console.export_text(styles=False, clear=False)
+    assert result.exit_code == 0
+    assert "Update available: 99.0.0" in text
+    assert "run: kunji upgrade" in text
+
+
+def test_doctor_from_home_menu_shows_live_screen_not_json(monkeypatch, console_at):
+    from kunji import home as home_mod
+
+    _offline_doctor(monkeypatch)
+    console = console_at(100)
+    home_mod.Home().do_doctor()
+
+    text = console.export_text(styles=False, clear=False)
+    assert "Config is writable" in text
+    assert not text.lstrip().startswith("[")
+
+
 def _usage_csv_rows(*args):
     import csv
     import io

@@ -12,6 +12,7 @@ all its options.
 | `kunji keys add` | Add a provider: pick one, paste your key, choose a default model |
 | `kunji chat` | Start chatting with your default model |
 | `kunji doctor` | Check that Python, your keychain and your providers are working |
+| `kunji doctor --json` | Same checks as JSON (`name`, `status`, `detail`, `hint`); safe to paste into bug reports, exits 1 if a check failed |
 | `kunji upgrade` | Update kunji to the newest version |
 
 ## Chatting
