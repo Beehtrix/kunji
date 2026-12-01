@@ -312,6 +312,30 @@ def test_doctor_json_shape(monkeypatch):
         assert c["status"] in {"ok", "warn", "fail"}
 
 
+def test_doctor_json_includes_python_and_kunji_versions(monkeypatch):
+    import json
+    import platform
+
+    _offline_doctor(monkeypatch)
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    by_name = {c["name"]: c for c in json.loads(result.stdout)}
+    assert by_name["python"]["detail"] == platform.python_version()
+    assert by_name["version"]["detail"] == f"{__version__}, up to date or offline"
+
+
+def test_doctor_json_update_check_includes_current_version(monkeypatch):
+    import json
+
+    from kunji import checkin
+
+    monkeypatch.setattr(checkin, "check_updates", lambda cfg, force=False: "99.0.0")
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    update = next(c for c in json.loads(result.stdout) if c["name"] == "update")
+    assert update["detail"] == f"{__version__}, latest 99.0.0"
+
+
 def test_doctor_json_never_contains_keys_or_private_paths(monkeypatch, tmp_path):
     fake_key = "sk-fake-doctor-secret-1234567890"
     monkeypatch.setenv("OPENAI_API_KEY", fake_key)

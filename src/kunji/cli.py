@@ -1261,12 +1261,20 @@ class DoctorCheck:
     hint: str | None = None
     problem: bool = False  # counts towards a non-zero exit code
     mark: str = "ok"  # how the live UI draws it: "ok", "warn" or "err"
+    json_detail: str | None = None  # replaces detail in --json (e.g. versions the label shows)
 
 
 def _doctor_checks(cfg: Config) -> list[DoctorCheck]:
     """Run every doctor check once. Both the live UI and --json render this list."""
     checks: list[DoctorCheck] = []
-    checks.append(DoctorCheck("python", f"Python {platform.python_version()}", "ok"))
+    checks.append(
+        DoctorCheck(
+            "python",
+            f"Python {platform.python_version()}",
+            "ok",
+            json_detail=platform.python_version(),
+        )
+    )
     try:
         cfg.save()
         checks.append(
@@ -1323,16 +1331,31 @@ def _doctor_checks(cfg: Config) -> list[DoctorCheck]:
                 latest,
                 "run: kunji upgrade",
                 mark="warn",
+                json_detail=f"{__version__}, latest {latest}",
             )
         )
     else:
-        checks.append(DoctorCheck("version", f"kunji {__version__}", "ok", "up to date or offline"))
+        checks.append(
+            DoctorCheck(
+                "version",
+                f"kunji {__version__}",
+                "ok",
+                "up to date or offline",
+                json_detail=f"{__version__}, up to date or offline",
+            )
+        )
     return checks
 
 
 def _doctor_json(checks: list[DoctorCheck]) -> list[dict]:
     return [
-        {"name": c.name, "status": c.status, "detail": c.detail, "hint": c.hint} for c in checks
+        {
+            "name": c.name,
+            "status": c.status,
+            "detail": c.json_detail or c.detail,
+            "hint": c.hint,
+        }
+        for c in checks
     ]
 
 
