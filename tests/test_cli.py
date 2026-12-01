@@ -50,6 +50,7 @@ def test_system_summary_windows_11(monkeypatch):
     monkeypatch.setattr(platform, "system", lambda: "Windows")
     monkeypatch.setattr(platform, "release", lambda: "10")
     monkeypatch.setattr(platform, "version", lambda: "10.0.22631")
+    monkeypatch.setattr(platform, "win32_edition", lambda: "Professional")
     monkeypatch.setattr(platform, "machine", lambda: "AMD64")
     monkeypatch.setattr(platform, "python_version", lambda: "3.12.4")
     assert system_summary() == "Python 3.12.4 · Windows 11 (AMD64)"
