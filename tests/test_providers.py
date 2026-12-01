@@ -381,7 +381,8 @@ def test_fireworks_builtin_listed_in_cli():
     assert spec.env_vars == ("FIREWORKS_API_KEY",)
     assert spec.key_url == "https://app.fireworks.ai/settings/users/api-keys"
     result = CliRunner().invoke(app, ["providers"])
-    assert result.exit_code == 0 and "Fireworks AI" in result.output
+    assert result.exit_code == 0
+    assert "Fireworks AI" in result.output
 
 
 def test_fireworks_models_and_stream_use_openai_path_and_bearer_auth():
