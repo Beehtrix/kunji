@@ -250,6 +250,22 @@ def test_history_export_leaves_the_folder_and_an_existing_file_mode_alone(tmp_pa
     assert folder.stat().st_mode & 0o777 == 0o755
 
 
+@pytest.mark.skipif(os.name != "posix", reason="symbolic links")
+def test_history_export_replaces_a_symlink_instead_of_writing_through_it(tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep me", encoding="utf-8")
+    link = tmp_path / "chat.json"
+    link.symlink_to(victim)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id, "-f", "json", "-o", str(link)])
+
+    assert result.exit_code == 0, result.output
+    assert victim.read_text(encoding="utf-8") == "keep me"
+    assert not link.is_symlink()
+    assert json.loads(link.read_text(encoding="utf-8"))["id"] == rec.id
+
+
 def test_history_export_does_not_create_missing_folders(tmp_path):
     rec = _saved_chat()
     target = tmp_path / "missing" / "chat.md"

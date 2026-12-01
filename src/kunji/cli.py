@@ -29,6 +29,7 @@ from kunji.config import (
     DEFAULTS,
     Config,
     ConfigError,
+    atomic_write,
     coerce,
     config_path,
     data_dir,
@@ -1026,15 +1027,6 @@ def history_show(
         console.print()
 
 
-def _write_private_text(path: Path, text: str) -> None:
-    """Write a file only the current user can read, leaving its folder's permissions alone."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    if os.name == "posix":
-        path.chmod(0o600)
-
-
 @history_app.command("export")
 def history_export(
     chat_id: str = typer.Argument(..., help="Chat id"),
@@ -1055,7 +1047,7 @@ def history_export(
     record = history.find(chat_id)
     path = Path(output or f"kunji-chat-{record.id}.{fmt}")
     text = history.to_json(record) if fmt == "json" else history.to_markdown(record)
-    _write_private_text(path, text)
+    atomic_write(path, text.encode("utf-8"), create_dir=False)
     success(f"Exported to {path}")
 
 

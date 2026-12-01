@@ -68,9 +68,14 @@ def ensure_dir(path: Path) -> Path:
     return path
 
 
-def atomic_write(path: Path, data: bytes) -> None:
-    """Write a file atomically so a crash never leaves a half-written config."""
-    ensure_dir(path.parent)
+def atomic_write(path: Path, data: bytes, *, create_dir: bool = True) -> None:
+    """Write a file atomically so a crash never leaves a half-written config.
+
+    With create_dir=False the folder must already exist and its permissions are left alone
+    (kunji's own folders are created private; a folder the user picked is not ours to change).
+    """
+    if create_dir:
+        ensure_dir(path.parent)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=path.suffix)
     try:
         with os.fdopen(fd, "wb") as fh:
