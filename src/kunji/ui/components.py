@@ -12,10 +12,18 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from types import TracebackType
 from typing import Any
 
 from rich import box
-from rich.console import Console, ConsoleOptions, Group, RenderableType, RenderResult
+from rich.console import (
+    Console,
+    ConsoleOptions,
+    Group,
+    JustifyMethod,
+    RenderableType,
+    RenderResult,
+)
 from rich.live import Live
 from rich.markdown import Markdown
 from rich.padding import Padding
@@ -154,7 +162,7 @@ class Column:
     header: str
     priority: int = 0  # 0 = always shown; higher numbers are hidden first on narrow screens
     min_width: int = 6
-    justify: str = "left"
+    justify: JustifyMethod = "left"
     ratio: int | None = None
     style: str | None = None
 
@@ -275,7 +283,9 @@ class Strip:
               title="kunji chat")
     """
 
-    def __init__(self, items: Sequence[tuple], title: str | None = None, cap: int | None = None):
+    def __init__(
+        self, items: Sequence[tuple[Any, ...]], title: str | None = None, cap: int | None = None
+    ):
         self.items = list(items)
         self.title = title
         self.cap = cap
@@ -331,11 +341,16 @@ class Steps:
         self.live.__enter__()
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         self.current = None
         if self.live:
             self.live.refresh()
-            self.live.__exit__(*exc)
+            self.live.__exit__(exc_type, exc, tb)
             if not self.console.is_terminal and self.lines:
                 self.console.print()  # non-terminal Live output ends without a newline
 
@@ -492,6 +507,6 @@ def form(
         parts.append(Text.assemble(bar, label))
         parts.append(Text.assemble(bar.copy(), ("> ", "k.accent"), value))
         parts.append(Text(""))
-    if parts and parts[-1].plain == "":
+    if parts and isinstance(parts[-1], Text) and parts[-1].plain == "":
         parts.pop()
     return Frame(Group(*parts), title=title)

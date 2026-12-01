@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from typing import Any
 
 import httpx
 
@@ -71,7 +72,7 @@ class ProviderError(Exception):
     status: int | None = None
     retryable: bool = False
     hint: str = ""
-    extra: dict = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
     retry_after: float | None = None  # seconds the server asked us to wait (429)
 
     def __str__(self) -> str:
@@ -194,13 +195,15 @@ class Provider(ABC):
         if self.spec.id == "ollama" and not isinstance(exc, httpx.ReadTimeout):
             hint = "Is Ollama running? Start it with: ollama serve"
         detail = redact_proxy(redact(str(exc), self.api_key), self.proxy) or type(exc).__name__
+        key: str | None
+        seconds: float | None
         if isinstance(exc, httpx.ConnectTimeout):
             key, seconds = "network.connect_timeout", self.client.timeout.connect
         elif isinstance(exc, httpx.ReadTimeout):
             key, seconds = "network.timeout", self.client.timeout.read
         else:
             key = seconds = None
-        if key:
+        if key is not None and seconds is not None:
             return ProviderError(
                 f"{self.spec.name} did not answer within {seconds:g} s ({detail})",
                 retryable=True,

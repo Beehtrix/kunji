@@ -37,7 +37,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "pyinstaller>=6"]
+dev = ["pytest>=8", "ruff>=0.6", "pyinstaller>=6", "mypy>=2.4,<3"]
 
 [project.urls]
 Homepage = "https://github.com/testwithsuraj/kunji"
@@ -71,3 +71,9 @@ ignore = ["S101", "S603", "S607", "B008", "SIM105"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106"]
+
+# Only these folders are checked for now; add more paths to `files` as they are cleaned up.
+[tool.mypy]
+python_version = "3.11"
+files = ["src/kunji/providers", "src/kunji/ui"]
+strict = true
