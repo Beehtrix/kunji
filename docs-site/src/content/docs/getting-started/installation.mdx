@@ -111,7 +111,13 @@ terminal in the folder where you saved it. On Linux and macOS, run `chmod +x` on
 first, for example `chmod +x kunji-linux-x64`.
 
 On macOS the file is not signed yet, so Gatekeeper blocks it with "cannot be opened because
-the developer cannot be verified". Do one of these once:
+the developer cannot be verified". Download it only from the official
+[GitHub release page](https://github.com/testwithsuraj/kunji/releases/latest). Before you
+open it, check it against `SHA256SUMS.txt` from the same release: run
+`shasum -a 256 kunji-macos-arm64` and compare the result with the matching line, or run
+`shasum -a 256 -c SHA256SUMS.txt --ignore-missing` in the folder with both files.
+
+Only if the checksum matches, do one of these once:
 
 - In Finder, right-click the file, choose **Open**, then **Open** again.
 - Or in Terminal, remove the quarantine flag: `xattr -d com.apple.quarantine kunji-macos-arm64`.
