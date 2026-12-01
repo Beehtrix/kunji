@@ -15,7 +15,8 @@ def _in_tmp(tmp_path, monkeypatch):
 
 def _write(tmp_path, name, text):
     path = tmp_path / name
-    path.write_text(text, encoding="utf-8")
+    # Write exact bytes: write_text would turn "\n" into "\r\n" on Windows.
+    path.write_bytes(text.encode("utf-8"))
     return str(path)
 
 
