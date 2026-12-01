@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Cerebras provider.** Add it with `kunji keys add cerebras` (key from `CEREBRAS_API_KEY` or
+  the Cerebras Cloud console). It uses Cerebras's OpenAI-compatible API. Prices for Cerebras
+  models are not taken from OpenRouter's list, so costs show as unknown until you set them under
+  `[pricing."cerebras:<model>"]`.
 - `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
   `kunji --version` is unchanged. The bug report template asks for it.
 - **Proxy support.** `network.proxy` sends kunji's own requests (providers, price lists, update

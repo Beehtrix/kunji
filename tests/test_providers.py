@@ -304,6 +304,51 @@ def test_deepinfra_models_and_stream_use_openai_path_and_bearer_auth():
     )
 
 
+def test_cerebras_builtin_listed_in_cli():
+    from typer.testing import CliRunner
+
+    from kunji.cli import app
+
+    spec = BUILTIN["cerebras"]
+    assert spec.base_url == "https://api.cerebras.ai/v1"
+    assert spec.env_vars == ("CEREBRAS_API_KEY",)
+    assert spec.key_url == "https://cloud.cerebras.ai"
+    assert spec.openrouter_prefix is None
+    result = CliRunner().invoke(app, ["providers"])
+    assert result.exit_code == 0 and "Cerebras" in result.output
+
+
+def test_cerebras_models_and_stream_use_openai_path_and_bearer_auth():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, str(request.url), request.headers["authorization"]))
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={"object": "list", "data": [{"id": "qwen-3.8-27b"}, {"id": "gpt-oss-120b"}]},
+            )
+        body = sse(
+            {"choices": [{"delta": {"content": "Hi"}}]},
+            {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 1}},
+            "[DONE]",
+        )
+        return httpx.Response(200, content=body)
+
+    p = make_provider(
+        BUILTIN["cerebras"], api_key="csk-test-123456789", transport=httpx.MockTransport(handler)
+    )
+    assert p.list_models() == ["gpt-oss-120b", "qwen-3.8-27b"]
+    events = list(p.stream("gpt-oss-120b", [Message("user", "hi")]))
+    assert "".join(e.text for e in events if e.text) == "Hi"
+    assert seen[0] == ("GET", "https://api.cerebras.ai/v1/models", "Bearer csk-test-123456789")
+    assert seen[1] == (
+        "POST",
+        "https://api.cerebras.ai/v1/chat/completions",
+        "Bearer csk-test-123456789",
+    )
+
+
 # --- provider:model parsing edge cases (parse_ref / resolve_ref) ---
 
 

@@ -108,6 +108,14 @@ BUILTIN: dict[str, ProviderSpec] = {
             key_url="https://deepinfra.com/dash/keys",
         ),
         ProviderSpec(
+            "cerebras",
+            "Cerebras",
+            "openai",
+            "https://api.cerebras.ai/v1",
+            env_vars=("CEREBRAS_API_KEY",),
+            key_url="https://cloud.cerebras.ai",
+        ),
+        ProviderSpec(
             "ollama",
             "Ollama (local)",
             "openai",
