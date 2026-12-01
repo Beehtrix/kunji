@@ -64,11 +64,25 @@ def stream_turn(
         prompt_chars = system + "".join(m.content for m in messages)
         usage = Usage(estimate_tokens(prompt_chars), estimate_tokens(text), estimated=True)
     cost = catalog.cost(
-        spec.id, model, spec.openrouter_prefix, usage.input_tokens, usage.output_tokens
+        spec.id,
+        model,
+        spec.openrouter_prefix,
+        usage.input_tokens,
+        usage.output_tokens,
+        usage.cached_tokens,
+        usage.cache_write_tokens,
     )
     if record and (text or usage.input_tokens):
         ledger.record(
-            spec.id, model, usage.input_tokens, usage.output_tokens, cost, usage.estimated
+            spec.id,
+            model,
+            usage.input_tokens,
+            usage.output_tokens,
+            cost,
+            usage.estimated,
+            cached_tokens=usage.cached_tokens,
+            cache_write_tokens=usage.cache_write_tokens,
+            reasoning_tokens=usage.reasoning_tokens,
         )
     return TurnResult(spec, model, text, usage, cost, time.monotonic() - started, interrupted)
 

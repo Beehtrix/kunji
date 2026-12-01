@@ -34,9 +34,20 @@ class Message:
 
 @dataclass
 class Usage:
+    """Token counts for one answer.
+
+    `input_tokens` is the TOTAL input, including cached and cache-write tokens, and
+    `output_tokens` is the total output, including reasoning tokens. The three breakdown
+    fields are subsets of those totals.
+    """
+
     input_tokens: int = 0
     output_tokens: int = 0
     estimated: bool = False
+    # Breakdown, each already counted inside the totals above (never added on top):
+    cached_tokens: int = 0  # input tokens read from the provider's prompt cache
+    cache_write_tokens: int = 0  # input tokens written to the prompt cache
+    reasoning_tokens: int = 0  # output tokens spent on reasoning
 
     @property
     def total(self) -> int:

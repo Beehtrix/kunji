@@ -102,9 +102,20 @@ class OpenAICompatProvider(Provider):
                     yield StreamEvent(text=text)
             usage = obj.get("usage")
             if isinstance(usage, dict):
+                # prompt_tokens already includes cached tokens; completion_tokens already
+                # includes reasoning tokens. The *_details objects may be missing or null.
+                prompt_details = usage.get("prompt_tokens_details")
+                completion_details = usage.get("completion_tokens_details")
+                prompt_details = prompt_details if isinstance(prompt_details, dict) else {}
+                completion_details = (
+                    completion_details if isinstance(completion_details, dict) else {}
+                )
                 yield StreamEvent(
                     usage=Usage(
                         input_tokens=int(usage.get("prompt_tokens") or 0),
                         output_tokens=int(usage.get("completion_tokens") or 0),
+                        cached_tokens=int(prompt_details.get("cached_tokens") or 0),
+                        cache_write_tokens=int(prompt_details.get("cache_write_tokens") or 0),
+                        reasoning_tokens=int(completion_details.get("reasoning_tokens") or 0),
                     )
                 )

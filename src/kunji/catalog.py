@@ -6,6 +6,10 @@ Price lookup order (first match wins):
   3. OpenRouter's public model list (fetched + cached 24h)
 
 All prices are USD per 1 million tokens. Fetching sends no user data.
+
+Cached input has its own optional prices (`cache_read`, `cache_write`). When a model has none,
+cached and cache-write tokens are priced at the normal input rate, so cost is never
+under-estimated.
 """
 
 from __future__ import annotations
@@ -30,9 +34,29 @@ class Price:
     input: float  # USD per 1M input tokens
     output: float  # USD per 1M output tokens
     source: str
+    cache_read: float | None = None  # USD per 1M cached input tokens, if known
+    cache_write: float | None = None  # USD per 1M cache-write input tokens, if known
 
-    def cost(self, input_tokens: int, output_tokens: int) -> float:
-        return (input_tokens * self.input + output_tokens * self.output) / 1_000_000
+    def cost(
+        self,
+        input_tokens: int,
+        output_tokens: int,
+        cached_tokens: int = 0,
+        cache_write_tokens: int = 0,
+    ) -> float:
+        """`input_tokens` is the total input; cached and cache-write tokens are subsets of it."""
+        cached = max(0, min(cached_tokens, input_tokens))
+        written = max(0, min(cache_write_tokens, input_tokens - cached))
+        plain = input_tokens - cached - written
+        cache_read = self.input if self.cache_read is None else self.cache_read
+        cache_write = self.input if self.cache_write is None else self.cache_write
+        total = (
+            plain * self.input
+            + cached * cache_read
+            + written * cache_write
+            + output_tokens * self.output
+        )
+        return total / 1_000_000
 
 
 _DATE_SUFFIX = re.compile(r"(-\d{8}|-\d{4}-\d{2}-\d{2}|-latest|-preview)$")
@@ -71,8 +95,17 @@ def _fetch_json(url: str, timeout: float = 6.0) -> Any:
         return response.json()
 
 
-def _parse_openrouter(data: Any) -> dict[str, list[float]]:
-    out: dict[str, list[float]] = {}
+def _optional_price(pricing: dict, key: str) -> float | None:
+    """A per-token price from OpenRouter, in USD per 1M tokens. None if absent or invalid."""
+    try:
+        value = float(pricing[key]) * 1_000_000
+    except (KeyError, TypeError, ValueError):
+        return None
+    return round(value, 6) if value >= 0 else None
+
+
+def _parse_openrouter(data: Any) -> dict[str, list[float | None]]:
+    out: dict[str, list[float | None]] = {}
     for item in (data or {}).get("data", []):
         try:
             pricing = item.get("pricing") or {}
@@ -82,7 +115,12 @@ def _parse_openrouter(data: Any) -> dict[str, list[float]]:
             continue
         if prompt < 0 or completion < 0:
             continue
-        out[str(item.get("id"))] = [round(prompt, 6), round(completion, 6)]
+        entry: list[float | None] = [round(prompt, 6), round(completion, 6)]
+        cache_read = _optional_price(pricing, "input_cache_read")
+        cache_write = _optional_price(pricing, "input_cache_write")
+        if cache_read is not None or cache_write is not None:
+            entry += [cache_read, cache_write]
+        out[str(item.get("id"))] = entry
     return out
 
 
@@ -113,12 +151,32 @@ def refresh_in_background(cfg: Config) -> threading.Thread:
     return thread
 
 
+def _float_or_none(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0 else None
+
+
+def _price_from_list(values: Any, source: str) -> Price:
+    """[input, output] or [input, output, cache_read, cache_write] (the last two may be null)."""
+    extra = list(values[2:4]) + [None, None]
+    return Price(
+        float(values[0]),
+        float(values[1]),
+        source,
+        _float_or_none(extra[0]),
+        _float_or_none(extra[1]),
+    )
+
+
 class Catalog:
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self._kunji = (_read_cache("kunji_prices.json") or {}).get("prices", {})
         self._openrouter = (_read_cache("openrouter_prices.json") or {}).get("prices", {})
-        self._or_norm: dict[str, list[float]] = {}
+        self._or_norm: dict[str, list[float | None]] = {}
         for key, value in self._openrouter.items():
             self._or_norm.setdefault(normalize(key), value)
 
@@ -127,24 +185,41 @@ class Catalog:
         user = (self.cfg.get("pricing") or {}).get(ref)
         if isinstance(user, dict):
             try:
-                return Price(float(user["input"]), float(user["output"]), "your config")
+                return Price(
+                    float(user["input"]),
+                    float(user["output"]),
+                    "your config",
+                    _float_or_none(user.get("cache_read")),
+                    _float_or_none(user.get("cache_write")),
+                )
             except (KeyError, TypeError, ValueError):
                 pass
         curated = self._kunji.get(ref)
-        if isinstance(curated, list | tuple) and len(curated) == 2:
-            return Price(float(curated[0]), float(curated[1]), "kunji catalog")
+        if isinstance(curated, list | tuple) and 2 <= len(curated) <= 4:
+            return _price_from_list(curated, "kunji catalog")
 
         if prefix is None:
             return None
         or_id = model if prefix == "" else f"{prefix}/{model}"
         hit = self._openrouter.get(or_id) or self._or_norm.get(normalize(or_id))
         if hit:
-            return Price(float(hit[0]), float(hit[1]), "openrouter")
+            return _price_from_list(hit, "openrouter")
         return None
 
-    def cost(self, provider_id, model, prefix, input_tokens, output_tokens) -> float | None:
+    def cost(
+        self,
+        provider_id,
+        model,
+        prefix,
+        input_tokens,
+        output_tokens,
+        cached_tokens: int = 0,
+        cache_write_tokens: int = 0,
+    ) -> float | None:
         price = self.price_for(provider_id, model, prefix)
-        return None if price is None else price.cost(input_tokens, output_tokens)
+        if price is None:
+            return None
+        return price.cost(input_tokens, output_tokens, cached_tokens, cache_write_tokens)
 
 
 # Money formatting ---------------------------------------------------------------

@@ -26,6 +26,9 @@ def record(
     output_tokens: int,
     cost_usd: float | None,
     estimated: bool = False,
+    cached_tokens: int = 0,
+    cache_write_tokens: int = 0,
+    reasoning_tokens: int = 0,
 ) -> None:
     entry = {
         "ts": time.time(),
@@ -36,6 +39,15 @@ def record(
         "cost": None if cost_usd is None else round(cost_usd, 8),
         "est": bool(estimated),
     }
+    # Optional breakdown, subsets of "in" / "out". Omitted when zero so lines stay small and
+    # old readers see the same shape as before.
+    for key, value in (
+        ("cached_in", cached_tokens),
+        ("cache_write_in", cache_write_tokens),
+        ("reasoning_out", reasoning_tokens),
+    ):
+        if value:
+            entry[key] = int(value)
     path = ledger_path()
     ensure_dir(path.parent)
     with path.open("a", encoding="utf-8") as fh:
@@ -79,6 +91,9 @@ class Row:
     requests: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_tokens: int = 0
+    cache_write_tokens: int = 0
+    reasoning_tokens: int = 0
     cost_usd: float = 0.0
     unknown_cost: int = 0
 
@@ -97,6 +112,9 @@ def summary(days: int = 7) -> list[Row]:
         row.requests += 1
         row.input_tokens += int(item.get("in") or 0)
         row.output_tokens += int(item.get("out") or 0)
+        row.cached_tokens += int(item.get("cached_in") or 0)
+        row.cache_write_tokens += int(item.get("cache_write_in") or 0)
+        row.reasoning_tokens += int(item.get("reasoning_out") or 0)
         if item.get("cost") is None:
             row.unknown_cost += 1
         else:
