@@ -18,5 +18,8 @@ OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 # only ever exist on the server. Empty until the cloud server is deployed.
 CHECKIN_PUBLIC_KEYS: tuple[str, ...] = ()
 
+# Larger token counts or context sizes are treated as garbage from a broken provider or cache.
+MAX_TOKENS = 10**12
+
 CACHE_TTL_SECONDS = 24 * 60 * 60
 ENTITLEMENT_GRACE_SECONDS = 7 * 24 * 60 * 60
