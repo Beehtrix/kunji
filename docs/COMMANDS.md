@@ -127,6 +127,8 @@ Chats are stored only on your computer. Stop saving with
 
 ## Settings
 
+In the menu, **Settings** opens a full-screen form with the common settings (currency and rate, theme, saved chats and how long to keep them, system prompt, update check, price list). Move with ↑/↓ or Tab, change toggles and lists with Space or ←/→, save with Ctrl+S, cancel with Esc. Any setting can also be changed with the commands below.
+
 | Command | What it does |
 | --- | --- |
 | `kunji config set display.currency INR` | Show costs in rupees |
