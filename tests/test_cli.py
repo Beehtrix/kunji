@@ -201,6 +201,20 @@ def test_keys_list_json_with_no_providers_is_empty():
     assert json.loads(result.stdout) == {"providers": []}
 
 
+def test_providers_menu_list_shows_table_not_json(monkeypatch, capsys):
+    from kunji import home as home_mod
+
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_abcdefghijklmnopqrstuvwx")
+    monkeypatch.setattr(home_mod, "select", lambda *a, **k: "list")
+
+    home_mod.Home().do_providers()
+
+    text = capsys.readouterr().out
+    assert "Provider" in text and "groq" in text and "ENV" in text
+    assert "gsk_abcdefghijklmnopqrstuvwx" not in text
+    assert '"providers"' not in text
+
+
 def test_config_set_and_get():
     assert runner.invoke(app, ["config", "set", "display.currency", "INR"]).exit_code == 0
     assert "INR" in runner.invoke(app, ["config", "get", "display.currency"]).output
