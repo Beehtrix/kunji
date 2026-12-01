@@ -290,3 +290,76 @@ def test_use_default_line_fits_terminal_width(console_at, width):
     lines = console.export_text(styles=False, clear=False).splitlines()
     assert any("Default model:" in line for line in lines)
     assert all(len(line) <= width for line in lines), lines
+
+
+def _offline_doctor(monkeypatch):
+    from kunji import checkin
+
+    monkeypatch.setattr(checkin, "check_updates", lambda cfg, force=False: None)
+
+
+def test_doctor_json_shape(monkeypatch):
+    import json
+
+    _offline_doctor(monkeypatch)
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    assert result.exit_code == 0
+    checks = json.loads(result.stdout)
+    assert [c["name"] for c in checks][:3] == ["python", "config", "keychain"]
+    for c in checks:
+        assert set(c) == {"name", "status", "detail", "hint"}
+        assert c["status"] in {"ok", "warn", "fail"}
+
+
+def test_doctor_json_never_contains_keys_or_private_paths(monkeypatch, tmp_path):
+    fake_key = "sk-fake-doctor-secret-1234567890"
+    monkeypatch.setenv("OPENAI_API_KEY", fake_key)
+    home = tmp_path / "alice"
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: home))
+    monkeypatch.setenv("KUNJI_HOME", str(home / ".kunji"))
+    _offline_doctor(monkeypatch)
+
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    assert result.exit_code == 0
+    assert fake_key not in result.output
+    assert str(home) not in result.output
+    config = next(c for c in __import__("json").loads(result.stdout) if c["name"] == "config")
+    assert config["detail"].startswith("~")
+    assert "openai" in next(
+        c["detail"] for c in __import__("json").loads(result.stdout) if c["name"] == "providers"
+    )
+
+
+def test_doctor_json_strips_ips_and_user_dirs():
+    from kunji.cli import _private
+
+    text = "failed 192.168.1.20 and fe80::1:2 in /home/bob/.config and C:\\Users\\Bob\\x"
+    out = _private(text)
+    assert "192.168.1.20" not in out
+    assert "fe80" not in out
+    assert "bob" not in out.lower()
+
+
+def test_doctor_json_exits_nonzero_when_a_check_fails(monkeypatch):
+    import json
+
+    _offline_doctor(monkeypatch)
+    monkeypatch.setattr(keystore, "backend_available", lambda: False)
+
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    assert result.exit_code == 1
+    keychain = next(c for c in json.loads(result.stdout) if c["name"] == "keychain")
+    assert keychain["status"] == "fail"
+    assert keychain["hint"]
+
+
+def test_doctor_live_ui_still_works(monkeypatch):
+    _offline_doctor(monkeypatch)
+    result = runner.invoke(app, ["doctor"])
+
+    assert result.exit_code == 0
+    assert "Python" in result.output
+    assert "Config is writable" in result.output

@@ -377,6 +377,10 @@ class Steps:
         self.started = time.monotonic()
         self._finish(label, ok=True, note=note)
 
+    def fail(self, label: str, note: str = "") -> None:
+        self.started = time.monotonic()
+        self._finish(label, ok=False, note=note)
+
 
 def _short(exc: Exception, limit: int = 90) -> str:
     text = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
