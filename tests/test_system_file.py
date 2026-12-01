@@ -126,13 +126,21 @@ def _bad_files(tmp_path):
     huge.write_text("x" * (attachments.MAX_FILE_BYTES + 1), encoding="utf-8")
     empty = tmp_path / "empty.txt"
     empty.write_text("  \n\n", encoding="utf-8")
-    return [
+    bad = [
         (missing, "File not found"),
         (folder, "is a folder"),
         (binary, "binary"),
         (huge, "the limit is"),
         (empty, "is empty"),
     ]
+    locked = tmp_path / "locked.txt"
+    locked.write_text("secret", encoding="utf-8")
+    locked.chmod(0)
+    try:
+        locked.read_bytes()
+    except OSError:
+        bad.append((locked, "Permission denied"))
+    return bad
 
 
 @pytest.mark.parametrize("command", ["ask", "chat"])

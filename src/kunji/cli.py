@@ -234,7 +234,7 @@ def resolve_system(system: str | None, system_file: str | None) -> str | None:
         raise typer.Exit(2)
     try:
         text = attachments.load(system_file).text.strip()
-    except attachments.AttachmentError as exc:
+    except (attachments.AttachmentError, OSError) as exc:
         raise attachments.AttachmentError(f"--system-file: {exc}") from exc
     if not text:
         raise attachments.AttachmentError(f"--system-file: {system_file} is empty.")
