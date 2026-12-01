@@ -9,6 +9,9 @@ All notable changes are listed here. The format follows
 ### Added
 - Website: added `apple-touch-icon.png` (180x180) and `favicon-32.png`, so saving the site to a phone
   home screen shows the key logo instead of a blank tile.
+- **`@grammar` saved prompt.** `kunji @grammar "their going to the market tomorow"` returns the
+  text with spelling and grammar fixed, keeping your meaning and tone, and nothing else. It is
+  listed by `kunji prompts`.
 - `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
   `kunji --version` is unchanged. The bug report template asks for it.
 - **Proxy support.** `network.proxy` sends kunji's own requests (providers, price lists, update
@@ -64,6 +67,9 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- `kunji upgrade` and `kunji upgrade --check` now look for a new version even when
+  `updates.check` is `false`. Before, they said "You're on the latest version" without checking.
+  The setting still turns off the daily background check and the update notice.
 - `kunji config set context_limits.openai:gpt-4.1 100000` now takes effect. The model name's
   dot split the setting into the wrong place, so the override was saved but ignored. Dotted
   model names also work with `config get` and `config unset`, and in
