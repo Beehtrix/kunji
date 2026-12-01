@@ -237,11 +237,16 @@ def sync(conn: sqlite3.Connection, folder: Path, read: Callable[[Path], Any]) ->
 
 def upsert(conn: sqlite3.Connection, path: Path, read: Callable[[Path], Any]) -> None:
     """Index what is in the file now. The stats are taken before reading, so if the file changes
-    in between, the stored stats are older than the text and the next sync indexes it again."""
+    in between, the stored stats are older than the text and the next sync indexes it again.
+
+    The file is read after the write lock is held. If another process deleted the chat and wiped
+    it from the index while this one waited for the lock, the read finds nothing and the chat is
+    not put back.
+    """
     stat = path.stat()
-    record = read(path)
     conn.execute("BEGIN IMMEDIATE")
     try:
+        record = read(path)
         if record is None:
             erase = _forget(conn, [path.stem])
         else:

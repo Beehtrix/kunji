@@ -197,7 +197,11 @@ def _index_update(path: Path, record: ChatRecord) -> None:
     If the index can't be updated (busy, damaged), it may still hold text this save removed, so it
     is deleted. It is only a cache and is rebuilt by the next search.
     """
-    if not (history_index.exists() and history_index.available()):
+    if not history_index.available():
+        # An index built by a Python that has FTS5 may still be here; it can't be updated.
+        history_index.drop()
+        return
+    if not history_index.exists():
         return
     try:
         with closing(history_index.connect()) as conn:
@@ -212,7 +216,12 @@ def _index_forget(stems: list[str]) -> bool:
     When the index can't be cleaned (locked by another process, damaged), the whole index is
     deleted instead: it is only a cache and is rebuilt by the next search.
     """
-    if not stems or not (history_index.exists() and history_index.available()):
+    if not stems:
+        return True
+    if not history_index.available():
+        # An index built by a Python that has FTS5 may still hold the text; it can't be edited.
+        return history_index.drop()
+    if not history_index.exists():
         return True
     try:
         with closing(history_index.connect()) as conn:

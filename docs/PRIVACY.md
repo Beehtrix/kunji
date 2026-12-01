@@ -46,6 +46,8 @@ server.
   (with or without `--all`) and `prune` warn that the index may still hold the text. kunji also
   leaves a small marker file `history-index.sqlite3.stale` beside it, and deletes the index at
   the next search or save that can, before using it. A save (`/edit`, `/undo`) doesn't warn.
+  If this computer's SQLite has no FTS5, kunji never builds the index, but it still deletes one
+  left by a different Python install whenever you delete chats or save a chat.
 - Your saved prompts — Markdown files in the `prompts` folder (`kunji prompts path`).
 - Files you attach with `/file` or `-f` are read locally and sent only to the provider you
   are chatting with. `@commit` runs `git diff` on your computer; nothing else is executed.

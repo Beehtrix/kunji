@@ -591,3 +591,60 @@ def test_delete_all_is_quiet_when_index_dropped():
     history.search("zebracorn")
     result = runner.invoke(app, ["history", "delete", "--all", "--yes"])
     assert "may still hold" not in result.output
+
+
+class _DeleteBeforeBegin:
+    """A connection that, like another kunji, deletes the chat just before the lock is taken."""
+
+    def __init__(self, conn, path):
+        self._conn = conn
+        self._path = path
+
+    def execute(self, sql, *args):
+        if sql == "BEGIN IMMEDIATE":
+            self._path.unlink()
+        return self._conn.execute(sql, *args)
+
+
+@needs_fts
+def test_upsert_does_not_bring_back_a_chat_deleted_while_waiting_for_the_lock():
+    rec = chat("Gone", f"the {SECRET} phrase")
+    chat("Keep", "ordinary words")
+    history.search("ordinary")
+    path = history.chats_dir() / f"{rec.id}.json"
+    with closing(history_index.connect()) as conn:
+        history_index.upsert(_DeleteBeforeBegin(conn, path), path, history._read)
+    assert not _leftovers()
+
+
+@needs_fts
+def test_delete_cleans_an_index_left_by_a_python_with_fts5(monkeypatch):
+    rec = chat("Secret", f"the {SECRET} phrase")
+    history.search("secret")
+    assert history_index.exists()
+    monkeypatch.setattr(history_index, "available", lambda: False)
+    dirty: list[bool] = []
+    history.delete(rec.id, dirty)
+    assert not dirty
+    assert not history_index.exists()
+
+
+@needs_fts
+def test_delete_warns_about_a_left_over_index_that_cannot_be_deleted(monkeypatch):
+    rec = chat("Secret", f"the {SECRET} phrase")
+    history.search("secret")
+    monkeypatch.setattr(history_index, "available", lambda: False)
+    _undeletable(monkeypatch)
+    dirty: list[bool] = []
+    history.delete(rec.id, dirty)
+    assert dirty
+
+
+@needs_fts
+def test_save_removes_a_left_over_index_when_fts5_is_missing(monkeypatch):
+    record = chat("Undo me", "a question", f"the {SECRET} phrase")
+    history.search("question")
+    monkeypatch.setattr(history_index, "available", lambda: False)
+    record.messages = record.messages[:1]
+    history.save(record)
+    assert not history_index.exists()
