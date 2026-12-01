@@ -1440,30 +1440,41 @@ def budget_set(
 
 
 @budget_app.command("show")
-def budget_show() -> None:
+def budget_show(
+    as_json: bool = typer.Option(False, "--json", help="Print JSON for scripts."),
+) -> None:
     """Show today's spend against each limit."""
     from kunji.catalog import to_display
 
     cfg = load_config()
     rows = []
+    budgets = []
     for scope, limit in (cfg.get("budget.daily") or {}).items():
         spent = to_display(cfg, ledger.spent_today_usd(None if scope == "all" else scope))
         limit = float(limit)
-        state = (
-            "BLOCKED"
-            if spent >= limit
-            else "NEAR LIMIT"
-            if spent >= limit * ledger.WARN_AT
-            else "OK"
-        )
+        state = "block" if spent >= limit else "warn" if spent >= limit * ledger.WARN_AT else "ok"
+        if as_json:
+            budgets.append(
+                {
+                    "scope": scope,
+                    "limit": _json_number(limit),
+                    "spent": _json_number(spent),
+                    "state": state,
+                }
+            )
+            continue
         rows.append(
             [
                 scope,
                 fmt_money(cfg, None, display_amount=spent),
                 fmt_money(cfg, None, display_amount=limit),
-                status_text(state),
+                status_text({"block": "BLOCKED", "warn": "NEAR LIMIT", "ok": "OK"}[state]),
             ]
         )
+    if as_json:
+        currency = str(cfg.get("display.currency", "USD")).upper()
+        print(json.dumps({"currency": currency, "budgets": budgets}, indent=2, allow_nan=False))
+        return
     console.print(
         ResponsiveTable(
             [

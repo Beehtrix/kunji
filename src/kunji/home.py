@@ -458,7 +458,7 @@ class Home:
                 model=None,
             )
         elif action == "budgets":
-            self.run_safely(cli.budget_show)
+            self.run_safely(cli.budget_show, as_json=False)
         elif action in ("set", "clear"):
             scopes = ["all"] + self.configured()
             scope = select(
