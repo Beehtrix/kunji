@@ -9,6 +9,12 @@ All notable changes are listed here. The format follows
 ### Added
 - `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
   `kunji --version` is unchanged. The bug report template asks for it.
+- `kunji chat` warns once when a conversation reaches 75% of the model's context window, before
+  the provider returns an error: `! This chat is ~150k tokens; claude-sonnet-4-5's limit is
+  ~200k. /new starts fresh.` It uses the last answer's real input size and falls back to an
+  estimate. Window sizes come from OpenRouter's list (cached with the prices; no extra request),
+  or set your own with `[context_limits] "provider:model" = 200000`. No known size, no warning.
+  `/new` resets it.
 - **Configurable request timeouts.** `network.timeout` (default 180 s) sets how long kunji waits
   for a provider's reply, so slow local models such as a big Ollama model can finish, or a short value
   can make kunji fail fast. `network.connect_timeout` (default 10 s) sets the connection wait.
