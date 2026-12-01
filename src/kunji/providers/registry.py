@@ -118,11 +118,11 @@ BUILTIN: dict[str, ProviderSpec] = {
     )
 }
 
-_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+_ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 
 
 def valid_provider_id(value: str) -> bool:
-    return bool(_ID_RE.match(value))
+    return bool(_ID_RE.fullmatch(value))
 
 
 def all_specs(cfg: Config) -> dict[str, ProviderSpec]:

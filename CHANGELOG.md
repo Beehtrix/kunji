@@ -62,6 +62,8 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- `kunji providers add` no longer accepts a provider id that ends in a newline, such as
+  `"proxy\n"`. The check let it through, so the id could end up in your config.
 - `kunji config set context_limits.openai:gpt-4.1 100000` now takes effect. The model name's
   dot split the setting into the wrong place, so the override was saved but ignored. Dotted
   model names also work with `config get` and `config unset`, and in
