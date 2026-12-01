@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import shutil
 import time
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
 import pyperclip
+from rich.cells import cell_len
 from rich.live import Live
 from rich.text import Text
 
@@ -139,13 +141,28 @@ class ChatSession:
     def ref(self) -> str:
         return f"{self.spec.id}:{self.model}"
 
-    def toolbar(self) -> str:
+    def toolbar(self, width: int | None = None) -> str:
         today = fmt_money(self.cfg, usage.spent_today_usd())
         status = usage.check_budget(self.cfg, self.spec.id)
         budget = ""
         if status.state != "none":
             budget = f" / {fmt_money(self.cfg, None, display_amount=status.limit)}"
-        return f" {self.ref}  ·  today {today}{budget}  ·  /help"
+        # Lowest priority first: /help goes, then today's spend. The model and pending files stay.
+        help_part, today_part = "/help", f"today {today}{budget}"
+        files = ""
+        if self.pending:
+            n = len(self.pending)
+            files = f"\U0001f4ce {n} file{'' if n == 1 else 's'}"
+        if width is None:
+            width = shutil.get_terminal_size().columns
+        for keep in ((today_part, help_part), (today_part,), ()):
+            parts = [self.ref, *keep, *([files] if files else [])]
+            if files and keep:
+                parts = [self.ref, *keep[:1], files, *keep[1:]]
+            line = " " + "  ·  ".join(parts)
+            if cell_len(line) <= width:
+                break
+        return line
 
     def header(self) -> None:
         _, source = key_for(self.spec)

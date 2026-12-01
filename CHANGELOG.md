@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Pending files show in the chat toolbar.** After `/file app.py` the bottom toolbar reads
+  `📎 1 file` (or `📎 2 files`) until the next message sends them. On narrow terminals `/help` and
+  then today's spend are dropped first, so the model and the file count stay visible.
 - **`@grammar` saved prompt.** `kunji @grammar "their going to the market tomorow"` returns the
   text with spelling and grammar fixed, keeping your meaning and tone, and nothing else. It is
   listed by `kunji prompts`.

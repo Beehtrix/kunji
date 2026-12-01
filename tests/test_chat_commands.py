@@ -124,3 +124,32 @@ def test_copy_handles_unavailable_clipboard(console_at, monkeypatch):
     output = console.export_text(styles=False)
     assert "Could not copy to the clipboard." in output
     assert "Copied the latest assistant response" not in output
+
+
+def _toolbar_session(n_files: int) -> ChatSession:
+    from pathlib import Path
+
+    from kunji.attachments import Attachment
+
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    session = ChatSession(cfg)
+    session.pending = [Attachment(Path(f"f{i}.py"), "x", 1) for i in range(n_files)]
+    return session
+
+
+def test_toolbar_shows_pending_files_only_when_present():
+    assert "file" not in _toolbar_session(0).toolbar(width=120)
+    assert "\U0001f4ce 1 file  ·" in _toolbar_session(1).toolbar(width=120)
+    assert "\U0001f4ce 2 files  ·  /help" in _toolbar_session(2).toolbar(width=120)
+
+
+def test_toolbar_keeps_files_on_narrow_terminals():
+    from rich.cells import cell_len
+
+    session = _toolbar_session(2)
+    line = session.toolbar(width=40)
+    assert cell_len(line) <= 40
+    assert "2 files" in line and session.ref in line
+    assert "/help" not in line
+    assert cell_len(_toolbar_session(0).toolbar(width=40)) <= 40
