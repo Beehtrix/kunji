@@ -24,6 +24,7 @@ git diff | kunji @review                     # review changes
 | `@summarize` | Summarizes text in 3–7 bullet points |
 | `@translate` | Translates text; start with `to Hindi:` (or any language) to choose |
 | `@tests` | Generates pytest unit tests for your code, covering happy paths and edge cases |
+| `@docstring` | Adds docstrings and comments in the language's usual style (Python docstrings, JSDoc, Go doc comments), leaving the logic unchanged |
 
 ## Giving prompts something to work on
 
