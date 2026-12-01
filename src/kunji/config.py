@@ -146,6 +146,13 @@ def validate_setting(key: str, value: Any) -> None:
             f"{key} must be a positive number of seconds, at most {MAX_TIMEOUT_SECONDS:g} "
             f"(got {value!r})."
         )
+    if key.startswith("pricing."):
+        ref, _, field = key[len("pricing.") :].rpartition(".")
+        if not ref.strip('"') or field not in PRICE_FIELDS:
+            raise ConfigError(
+                f"{key} must end in a price field: {', '.join(sorted(PRICE_FIELDS))} "
+                "(e.g. pricing.openai:gpt-4.1.input)."
+            )
 
 
 PRICE_FIELDS = {"input", "output", "cache_read", "cache_write"}
