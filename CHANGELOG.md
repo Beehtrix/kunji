@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **macOS single-file download.** Releases include `kunji-macos-arm64` for Apple silicon Macs,
+  listed in `SHA256SUMS.txt`. It is not signed yet, so the install docs explain how to get past
+  Gatekeeper (right-click, Open, or `xattr -d com.apple.quarantine`). If GitHub has no Mac
+  machine free at release time, the release is published without it.
 - **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
   `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
   save and close, the last question and its answer are replaced and the edited message is sent.

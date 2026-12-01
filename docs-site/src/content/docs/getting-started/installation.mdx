@@ -104,9 +104,19 @@ See [Troubleshooting](/docs/help/troubleshooting/) for more.
 
 ### Single file, no install
 
-Download **kunji-windows-x64.exe** or **kunji-linux-x64** from the
+Download **kunji-windows-x64.exe**, **kunji-linux-x64** or **kunji-macos-arm64** (Apple
+silicon Macs) from the
 [latest release](https://github.com/testwithsuraj/kunji/releases/latest) and run it from a
-terminal in the folder where you saved it. On Linux, run `chmod +x kunji-linux-x64` first.
+terminal in the folder where you saved it. On Linux and macOS, run `chmod +x` on the file
+first, for example `chmod +x kunji-linux-x64`.
+
+On macOS the file is not signed yet, so Gatekeeper blocks it with "cannot be opened because
+the developer cannot be verified". Do one of these once:
+
+- In Finder, right-click the file, choose **Open**, then **Open** again.
+- Or in Terminal, remove the quarantine flag: `xattr -d com.apple.quarantine kunji-macos-arm64`.
+
+The one-command installer above does not have this problem.
 
 ## Check your setup
 
