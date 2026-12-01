@@ -28,6 +28,7 @@ inside it).
 | `usage.jsonl` | Data | Tokens and cost of every request |
 | `history.txt` | Data | Messages you typed, for ↑ in chats |
 | `install_id` | Data | A random id (not linked to you or your hardware) |
+| `history-index.sqlite3` | Cache | Search index of your saved chats (a copy of their text); rebuilt automatically, or with `kunji history reindex` |
 | `*_prices.json`, `models_*.json`, `update.json` | Cache | Price lists, model lists, version check; safe to delete |
 
 **API keys are not in any of these files.** They're in your OS keychain (Windows Credential

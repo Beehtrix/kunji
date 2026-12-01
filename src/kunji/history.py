@@ -8,10 +8,13 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import sqlite3
 import time
+from contextlib import closing
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from kunji import history_index
 from kunji.catalog import fmt_money
 from kunji.config import Config, atomic_write, data_dir
 
@@ -60,10 +63,9 @@ def save(record: ChatRecord) -> None:
     if not record.title:
         first = next((m["content"] for m in record.messages if m.get("role") == "user"), "")
         record.title = make_title(first) or "Untitled chat"
-    atomic_write(
-        chats_dir() / f"{record.id}.json",
-        json.dumps(asdict(record), ensure_ascii=False).encode("utf-8"),
-    )
+    path = chats_dir() / f"{record.id}.json"
+    atomic_write(path, json.dumps(asdict(record), ensure_ascii=False).encode("utf-8"))
+    _index_update(path, record)
 
 
 def _read(path: Path) -> ChatRecord | None:
@@ -105,39 +107,126 @@ def find(prefix: str) -> ChatRecord:
 class Hit:
     record: ChatRecord
     snippet: str
+    match: tuple[int, int] | None = None  # where the search text sits in `snippet`, to highlight
+
+
+def _match(record: ChatRecord, needle: str) -> Hit | None:
+    """The first place `needle` (already lower case) occurs in a chat: its title, else a message."""
+    if needle in record.title.lower():
+        pos = record.title.lower().find(needle)
+        return Hit(record, record.title, (pos, pos + len(needle)))
+    for m in record.messages:
+        content = str(m.get("content", ""))
+        pos = content.lower().find(needle)
+        if pos != -1:
+            start = max(0, pos - 30)
+            snippet = (
+                ("…" if start else "")
+                + " ".join(content[start : pos + len(needle) + 40].split())
+                + "…"
+            )
+            at = snippet.lower().find(needle)
+            return Hit(record, snippet, (at, at + len(needle)) if at != -1 else None)
+    return None
 
 
 def search(text: str, limit: int = 30) -> list[Hit]:
+    """Chats whose title or messages contain `text` (any case). Uses the search index when it can.
+
+    The index gives the best matches first. Without it (FTS5 missing, a very short search, or any
+    index trouble) every chat is read and the newest matches come first.
+    """
     needle = text.strip().lower()
     if not needle:
         return []
+    if len(needle) >= history_index.MIN_QUERY_CHARS and history_index.available():
+        try:
+            return _search_indexed(needle, limit)
+        except sqlite3.Error as exc:
+            _index_failed(exc)
+        except OSError:
+            pass
+    return _search_scan(needle, limit)
+
+
+def _search_scan(needle: str, limit: int) -> list[Hit]:
     hits: list[Hit] = []
     for record in list_all():
-        snippet = ""
-        if needle in record.title.lower():
-            snippet = record.title
-        else:
-            for m in record.messages:
-                content = str(m.get("content", ""))
-                pos = content.lower().find(needle)
-                if pos != -1:
-                    start = max(0, pos - 30)
-                    snippet = (
-                        ("…" if start else "")
-                        + " ".join(content[start : pos + len(needle) + 40].split())
-                        + "…"
-                    )
-                    break
-        if snippet:
-            hits.append(Hit(record, snippet))
+        if hit := _match(record, needle):
+            hits.append(hit)
         if len(hits) >= limit:
             break
     return hits
 
 
+def _search_indexed(needle: str, limit: int) -> list[Hit]:
+    folder = chats_dir()
+    hits: list[Hit] = []
+    with closing(history_index.connect()) as conn:
+        history_index.sync(conn, folder, _read)
+        for stem in history_index.candidates(conn, needle):
+            record = _read(folder / f"{stem}.json")
+            # The file is the truth: skip chats that changed or vanished since they were indexed.
+            if record and (hit := _match(record, needle)):
+                hits.append(hit)
+                if len(hits) >= limit:
+                    break
+    return hits
+
+
+def _index_failed(exc: sqlite3.Error) -> None:
+    """Throw away a damaged index so the next search rebuilds it. A busy one is left alone."""
+    if not (isinstance(exc, sqlite3.OperationalError) and "lock" in str(exc).lower()):
+        history_index.drop()
+
+
+def _index_update(path: Path, record: ChatRecord) -> None:
+    """Keep an existing index current after a save. Never fails the save."""
+    if not (history_index.exists() and history_index.available()):
+        return
+    try:
+        with closing(history_index.connect()) as conn:
+            history_index.upsert(conn, path, record)
+    except (sqlite3.Error, OSError) as exc:
+        if isinstance(exc, sqlite3.Error):
+            _index_failed(exc)
+
+
+def _index_forget(stems: list[str]) -> None:
+    if not stems or not (history_index.exists() and history_index.available()):
+        return
+    try:
+        with closing(history_index.connect()) as conn:
+            history_index.forget(conn, stems)
+    except (sqlite3.Error, OSError) as exc:
+        if isinstance(exc, sqlite3.Error):
+            _index_failed(exc)
+
+
+def drop_index() -> None:
+    history_index.drop()
+
+
+def reindex() -> int:
+    """Throw the search index away and build it again from the chat files. Returns chats indexed."""
+    if not history_index.available():
+        raise HistoryError(
+            "This computer's SQLite has no full-text search (FTS5).",
+            hint="Search still works, it just reads every chat each time.",
+        )
+    history_index.drop()
+    try:
+        with closing(history_index.connect()) as conn:
+            history_index.sync(conn, chats_dir(), _read)
+            return int(conn.execute("SELECT count(*) FROM files").fetchone()[0])
+    except (sqlite3.Error, OSError) as exc:
+        raise HistoryError(f"Couldn't build the search index: {exc}") from exc
+
+
 def delete(chat_id: str) -> ChatRecord:
     record = find(chat_id)
     (chats_dir() / f"{record.id}.json").unlink(missing_ok=True)
+    _index_forget([record.id])
     return record
 
 
@@ -148,6 +237,7 @@ def delete_all() -> int:
         for path in folder.glob("*.json"):
             path.unlink(missing_ok=True)
             count += 1
+    history_index.drop()  # nothing left to search; it is rebuilt when a chat is saved and searched
     return count
 
 
@@ -215,6 +305,7 @@ def older_than(seconds: float, keep: tuple[str, ...] | list[str] = ()) -> list[S
 def prune(stale: list[Stale]) -> PruneResult:
     """Delete the listed chat files, unless one was used again since it was listed."""
     result = PruneResult()
+    removed: list[str] = []
     folder = chats_dir().resolve()
     for item in stale:
         path = item.path
@@ -234,10 +325,12 @@ def prune(stale: list[Stale]) -> PruneResult:
         try:
             path.unlink()
             result.deleted += 1
+            removed.append(path.stem)
         except FileNotFoundError:
             result.skipped += 1
         except OSError as exc:
             result.failed.append((path, exc.strerror or type(exc).__name__))
+    _index_forget(removed)
     return result
 
 

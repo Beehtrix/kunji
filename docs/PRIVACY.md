@@ -34,6 +34,10 @@ server.
   `chat.keep_days`), or stop saving with `kunji config set chat.history false`
   (or for one chat: `kunji chat --no-history`, which also keeps prompts out of the saved
   ↑ input history; ↑ recalls them only until the chat ends).
+- A search index of your saved chats — `history-index.sqlite3` in the cache folder. It holds a
+  copy of the chat text so `kunji history search` is fast. It is rebuilt from the chat files
+  whenever it is missing, so deleting it loses nothing; `kunji history delete`, `prune` and
+  `delete --all` remove chats from it too.
 - Your saved prompts — Markdown files in the `prompts` folder (`kunji prompts path`).
 - Files you attach with `/file` or `-f` are read locally and sent only to the provider you
   are chatting with. `@commit` runs `git diff` on your computer; nothing else is executed.

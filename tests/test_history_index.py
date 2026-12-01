@@ -1,0 +1,279 @@
+"""The history search index (SQLite FTS5): same results as the plain scan, kept in sync, safe."""
+
+import json
+import os
+import sqlite3
+from contextlib import closing
+
+import pytest
+from typer.testing import CliRunner
+
+from kunji import history, history_index
+from kunji.cli import app
+
+runner = CliRunner()
+needs_fts = pytest.mark.skipif(not history_index.available(), reason="SQLite has no FTS5 trigram")
+
+
+def chat(title: str, *texts: str) -> history.ChatRecord:
+    record = history.new_record("ollama:llama")
+    record.title = title
+    record.messages = [
+        {"role": "user" if i % 2 == 0 else "assistant", "content": t} for i, t in enumerate(texts)
+    ]
+    history.save(record)
+    return record
+
+
+def corpus() -> dict[str, history.ChatRecord]:
+    return {
+        "py": chat(
+            "Python lists", "How do I sort a list in Python?", "Use sorted() or list.sort()."
+        ),
+        "cook": chat("Dinner", "A recipe for PASTA with garlic", "Boil water first."),
+        "quote": chat("Quotes", 'He said "hello" to the *world* - NEAR AND OR NOT done'),
+        "uni": chat("Café notes", "Visit the café on Rue Cler. ÉCOLE too."),
+        "multi": chat("Spaces", "double  space and\nnew line"),
+    }
+
+
+QUERIES = [
+    "python",
+    "PYTHON",
+    "sort",
+    "pasta",
+    "garlic",
+    "recipe for",
+    '"hello"',
+    'say"',
+    "*world*",
+    "NEAR",
+    "AND OR",
+    "- NEAR",
+    "done",
+    "café",
+    "école",
+    "rue cler",
+    "double  space",
+    "new line",
+    "lists",
+    "nothing-matches-this",
+    "' OR 1=1 --",
+    "a;b)",
+    "(",
+    "col:python",
+    "title:python",
+    "^python",
+]
+
+
+def ids_of(hits):
+    return {h.record.id for h in hits}
+
+
+@needs_fts
+@pytest.mark.parametrize("query", QUERIES)
+def test_same_results_as_scan(query):
+    corpus()
+    expected = history._search_scan(query.strip().lower(), 30)
+    got = history.search(query)
+    assert ids_of(got) == ids_of(expected)
+    assert {h.record.id: h.snippet for h in got} == {h.record.id: h.snippet for h in expected}
+
+
+@needs_fts
+def test_index_is_built_on_first_search_and_marks_the_match():
+    rec = chat("Python lists", "How do I sort a list in Python?")
+    assert not history_index.exists()
+    hits = history.search("sort")
+    assert history_index.exists()
+    assert [h.record.id for h in hits] == [rec.id]
+    hit = hits[0]
+    assert hit.match and hit.snippet[slice(*hit.match)].lower() == "sort"
+
+
+@needs_fts
+def test_title_matches_rank_above_message_matches():
+    body = chat("Cooking", "unicorn unicorn unicorn")
+    title = chat("unicorn", "hi")
+    assert [h.record.id for h in history.search("unicorn")][:2] == [title.id, body.id]
+
+
+@needs_fts
+def test_limit():
+    for i in range(5):
+        chat(f"t{i}", "shared words here")
+    assert len(history.search("shared", limit=3)) == 3
+
+
+@needs_fts
+def test_save_updates_existing_index():
+    rec = chat("One", "alpha")
+    assert history.search("alpha")
+    assert history_index.exists()
+    rec.messages.append({"role": "user", "content": "bananas arrive"})
+    history.save(rec)
+    with closing(history_index.connect()) as conn:  # updated by save itself, before any search
+        assert conn.execute(
+            "SELECT count(*) FROM chats WHERE chats MATCH '\"bananas\"'"
+        ).fetchone()[0]
+    assert ids_of(history.search("bananas")) == {rec.id}
+
+
+@needs_fts
+def test_edit_outside_kunji_is_noticed():
+    rec = chat("One", "alpha")
+    history.search("alpha")
+    path = history.chats_dir() / f"{rec.id}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["messages"][0]["content"] = "completely different gamma text"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert not history.search("alpha")
+    assert ids_of(history.search("gamma")) == {rec.id}
+
+
+@needs_fts
+def test_file_added_and_removed_outside_kunji():
+    rec = chat("One", "alpha")
+    history.search("alpha")
+    (history.chats_dir() / f"{rec.id}.json").unlink()
+    assert history.search("alpha") == []
+    other = chat("Two", "alpha again")
+    assert ids_of(history.search("alpha")) == {other.id}
+
+
+@needs_fts
+def test_unreadable_file_is_skipped():
+    chat("One", "alpha")
+    (history.chats_dir() / "broken.json").write_text("{not json", encoding="utf-8")
+    assert len(history.search("alpha")) == 1
+
+
+@needs_fts
+def test_delete_removes_from_index():
+    rec = chat("One", "alpha")
+    other = chat("Two", "alpha")
+    history.search("alpha")
+    history.delete(rec.id)
+    with closing(history_index.connect()) as conn:
+        assert [r[0] for r in conn.execute("SELECT id FROM files")] == [other.id]
+    assert ids_of(history.search("alpha")) == {other.id}
+
+
+@needs_fts
+def test_delete_all_drops_index():
+    chat("One", "alpha")
+    history.search("alpha")
+    assert history_index.exists()
+    assert history.delete_all() == 1
+    assert not history_index.exists()
+    assert history.search("alpha") == []
+
+
+@needs_fts
+def test_prune_updates_index():
+    old = chat("Old", "alpha")
+    keep = chat("New", "alpha")
+    history.search("alpha")
+    path = history.chats_dir() / f"{old.id}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["updated"] = 1.0
+    path.write_text(json.dumps(data), encoding="utf-8")
+    result = history.prune(history.older_than(86400.0))
+    assert result.deleted == 1
+    with closing(history_index.connect()) as conn:
+        assert [r[0] for r in conn.execute("SELECT id FROM files")] == [keep.id]
+
+
+@needs_fts
+def test_reindex_rebuilds_a_deleted_index():
+    chat("One", "alpha")
+    chat("Two", "beta")
+    history.search("alpha")
+    history_index.drop()
+    assert history.reindex() == 2
+    assert history_index.exists()
+    result = runner.invoke(app, ["history", "reindex"])
+    assert result.exit_code == 0
+    assert "2 chats" in result.output
+
+
+@needs_fts
+def test_damaged_index_is_replaced():
+    rec = chat("One", "alpha")
+    history.search("alpha")
+    history_index.index_path().write_bytes(b"this is not a database" * 100)
+    assert ids_of(history.search("alpha")) == {rec.id}  # falls back to the scan
+    assert ids_of(history.search("alpha")) == {rec.id}  # and the next search rebuilds
+    with closing(history_index.connect()) as conn:
+        assert conn.execute("SELECT count(*) FROM files").fetchone()[0] == 1
+
+
+@needs_fts
+def test_old_schema_version_is_rebuilt():
+    rec = chat("One", "alpha")
+    history.search("alpha")
+    with closing(sqlite3.connect(history_index.index_path())) as conn:
+        conn.execute("PRAGMA user_version = 0")
+    assert ids_of(history.search("alpha")) == {rec.id}
+
+
+@needs_fts
+def test_busy_index_falls_back_without_deleting_it():
+    rec = chat("One", "alpha")
+    history.search("alpha")
+    blocker = sqlite3.connect(history_index.index_path(), isolation_level=None)
+    blocker.execute("BEGIN EXCLUSIVE")
+    try:
+        # A new chat is on disk but the index can't be written: the scan still finds both.
+        other = chat("Two", "alpha")
+        original = sqlite3.connect
+        sqlite3.connect = lambda *a, **k: original(*a, **{**k, "timeout": 0.05})  # type: ignore
+        try:
+            assert ids_of(history.search("alpha")) == {rec.id, other.id}
+        finally:
+            sqlite3.connect = original  # type: ignore
+    finally:
+        blocker.rollback()
+        blocker.close()
+    assert history_index.exists()
+
+
+@needs_fts
+@pytest.mark.skipif(os.name != "posix", reason="file modes")
+def test_index_file_is_private():
+    chat("One", "alpha")
+    history.search("alpha")
+    assert history_index.index_path().stat().st_mode & 0o777 == 0o600
+
+
+def test_falls_back_when_fts5_is_missing(monkeypatch):
+    monkeypatch.setattr(history_index, "available", lambda: False)
+    rec = chat("One", "alpha beta")
+    assert ids_of(history.search("beta")) == {rec.id}
+    assert not history_index.exists()
+    result = runner.invoke(app, ["history", "reindex"])
+    assert result.exit_code == 1
+    assert "FTS5" in result.output
+
+
+def test_short_search_uses_the_scan():
+    rec = chat("One", "ab cd")
+    assert ids_of(history.search("ab")) == {rec.id}
+    assert not history_index.exists()
+
+
+def test_blank_search():
+    chat("One", "alpha")
+    assert history.search("   ") == []
+
+
+def test_match_expression_quotes_everything():
+    assert history_index.match_expression('a "b" NEAR') == '"a ""b"" NEAR"'
+
+
+def test_cli_search_prints_the_match():
+    chat("One", "the quick brown fox")
+    result = runner.invoke(app, ["history", "search", "brown"])
+    assert result.exit_code == 0
+    assert "brown" in result.output

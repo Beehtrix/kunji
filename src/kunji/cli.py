@@ -1065,8 +1065,29 @@ def history_search(text: list[str] = typer.Argument(..., help="Words to look for
         [h.record for h in hits],
         f"Chats matching “{query}”",
         "Nothing matched.",
-        snippets={h.record.id: h.snippet for h in hits},
+        snippets={h.record.id: _highlight(h) for h in hits},
     )
+
+
+def _highlight(hit) -> Text:
+    """The matching snippet, with the searched text in bold accent colour."""
+    text = Text(hit.snippet)
+    if hit.match:
+        text.stylize("bold k.accent", *hit.match)
+    return text
+
+
+@history_app.command("reindex")
+def history_reindex() -> None:
+    """Rebuild the search index from your saved chats (it is only a cache, safe to delete)."""
+    from kunji import history
+
+    try:
+        count = history.reindex()
+    except history.HistoryError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    success(f"Search index rebuilt for {count} chat{'s' if count != 1 else ''}")
 
 
 @history_app.command("show")
