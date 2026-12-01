@@ -22,15 +22,17 @@ def test_ctrl_r_enter_puts_match_in_input_without_sending(tmp_path):
     hist = str(tmp_path / "history.txt")
     _prompt(hist, "first message\r")
     _prompt(hist, "second one\r")
-    # Enter accepts the match; the second Enter sends it, proving the first did not.
-    assert _prompt(hist, f"{CTRL_R}first\r\r") == "first message"
+    # The edit between the Enters proves the first Enter accepted instead of sending.
+    assert _prompt(hist, f"{CTRL_R}first\r\x05 edited\r") == "first message edited"
 
 
 def test_ctrl_r_restores_multiline_message(tmp_path):
     hist = str(tmp_path / "history.txt")
     _prompt(hist, f"line one{CTRL_J}line two{CTRL_J}line three\r")
     _prompt(hist, "other\r")
-    assert _prompt(hist, f"{CTRL_R}line two\r\r") == "line one\nline two\nline three"
+    # Edit between the Enters; Ctrl+E moves to the end of the current line.
+    result = _prompt(hist, f"{CTRL_R}line two\r\x05 edited\r")
+    assert result == "line one\nline two edited\nline three"
 
 
 def test_ctrl_r_works_with_in_memory_history():
@@ -40,5 +42,5 @@ def test_ctrl_r_works_with_in_memory_history():
         session.prompt()
         pipe.send_text("gamma\r")
         session.prompt()
-        pipe.send_text(f"{CTRL_R}beta\r\r")
-        assert session.prompt() == "alpha beta"
+        pipe.send_text(f"{CTRL_R}beta\r\x05 edited\r")
+        assert session.prompt() == "alpha beta edited"
