@@ -32,6 +32,8 @@ class ChatRecord:
     system: str = ""
     # [{"role": "user", "content": "…"}]. Answers may also carry "meta": {"model", "input_tokens",
     # "output_tokens", "estimated", "cost_usd", "elapsed"}. Old chats have no "meta".
+    # A user message with images also has "images": [{"name", "media_type", "size", "sha256"}]:
+    # a reference only, never the image data. Old chats have no "images".
     messages: list[dict] = field(default_factory=list)
 
     @property
@@ -277,12 +279,28 @@ def answer_meta_text(meta: object, cfg: Config | None = None) -> str:
     return " · ".join(parts)
 
 
+def image_note(message: dict) -> str:
+    """'[image: shot.png, 48 KB]' for each image reference saved with a message, else ''."""
+    refs = message.get("images")
+    if not isinstance(refs, list):
+        return ""
+    names = []
+    for ref in refs:
+        if isinstance(ref, dict) and isinstance(ref.get("name"), str):
+            size = ref.get("size")
+            kb = f", {size / 1000:.0f} KB" if isinstance(size, int) and size >= 0 else ""
+            names.append(f"[image: {ref['name']}{kb}]")
+    return " ".join(names)
+
+
 def to_markdown(record: ChatRecord, cfg: Config | None = None) -> str:
     stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(record.created))
     lines = [f"# {record.title}", "", f"{record.model} · {stamp} · id {record.id}", ""]
     for m in record.messages:
         who = "You" if m.get("role") == "user" else "Assistant"
         lines += [f"## {who}", "", str(m.get("content", "")), ""]
+        if note := image_note(m):
+            lines += [f"*{note}*", ""]
         if m.get("role") != "user" and (line := answer_meta_text(m.get("meta"), cfg)):
             lines += [f"<sub>{line}</sub>", ""]
     return "\n".join(lines)

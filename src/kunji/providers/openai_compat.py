@@ -48,6 +48,20 @@ class OpenAICompatProvider(Provider):
                 ids.append(str(model_id).removeprefix("models/"))
         return sorted(set(ids))
 
+    @staticmethod
+    def _content(m: Message) -> str | list[dict[str, Any]]:
+        """Plain text, or content parts with base64 `image_url` data URLs when images are sent."""
+        images = m.sent_images()
+        text = m.wire_text()
+        if not images:
+            return text
+        parts: list[dict[str, Any]] = [
+            {"type": "image_url", "image_url": {"url": i.data_url()}} for i in images
+        ]
+        if text:
+            parts.append({"type": "text", "text": text})
+        return parts
+
     def _body(
         self,
         model: str,
@@ -57,7 +71,7 @@ class OpenAICompatProvider(Provider):
         include_usage: bool,
     ) -> dict[str, Any]:
         msgs: list[dict[str, Any]] = [{"role": "system", "content": system}] if system else []
-        msgs += [{"role": m.role, "content": m.content} for m in messages]
+        msgs += [{"role": m.role, "content": self._content(m)} for m in messages]
         body: dict[str, Any] = {"model": model, "messages": msgs, "stream": True}
         # OpenAI's newer models require max_completion_tokens; others use max_tokens.
         body["max_completion_tokens" if self.spec.id == "openai" else "max_tokens"] = max_tokens

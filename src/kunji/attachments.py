@@ -5,12 +5,21 @@ Files are read on this computer and sent only to the AI provider you are talking
 
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from kunji.providers.base import ImagePart
+
 MAX_FILE_BYTES = 200_000
 MAX_TOTAL_BYTES = 500_000
+# Images are refused, not resized (no image library is bundled). 5 MB is the smallest per-image
+# limit among the providers we send to (Anthropic); 15 MB and 10 images keep one request sane.
+MAX_IMAGE_BYTES = 5_000_000
+MAX_IMAGES_TOTAL_BYTES = 15_000_000
+MAX_IMAGES = 10
+IMAGE_FORMATS = "PNG, JPEG, WebP and GIF"
 
 _LANG = {
     ".py": "python",
@@ -60,11 +69,33 @@ class AttachmentError(Exception):
     pass
 
 
+def sniff_image(head: bytes) -> str | None:
+    """The media type of PNG, JPEG, WebP or GIF data, from its first bytes (never the name)."""
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+_OTHER_BINARY = (  # recognised only to give a better message than "binary file"
+    (b"BM", "BMP"),
+    (b"II*\x00", "TIFF"),
+    (b"MM\x00*", "TIFF"),
+    (b"%PDF", "PDF"),
+)
+
+
 @dataclass
 class Attachment:
     path: Path
     text: str
     size: int
+    image: ImagePart | None = None
 
     @property
     def lang(self) -> str:
@@ -89,6 +120,17 @@ def load(path_str: str) -> Attachment:
         raise AttachmentError(f"{raw} is a folder. Attach files one by one.")
     path = path.resolve()
     size = path.stat().st_size
+    with path.open("rb") as handle:
+        head = handle.read(16)
+    media_type = sniff_image(head)
+    if media_type:
+        return _load_image(path, size, media_type)
+    for magic, kind in _OTHER_BINARY:
+        if head.startswith(magic):
+            raise AttachmentError(
+                f"{path.name} is a {kind} file. Images must be {IMAGE_FORMATS}; "
+                "other files must be text."
+            )
     if size > MAX_FILE_BYTES:
         raise AttachmentError(
             f"{path.name} is {size // 1000} KB; the limit is {MAX_FILE_BYTES // 1000} KB per file."
@@ -101,14 +143,38 @@ def load(path_str: str) -> Attachment:
     return Attachment(path, data.decode("utf-8", errors="replace"), size)
 
 
+def _load_image(path: Path, size: int, media_type: str) -> Attachment:
+    if size > MAX_IMAGE_BYTES:
+        raise AttachmentError(
+            f"{path.name} is {size / 1e6:.1f} MB; images can be up to "
+            f"{MAX_IMAGE_BYTES // 1_000_000} MB. Resize or compress it, then attach it again."
+        )
+    data = path.read_bytes()
+    part = ImagePart(path.name, media_type, len(data), hashlib.sha256(data).hexdigest(), data)
+    return Attachment(path, "", len(data), part)
+
+
 def load_many(paths: list[str]) -> list[Attachment]:
     items = [load(p) for p in paths]
     check_total(items)
     return items
 
 
+def images_of(items: list[Attachment]) -> list[ImagePart]:
+    return [a.image for a in items if a.image is not None]
+
+
 def check_total(items: list[Attachment]) -> None:
-    total = sum(a.size for a in items)
+    pics = [a for a in items if a.image is not None]
+    if len(pics) > MAX_IMAGES:
+        raise AttachmentError(f"At most {MAX_IMAGES} images fit in one message.")
+    pic_total = sum(a.size for a in pics)
+    if pic_total > MAX_IMAGES_TOTAL_BYTES:
+        raise AttachmentError(
+            f"Attached images add up to {pic_total // 1_000_000} MB; "
+            f"the limit is {MAX_IMAGES_TOTAL_BYTES // 1_000_000} MB."
+        )
+    total = sum(a.size for a in items if a.image is None)
     if total > MAX_TOTAL_BYTES:
         raise AttachmentError(
             f"Attached files add up to {total // 1000} KB; "
@@ -119,13 +185,15 @@ def check_total(items: list[Attachment]) -> None:
 def render(items: list[Attachment]) -> str:
     blocks = []
     for a in items:
+        if a.image is not None:
+            continue
         fence = "````" if "```" in a.text else "```"
         blocks.append(f"File: {a.display}\n{fence}{a.lang}\n{a.text.rstrip()}\n{fence}")
     return "\n\n".join(blocks)
 
 
 def with_files(message: str, items: list[Attachment]) -> str:
-    if not items:
-        return message
     files = render(items)
+    if not files:
+        return message
     return f"{message}\n\n{files}" if message.strip() else files

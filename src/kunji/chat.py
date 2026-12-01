@@ -18,8 +18,15 @@ from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
 from kunji.engine import TurnResult, fallback_chain, stream_turn
-from kunji.providers import Message, ProviderError, ProviderSpec, make_provider, resolve_ref
-from kunji.providers.base import estimate_tokens
+from kunji.providers import (
+    ImagePart,
+    Message,
+    ProviderError,
+    ProviderSpec,
+    make_provider,
+    resolve_ref,
+)
+from kunji.providers.base import IMAGE_TOKEN_ESTIMATE, estimate_tokens
 from kunji.providers.registry import all_specs, key_for
 from kunji.ui import (
     Capped,
@@ -71,6 +78,14 @@ def answer_meta(result: TurnResult) -> dict:
 
 
 CONTEXT_WARN_AT = 0.75
+
+
+def saved_images(saved: dict) -> list[ImagePart]:
+    """Image references of a saved message (no data). Missing or malformed ones are skipped."""
+    refs = saved.get("images")
+    if not isinstance(refs, list):
+        return []
+    return [part for part in map(ImagePart.from_ref, refs) if part is not None]
 
 
 def fmt_tokens(count: int) -> str:
@@ -141,9 +156,9 @@ class ChatSession:
         self.record = resume
         self.resumed = resume is not None
         self.messages: list[Message] = [
-            Message(m["role"], m["content"], m.get("meta"))
+            Message(m["role"], m["content"], m.get("meta"), saved_images(m))
             for m in (resume.messages if resume else [])
-            if m.get("role") in ("user", "assistant") and m.get("content")
+            if m.get("role") in ("user", "assistant") and (m.get("content") or m.get("images"))
         ]
         self.pending: list[attachments.Attachment] = []
         self.no_history = no_history
@@ -181,6 +196,9 @@ class ChatSession:
         if self.pending:
             n = len(self.pending)
             files = f"\U0001f4ce {n} file{'' if n == 1 else 's'}"
+            pics = len(attachments.images_of(self.pending))
+            if pics:
+                files += f" ({pics} image{'' if pics == 1 else 's'})"
         if width is None:
             width = shutil.get_terminal_size().columns
         ref = self.ref
@@ -237,6 +255,13 @@ class ChatSession:
                 f"  Resumed chat {self.record.id}: {self.record.title}  "
                 f"({n} earlier message{'s' if n != 1 else ''})"
             )
+            earlier = sum(len(m.images) for m in self.messages)
+            if earlier:
+                hint(
+                    f"  {earlier} image{'' if earlier == 1 else 's'} in this chat "
+                    "won't be sent again (only the file name and size are saved). "
+                    "Attach it again with /file if the model needs to see it."
+                )
             last = next((m for m in reversed(self.messages) if m.role == "assistant"), None)
             if last:
                 import re
@@ -334,8 +359,8 @@ class ChatSession:
         ):
             fresh = self.messages[self.known_messages :]
             known = min(self.known_tokens, MAX_TOKENS)
-            return known + sum(estimate_tokens(m.content) for m in fresh)
-        return estimate_tokens(self.system) + sum(estimate_tokens(m.content) for m in self.messages)
+            return known + sum(m.estimated_tokens() for m in fresh)
+        return estimate_tokens(self.system) + sum(m.estimated_tokens() for m in self.messages)
 
     def forget_token_count(self) -> None:
         """Drop the last real count after the history or system prompt changed under it."""
@@ -373,12 +398,21 @@ class ChatSession:
         hint(f"  Using @{prompt.name}: {prompt.description}")
         self.send(content, title=line)
 
-    def send(self, text: str, already_added: bool = False, title: str | None = None) -> None:
+    def send(
+        self,
+        text: str,
+        already_added: bool = False,
+        title: str | None = None,
+        images: list[ImagePart] | None = None,
+    ) -> None:
         if not self.budget_allows(self.spec):
             return
         attached = list(self.pending)
         if not already_added:
-            self.messages.append(Message("user", attachments.with_files(text, attached)))
+            pics = [*(images or []), *attachments.images_of(attached)]
+            self.messages.append(
+                Message("user", attachments.with_files(text, attached), images=pics)
+            )
         self.warn_context()
         result = self._answer_with_fallback()
         if result is None:
@@ -452,7 +486,12 @@ class ChatSession:
         self.record.model = self.ref
         self.record.system = self.system
         self.record.messages = [
-            {"role": m.role, "content": m.content, **({"meta": m.meta} if m.meta else {})}
+            {
+                "role": m.role,
+                "content": m.content,
+                **({"images": [i.to_ref() for i in m.images]} if m.images else {}),
+                **({"meta": m.meta} if m.meta else {}),
+            }
             for m in self.messages
         ]
         try:
@@ -609,6 +648,7 @@ class ChatSession:
         tokens = self.conversation_tokens()
         if self.pending:
             tokens += estimate_tokens(attachments.with_files("", self.pending))
+            tokens += IMAGE_TOKEN_ESTIMATE * len(attachments.images_of(self.pending))
         if tokens <= 0:
             hint("  Nothing in this conversation yet.")
             return
@@ -660,7 +700,7 @@ class ChatSession:
         self.edit_draft = None
         del self.messages[index:]
         self.forget_token_count()
-        self.send(edited, title=edited)
+        self.send(edited, title=edited, images=removed[0].sent_images())
         if len(self.messages) == index:  # the send failed and dropped the message
             self.messages.extend(removed)
             self.edit_draft = (removed[0], edited)
@@ -695,7 +735,7 @@ class ChatSession:
                 hint("  Usage: /file path/to/file.py   (tab completes paths; repeat for more)")
                 return
             for a in self.pending:
-                hint(f"  📎 {a.display}  {a.size / 1000:.1f} KB")
+                hint(f"  📎 {a.display}  {a.size / 1000:.1f} KB{' (image)' if a.image else ''}")
             hint("  These go with your next message. Remove them: /file clear")
             return
         if arg == "clear":
@@ -716,7 +756,19 @@ class ChatSession:
             return
         self.pending += items
         for a in items:
-            success(f"Attached {a.display}", f"{a.size / 1000:.1f} KB, sent with your next message")
+            kind = f"{a.image.media_type.removeprefix('image/').upper()} image, " if a.image else ""
+            success(
+                f"Attached {a.display}",
+                f"{kind}{a.size / 1000:.1f} KB, sent with your next message",
+            )
+        if attachments.images_of(items) and (
+            self.catalog.supports_images(self.spec.id, self.model, self.spec.openrouter_prefix)
+            is False
+        ):
+            warn(
+                f"{self.ref} cannot read images.",
+                "Switch to a model with vision first: /model provider:model",
+            )
 
     def cmd_history(self, arg: str) -> None:
         records = history.search(arg) if arg else None
@@ -776,6 +828,8 @@ class ChatSession:
         lines = [f"# kunji chat · {self.ref} · {time.strftime('%Y-%m-%d %H:%M')}", ""]
         for m in self.messages:
             lines += [f"## {'You' if m.role == 'user' else 'Assistant'}", "", m.content, ""]
+            lines += [f"*[image: {i.name}, {i.media_type}]*" for i in m.images]
+            lines += [""] if m.images else []
         try:
             path.write_text("\n".join(lines), encoding="utf-8")
         except OSError as exc:

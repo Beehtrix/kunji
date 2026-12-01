@@ -44,6 +44,24 @@ class AnthropicProvider(Provider):
             raise self._error_from_response(response)
         return sorted({item["id"] for item in response.json().get("data", []) if "id" in item})
 
+    @staticmethod
+    def _content(m: Message) -> str | list[dict[str, Any]]:
+        """Plain text, or `image` blocks (base64 source) followed by a text block."""
+        images = m.sent_images()
+        text = m.wire_text()
+        if not images:
+            return text
+        blocks: list[dict[str, Any]] = [
+            {
+                "type": "image",
+                "source": {"type": "base64", "media_type": i.media_type, "data": i.data_b64()},
+            }
+            for i in images
+        ]
+        if text:
+            blocks.append({"type": "text", "text": text})
+        return blocks
+
     def stream(
         self,
         model: str,
@@ -54,7 +72,7 @@ class AnthropicProvider(Provider):
         body: dict[str, Any] = {
             "model": model,
             "max_tokens": max_tokens,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": [{"role": m.role, "content": self._content(m)} for m in messages],
             "stream": True,
         }
         if system:
