@@ -36,9 +36,11 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     "chat": [("Start a chat with your default model", "kunji chat"),
              ("Continue your last chat", "kunji chat -c"),
              ("Use a specific model", "kunji chat -m groq:llama-3.3-70b-versatile"),
+             ("Read the system prompt from a file", "kunji chat --system-file reviewer.md"),
              ("Set a system prompt", 'kunji chat -s "Answer in Hindi"')],
     "ask": [("Ask one question", 'kunji ask "What is a closure in JavaScript?"'),
             ("Ask about a file", 'kunji ask -f app.py "What does this do?"'),
+            ("System prompt from a file", 'kunji ask --system-file persona.txt "hello"'),
             ("Send command output", 'npm test 2>&1 | kunji ask "Why does this fail?"'),
             ("Plain output for scripts", 'kunji ask --raw "Write a haiku about git" > poem.txt')],
     "compare": [("Compare two models", 'kunji compare "Explain recursion" '
