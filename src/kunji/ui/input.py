@@ -10,7 +10,7 @@ import questionary
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import CompleteEvent, Completer, Completion, PathCompleter
 from prompt_toolkit.document import Document
-from prompt_toolkit.formatted_text import to_formatted_text
+from prompt_toolkit.formatted_text import FormattedText
 from prompt_toolkit.history import FileHistory, InMemoryHistory
 from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 from prompt_toolkit.styles import Style
@@ -158,7 +158,7 @@ def chat_prompt(
         key_bindings=_bindings(),
         multiline=True,
         style=prompt_style(),
-        bottom_toolbar=lambda: to_formatted_text(toolbar()),
+        bottom_toolbar=lambda: FormattedText(toolbar()),
         prompt_continuation=lambda width, line_number, is_soft_wrap: [("class:continuation", "  ")],
         reserve_space_for_menu=6,
     )
