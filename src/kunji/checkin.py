@@ -60,7 +60,12 @@ def cached_update_notice() -> str | None:
 
 
 def check_updates(cfg: Config, force: bool = False) -> str | None:
-    if not cfg.get("updates.check", True):
+    """Return the newest version if it is newer than this one.
+
+    `updates.check = false` turns off the automatic daily check. `force=True` is for an explicit
+    request such as `kunji upgrade`, so it checks regardless of that setting.
+    """
+    if not force and not cfg.get("updates.check", True):
         return None
     path = cache_dir() / "update.json"
     blob = _read_json(path) or {}
