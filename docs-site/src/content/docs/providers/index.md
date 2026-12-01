@@ -19,6 +19,7 @@ Ollama, which runs on your computer.
 | Mistral | `mistral` | Free tier | [Set up](/docs/providers/mistral/) |
 | xAI | `xai` | No | [Set up](/docs/providers/xai/) |
 | Together AI | `together` | No | [Set up](/docs/providers/together/) |
+| DeepInfra | `deepinfra` | No | [Set up](/docs/providers/deepinfra/) |
 | Ollama (local) | `ollama` | Always free | [Set up](/docs/providers/ollama/) |
 
 Free tiers change over time; check each provider's site.

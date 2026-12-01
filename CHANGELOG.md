@@ -7,6 +7,8 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **DeepInfra provider.** Add it with `kunji keys add deepinfra` (key from `DEEPINFRA_API_KEY`
+  or the DeepInfra dashboard). It uses DeepInfra's OpenAI-compatible API.
 - **Configurable request timeouts.** `network.timeout` (default 180 s) sets how long kunji waits
   for a provider's reply, so slow local models such as a big Ollama model can finish, or a short value
   can make kunji fail fast. `network.connect_timeout` (default 10 s) sets the connection wait.
