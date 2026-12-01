@@ -12,7 +12,8 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from kunji.config import atomic_write, data_dir
+from kunji.catalog import fmt_money
+from kunji.config import Config, atomic_write, data_dir
 
 
 class HistoryError(Exception):
@@ -29,7 +30,9 @@ class ChatRecord:
     updated: float = field(default_factory=time.time)
     title: str = ""
     system: str = ""
-    messages: list[dict] = field(default_factory=list)  # [{"role": "user", "content": "…"}]
+    # [{"role": "user", "content": "…"}]. Answers may also carry "meta": {"model", "input_tokens",
+    # "output_tokens", "estimated", "cost_usd", "elapsed"}. Old chats have no "meta".
+    messages: list[dict] = field(default_factory=list)
 
     @property
     def turns(self) -> int:
@@ -248,10 +251,38 @@ def auto_prune(keep_days: int, keep: tuple[str, ...] | list[str] = ()) -> int:
         return 0
 
 
-def to_markdown(record: ChatRecord) -> str:
+def answer_meta_text(meta: object, cfg: Config | None = None) -> str:
+    """One small line for an answer's saved details. Empty if there are none (old chats)."""
+    if not isinstance(meta, dict):
+        return ""
+    cfg = cfg or Config.load()
+    approx = "~" if meta.get("estimated") else ""
+    parts = []
+    if meta.get("model"):
+        parts.append(str(meta["model"]))
+    for key, label in (("input_tokens", "in"), ("output_tokens", "out")):
+        value = meta.get(key)
+        if isinstance(value, int) and not isinstance(value, bool):
+            parts.append(f"{approx}{value:,} {label}")
+    cost = meta.get("cost_usd")
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+        parts.append(fmt_money(cfg, float(cost)))
+    elif parts:
+        parts.append("cost unknown")
+    elapsed = meta.get("elapsed")
+    if isinstance(elapsed, (int, float)) and not isinstance(elapsed, bool):
+        parts.append(f"{elapsed:.1f}s")
+    if meta.get("interrupted"):
+        parts.append("stopped")
+    return " · ".join(parts)
+
+
+def to_markdown(record: ChatRecord, cfg: Config | None = None) -> str:
     stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(record.created))
     lines = [f"# {record.title}", "", f"{record.model} · {stamp} · id {record.id}", ""]
     for m in record.messages:
         who = "You" if m.get("role") == "user" else "Assistant"
         lines += [f"## {who}", "", str(m.get("content", "")), ""]
+        if m.get("role") != "user" and (line := answer_meta_text(m.get("meta"), cfg)):
+            lines += [f"<sub>{line}</sub>", ""]
     return "\n".join(lines)

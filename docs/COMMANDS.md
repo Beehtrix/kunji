@@ -97,6 +97,7 @@ Chats are stored only on your computer. Stop saving with
 | Command | What it does |
 | --- | --- |
 | `kunji compare "Explain recursion" -m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile` | Same prompt, several models; shows the fastest and cheapest |
+| `kunji compare "Explain recursion" -m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile --json` | Same comparison as one JSON object for scripts and small evals: per model `model` (the `provider:model` that answered), `requested` (what you passed to `-m`), `ok`, `answer`, `error`, `elapsed_seconds`, `input_tokens`, `output_tokens`, `tokens_estimated`, `cost_usd` (USD, `null` when unknown), `interrupted`. No live screen. A model that fails gets `"ok": false` and an `error` (never a key); the command still exits 0 |
 | `kunji models openai` | List a provider's models with prices |
 | `kunji models openai --json` | Same list as JSON for scripts (prices in USD per 1M tokens, `null` when unknown) |
 | `kunji use anthropic:claude-sonnet-4-5` | Set your default model (`kunji use` on its own shows the current one) |
@@ -119,6 +120,7 @@ Chats are stored only on your computer. Stop saving with
 | `kunji budget set openai 2` | Daily limit for one provider (warns at 80%, stops at 100%) |
 | `kunji budget set all 5` | Daily limit across all providers |
 | `kunji budget show` | Today's spend against each limit |
+| `kunji budget show --json` | Same data as JSON for scripts and status bars: `currency` and a `budgets` list of `scope`, `limit`, `spent` (both in your display currency) and `state` (`ok`, `warn` from 80%, `block` at 100%) |
 | `kunji budget clear openai` | Remove a limit |
 
 ## Settings
