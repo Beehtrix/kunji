@@ -242,6 +242,7 @@ def test_usage_menu_budgets_shows_table_not_json(monkeypatch, capsys):
 
     assert runner.invoke(app, ["budget", "set", "openai", "2"]).exit_code == 0
     monkeypatch.setattr(home_mod, "select", lambda *a, **k: "budgets")
+    monkeypatch.setattr(home_mod.checkin, "check_updates_in_background", lambda cfg: None)
 
     home_mod.Home().do_usage()
 
