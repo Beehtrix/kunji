@@ -115,6 +115,7 @@ Chats are stored only on your computer. Stop saving with
 | `kunji budget set openai 2` | Daily limit for one provider (warns at 80%, stops at 100%) |
 | `kunji budget set all 5` | Daily limit across all providers |
 | `kunji budget show` | Today's spend against each limit |
+| `kunji budget show --json` | Same data as JSON for scripts and status bars: `currency` and a `budgets` list of `scope`, `limit`, `spent` (both in your display currency) and `state` (`ok`, `warn` from 80%, `block` at 100%) |
 | `kunji budget clear openai` | Remove a limit |
 
 ## Settings

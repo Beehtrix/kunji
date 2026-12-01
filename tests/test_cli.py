@@ -195,6 +195,47 @@ def test_budget_commands():
     assert runner.invoke(app, ["budget", "clear", "openai"]).exit_code == 0
 
 
+def test_budget_show_json_reports_scope_limit_spent_and_state():
+    import json
+
+    from kunji import usage
+
+    assert runner.invoke(app, ["config", "set", "display.currency", "INR"]).exit_code == 0
+    assert runner.invoke(app, ["config", "set", "display.usd_rate", "2"]).exit_code == 0
+    assert runner.invoke(app, ["budget", "set", "all", "200"]).exit_code == 0
+    assert runner.invoke(app, ["budget", "set", "openai", "10"]).exit_code == 0
+    assert runner.invoke(app, ["budget", "set", "groq", "1"]).exit_code == 0
+    usage.record("openai", "gpt-x", 10, 5, 4.0)
+    usage.record("groq", "llama-x", 10, 5, 0.75)
+
+    result = runner.invoke(app, ["budget", "show", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stderr == ""
+    data = json.loads(result.stdout)
+    assert data["currency"] == "INR"
+    by_scope = {b["scope"]: b for b in data["budgets"]}
+    assert by_scope["all"] == {"scope": "all", "limit": 200, "spent": 9.5, "state": "ok"}
+    assert by_scope["openai"] == {"scope": "openai", "limit": 10, "spent": 8.0, "state": "warn"}
+    assert by_scope["groq"] == {"scope": "groq", "limit": 1, "spent": 1.5, "state": "block"}
+
+
+def test_budget_show_json_without_budgets_is_empty():
+    import json
+
+    result = runner.invoke(app, ["budget", "show", "--json"])
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == {"currency": "USD", "budgets": []}
+
+
+def test_budget_show_table_is_unchanged_without_json():
+    assert runner.invoke(app, ["budget", "set", "openai", "2"]).exit_code == 0
+    shown = runner.invoke(app, ["budget", "show"])
+    assert shown.exit_code == 0
+    assert "OK" in shown.output and "{" not in shown.output
+
+
 def test_custom_provider_validation():
     ok = runner.invoke(
         app, ["providers", "add", "lmstudio", "--base-url", "http://localhost:1234/v1", "--no-key"]
