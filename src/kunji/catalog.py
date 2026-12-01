@@ -5,6 +5,9 @@ Price lookup order (first match wins):
   2. Kunji's curated catalog (catalog/pricing.json in the repo, fetched + cached 24h)
   3. OpenRouter's public model list (fetched + cached 24h)
 
+Context window sizes (tokens) come from the same OpenRouter list and are cached next to the
+prices. Your own `[context_limits] "provider:model" = 200000` in config wins over them.
+
 All prices are USD per 1 million tokens. Fetching sends no user data.
 
 Cached input has its own optional prices (`cache_read`, `cache_write`). When a model has none,
@@ -27,7 +30,7 @@ import httpx
 
 from kunji import __version__
 from kunji.config import Config, atomic_write, cache_dir
-from kunji.constants import CACHE_TTL_SECONDS, CATALOG_URL, OPENROUTER_MODELS_URL
+from kunji.constants import CACHE_TTL_SECONDS, CATALOG_URL, MAX_TOKENS, OPENROUTER_MODELS_URL
 
 
 @dataclass(frozen=True)
@@ -125,25 +128,72 @@ def _parse_openrouter(data: Any) -> dict[str, list[float | None]]:
     return out
 
 
+def _positive_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):  # exact: never goes through float, which overflows
+        return value if 1 <= value <= MAX_TOKENS else None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(number) or not number.is_integer():  # 1.5 is not a size
+        return None
+    return int(number) if 1 <= number <= MAX_TOKENS else None
+
+
+def _parse_openrouter_context(data: Any) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for item in (data or {}).get("data", []):
+        if not isinstance(item, dict):
+            continue
+        length = _positive_int(item.get("context_length"))
+        if length is not None:
+            out[str(item.get("id"))] = length
+    return out
+
+
+def _openrouter_blob(data: Any) -> dict[str, Any]:
+    return {"prices": _parse_openrouter(data), "context": _parse_openrouter_context(data)}
+
+
 def refresh(cfg: Config, force: bool = False) -> None:
     """Refresh cached catalogs. Never raises — prices are a nice-to-have."""
     if not cfg.get("network.catalog", True):
         return
     for name, url, parser in (
-        ("openrouter_prices.json", OPENROUTER_MODELS_URL, _parse_openrouter),
-        ("kunji_prices.json", CATALOG_URL, lambda d: (d or {}).get("models", {})),
+        ("openrouter_prices.json", OPENROUTER_MODELS_URL, _openrouter_blob),
+        ("kunji_prices.json", CATALOG_URL, lambda d: {"prices": (d or {}).get("models", {})}),
     ):
-        if not force and _fresh(_read_cache(name)):
-            continue
+        cached = _read_cache(name)
+        migrating = False
+        if not force and _fresh(cached):
+            # A cache written before context sizes were stored is refetched once per cache
+            # period, so a failing fetch does not repeat on every start.
+            migrating = name == "openrouter_prices.json" and "context" not in cached
+            if not migrating or _recent(cached.get("context_attempt_at")):
+                continue
         try:
-            prices = parser(_fetch_json(url))
-        except Exception:  # noqa: BLE001, S112 - offline or blocked is fine
+            fields = parser(_fetch_json(url))
+        except Exception:  # noqa: BLE001 - offline or blocked is fine
+            if migrating:
+                _write_cache(name, {**cached, "context_attempt_at": time.time()})
             continue
-        blob = {"fetched_at": time.time(), "prices": prices}
-        try:
-            atomic_write(_cache_file(name), json.dumps(blob).encode("utf-8"))
-        except OSError:
-            pass
+        _write_cache(name, {"fetched_at": time.time(), **fields})
+
+
+def _recent(stamp: Any) -> bool:
+    try:
+        return 0 <= time.time() - float(stamp) < CACHE_TTL_SECONDS
+    except (TypeError, ValueError):
+        return False
+
+
+def _write_cache(name: str, blob: dict[str, Any]) -> None:
+    try:
+        atomic_write(_cache_file(name), json.dumps(blob).encode("utf-8"))
+    except OSError:
+        pass
 
 
 def refresh_in_background(cfg: Config) -> threading.Thread:
@@ -180,6 +230,43 @@ class Catalog:
         self._or_norm: dict[str, list[float | None]] = {}
         for key, value in self._openrouter.items():
             self._or_norm.setdefault(normalize(key), value)
+        self._context: dict[str, int] = {}
+        self._context_norm: dict[str, int] = {}
+        self._context_sig: tuple[int, int] | None | bool = False  # False: never loaded
+        self._load_context()
+
+    def _load_context(self) -> None:
+        """(Re)read context sizes when the cache file changed, e.g. after a background refresh."""
+        try:
+            stat = _cache_file("openrouter_prices.json").stat()
+            sig: tuple[int, int] | None = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            sig = None
+        if sig == self._context_sig:
+            return
+        self._context_sig = sig
+        raw = (_read_cache("openrouter_prices.json") or {}).get("context", {})
+        self._context = {}
+        for key, value in (raw if isinstance(raw, dict) else {}).items():
+            length = _positive_int(value)
+            if length is not None:
+                self._context[key] = length
+        self._context_norm = {}
+        for key, length in self._context.items():
+            self._context_norm.setdefault(normalize(key), length)
+
+    def context_for(self, provider_id: str, model: str, prefix: str | None = None) -> int | None:
+        """Context window in tokens: your config override, else OpenRouter's list, else None."""
+        limits = self.cfg.get("context_limits") or {}
+        if isinstance(limits, dict):
+            own = _positive_int(limits.get(f"{provider_id}:{model}"))
+            if own is not None:
+                return own
+        if prefix is None:
+            return None
+        self._load_context()
+        or_id = model if prefix == "" else f"{prefix}/{model}"
+        return self._context.get(or_id) or self._context_norm.get(normalize(or_id))
 
     def price_for(self, provider_id: str, model: str, prefix: str | None = None) -> Price | None:
         ref = f"{provider_id}:{model}"

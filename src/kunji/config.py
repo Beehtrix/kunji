@@ -28,6 +28,7 @@ DEFAULTS: dict[str, Any] = {
     "providers": {},
     "custom_providers": {},
     "pricing": {},
+    "context_limits": {},
 }
 
 

@@ -32,6 +32,7 @@ kunji config unset chat.system_prompt      # back to the default
 | `display.currency` | `USD` | Currency for costs: `USD`, `INR`, `EUR`, `GBP`, `JPY` or any code |
 | `display.usd_rate` | `1.0` | How many units of your currency per 1 US dollar |
 | `display.max_width` | `100` | Widest that kunji draws content, in columns |
+| `context_limits.<provider:model>` | — | Context window in tokens, for the chat warning at 75% |
 | `budget.daily.<provider>` | — | Daily limit for one provider, in your currency |
 | `budget.daily.all` | — | Daily limit for all providers together |
 | `updates.check` | `true` | Daily check for a new version |
@@ -76,7 +77,12 @@ needs_key = false
 [pricing."groq:llama-3.3-70b-versatile"]   # your own price, USD per 1M tokens
 input = 0.59
 output = 0.79
+
+[context_limits]   # your own context window, in tokens; kunji warns at 75% in chat
+"groq:llama-3.3-70b-versatile" = 128000
 ```
+
+Window sizes otherwise come from OpenRouter's model list, cached with the prices. With no known size there is no warning.
 
 ## Values from the command line
 

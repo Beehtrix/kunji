@@ -51,6 +51,9 @@ output = 0.60
 # optional: cached input prices, same unit. If left out, cached input is priced at `input`.
 # cache_read = 0.075
 # cache_write = 0.15
+
+[context_limits]   # your own context window size, in tokens (whole number above 0)
+"openai:gpt-4o-mini" = 128000
 ```
 
 ### Rate limits (HTTP 429)
@@ -67,6 +70,9 @@ Kunji needs to know how much a model costs to track your budgets and display liv
 3. **OpenRouter:** If the model isn't in the curated list, Kunji will fetch the public pricing data from OpenRouter's model list. This data is cached locally for 24 hours to avoid constant network requests.
 
 *Note: All prices in the config and catalog are represented in **USD per 1 million tokens**, regardless of the display currency you choose.*
+
+### Context window warning
+`kunji chat` warns once when a conversation reaches 75% of the model's context window, for example `! This chat is ~150k tokens; claude-sonnet-4-5's limit is ~200k. /new starts fresh.` It then suggests `/new` or a model with a bigger window. Kunji adds the last answer's real input and output token counts to an estimate for the messages added since. If the provider gave no token count, it estimates from the history. Window sizes come from OpenRouter's public model list, cached with the prices for 24 hours (no extra request). A size in `[context_limits]` overrides that list. When no size is known, for example a local model, there is no warning. `/new` resets the warning.
 
 ## Examples
 
