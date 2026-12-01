@@ -405,7 +405,7 @@ class ChatSession:
 
     def cmd_models(self, arg: str) -> None:
         try:
-            with Steps() as steps, make_provider(self.spec) as provider:
+            with Steps() as steps, make_provider(self.spec, cfg=self.cfg) as provider:
                 models = steps.run(
                     f"Fetching models from {self.spec.name}",
                     provider.list_models,

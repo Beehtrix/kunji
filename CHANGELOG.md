@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Configurable request timeouts.** `network.timeout` (default 180 s) sets how long kunji waits
+  for a provider's reply, so slow local models such as a big Ollama model can finish, or a short value
+  can make kunji fail fast. `network.connect_timeout` (default 10 s) sets the connection wait.
+  When a request times out, the error tells you which setting to raise. Example:
+  `kunji config set network.timeout 600`.
 - `kunji usage --by day` shows one row per day with requests, tokens, cost and a small bar, so
   you can see spending trends. Days with no usage show 0 so gaps are visible. Example:
   `kunji usage --by day -d 30`.

@@ -151,3 +151,88 @@ def test_resolve_ref_uses_provider_default(tmp_path):
     assert (spec.id, model) == ("groq", "llama")
     with pytest.raises(ProviderError):
         resolve_ref(cfg, "nope:x")
+
+
+def _timeout_provider(cfg=None, exc=httpx.ReadTimeout, provider="openai"):
+    def handler(request):
+        raise exc("timed out sk-secret-123456789", request=request)
+
+    return make_provider(
+        BUILTIN[provider],
+        api_key="sk-secret-123456789",
+        transport=httpx.MockTransport(handler),
+        cfg=cfg,
+    )
+
+
+def test_timeouts_default_unchanged():
+    t = _timeout_provider().client.timeout
+    assert (t.connect, t.read, t.write, t.pool) == (10.0, 180.0, 30.0, 10.0)
+    t = _timeout_provider(Config.load()).client.timeout
+    assert (t.connect, t.read, t.write, t.pool) == (10.0, 180.0, 30.0, 10.0)
+
+
+def test_configured_timeouts_reach_client():
+    cfg = Config.load()
+    cfg.set("network.timeout", 600)
+    cfg.set("network.connect_timeout", 2.5)
+    t = _timeout_provider(cfg).client.timeout
+    assert (t.connect, t.read, t.write, t.pool) == (2.5, 600.0, 30.0, 10.0)
+
+
+@pytest.mark.parametrize("bad", [-5, 0, "abc", True, float("inf"), float("nan"), [1]])
+def test_invalid_timeouts_fall_back_to_default(bad):
+    cfg = Config.load()
+    cfg.set("network.timeout", bad)
+    cfg.set("network.connect_timeout", bad)
+    t = _timeout_provider(cfg).client.timeout
+    assert (t.connect, t.read) == (10.0, 180.0)
+
+
+def test_read_timeout_error_names_setting_and_redacts():
+    cfg = Config.load()
+    cfg.set("network.timeout", 30)
+    p = _timeout_provider(cfg)
+    with pytest.raises(ProviderError) as info:
+        p.list_models()
+    assert "network.timeout" in info.value.hint
+    assert "30 s" in info.value.message
+    assert "sk-secret-123456789" not in info.value.message + info.value.hint
+    assert info.value.retryable
+
+
+def test_connect_timeout_error_names_setting():
+    p = _timeout_provider(exc=httpx.ConnectTimeout)
+    with pytest.raises(ProviderError) as info:
+        list(p.stream("gpt-4o", [Message("user", "hi")]))
+    assert "network.connect_timeout" in info.value.hint
+    assert "10 s" in info.value.message
+
+
+def test_other_network_errors_keep_old_message():
+    p = _timeout_provider(exc=httpx.ConnectError, provider="ollama")
+    with pytest.raises(ProviderError) as info:
+        p.list_models()
+    assert info.value.message.startswith("Could not reach")
+    assert "ollama serve" in info.value.hint
+
+
+def test_stream_turn_applies_configured_timeout():
+    from kunji import engine
+
+    cfg = Config.load()
+    cfg.set("network.timeout", 7)
+
+    def handler(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with pytest.raises(ProviderError) as info:
+        engine.stream_turn(
+            cfg,
+            BUILTIN["ollama"],
+            "llama3",
+            [Message("user", "hi")],
+            transport=httpx.MockTransport(handler),
+            record=False,
+        )
+    assert "7 s" in info.value.message and "network.timeout" in info.value.hint

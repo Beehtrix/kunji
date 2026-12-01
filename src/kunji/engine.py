@@ -54,7 +54,7 @@ def stream_turn(
     interrupted = False
     max_wait = _max_retry_wait(cfg) if on_wait else 0.0
     retried = False
-    with make_provider(spec, transport=transport) as provider:
+    with make_provider(spec, transport=transport, cfg=cfg) as provider:
         while True:
             try:
                 for event in provider.stream(model, messages, system=system, max_tokens=max_tokens):

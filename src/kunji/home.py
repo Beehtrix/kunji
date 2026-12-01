@@ -342,7 +342,7 @@ class Home:
 
         found: list[str] = []
         try:
-            with Steps() as steps, make_provider(specs[pid]) as provider:
+            with Steps() as steps, make_provider(specs[pid], cfg=self.cfg) as provider:
                 found = steps.run(
                     f"Fetching models from {specs[pid].name}",
                     provider.list_models,

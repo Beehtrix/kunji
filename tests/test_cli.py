@@ -62,6 +62,19 @@ def test_config_set_and_get():
     assert runner.invoke(app, ["config", "set", "nope.x", "1"]).exit_code == 2
 
 
+def test_config_set_timeout_validates():
+    ok = runner.invoke(app, ["config", "set", "network.timeout", "600"])
+    assert ok.exit_code == 0
+    assert Config.load().get("network.timeout") == 600
+    for key in ("network.timeout", "network.connect_timeout"):
+        for bad in ("-5", "0", "abc", "nan", "inf", "true"):
+            result = runner.invoke(app, ["config", "set", "--", key, bad])
+            assert result.exit_code == 2, (key, bad)
+            assert key in result.output
+    assert Config.load().get("network.timeout") == 600
+    assert Config.load().get("network.connect_timeout") == 10
+
+
 def test_budget_commands():
     assert runner.invoke(app, ["budget", "set", "openai", "2"]).exit_code == 0
     shown = runner.invoke(app, ["budget", "show"])
