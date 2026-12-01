@@ -111,6 +111,8 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- Streamed answers no longer break when the text contains a Unicode line separator (such as U+2028
+  or U+0085). The stream reader cut the reply at that character and the rest was lost or garbled.
 - A blank model (for example `kunji ask -m " "`) now uses your default model, like leaving `-m`
   out. It used to fail with "No model selected yet." even when a default was set.
 - `kunji providers add` no longer accepts a provider id that ends in a newline, such as

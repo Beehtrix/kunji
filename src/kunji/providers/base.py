@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -259,9 +260,39 @@ def _extract_error_message(body: str) -> str:
     return body.strip()[:300]
 
 
+_SSE_LINE_BREAK = re.compile(r"\r\n|\r|\n")
+
+
+def _iter_sse_lines(response: httpx.Response) -> Iterator[str]:
+    """Split a stream into lines on CRLF, LF or a bare CR only, as the SSE spec requires.
+
+    `httpx.Response.iter_lines()` also splits on U+2028, U+0085, form feed and similar
+    characters, which can legally appear inside a JSON payload and would cut it in two.
+    """
+    parts: list[str] = []  # pieces of the unfinished line, joined only once it ends
+    skip_lf = False  # the previous chunk ended in "\r", so a leading "\n" belongs to it
+    for text in response.iter_text():
+        if skip_lf and text.startswith("\n"):
+            text = text[1:]
+        if not text:
+            continue
+        skip_lf = text.endswith("\r")
+        *lines, rest = _SSE_LINE_BREAK.split(text)
+        for k, piece in enumerate(lines):
+            if k == 0:
+                parts.append(piece)
+                piece = "".join(parts)
+                parts = []
+            yield piece
+        if rest:
+            parts.append(rest)
+    if parts:
+        yield "".join(parts)
+
+
 def iter_sse_data(response: httpx.Response) -> Iterator[str]:
     """Yield the payload of each `data:` line in a server-sent-events stream."""
-    for raw in response.iter_lines():
+    for raw in _iter_sse_lines(response):
         line = raw.strip()
         if not line or line.startswith(":"):
             continue
