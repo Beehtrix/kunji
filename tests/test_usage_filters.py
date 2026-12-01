@@ -160,6 +160,24 @@ def test_by_day_is_filtered(ledger):
     assert "model gpt-4.1" in out
 
 
+def test_by_day_with_no_matching_usage_says_so(ledger):
+    result = runner.invoke(
+        app, ["usage", "--by", "day", "--provider", "groq", "--model", "gpt-4.1"]
+    )
+
+    assert result.exit_code == 0, result.output
+    out = _plain(result.output)
+    assert "No usage matches those filters." in out
+    assert date.today().isoformat() not in out
+
+
+def test_by_day_without_filters_still_lists_empty_days():
+    result = runner.invoke(app, ["usage", "--by", "day"])
+
+    assert result.exit_code == 0, result.output
+    assert date.today().isoformat() in _plain(result.output)
+
+
 def test_ledger_filter_helpers_keep_budget_spend_per_provider(ledger):
     assert usage.spent_today_usd("groq") == pytest.approx(0.1875)
     assert usage.spent_today_usd("openai", "gpt-4.1") == pytest.approx(2.0)

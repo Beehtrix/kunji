@@ -1226,6 +1226,9 @@ def _usage_by_day(days: int, provider: str | None = None, model: str | None = No
         # Free or unpriced days still show one block so they differ from empty days.
         return _usage_bar(r.cost_usd, peak) or ("▇" if r.requests > 0 else "")
 
+    # A filter that matches nothing shows the "no usage" notice, not a table of empty days.
+    no_match = bool(provider or model) and not any(r.requests for r in rows_data)
+    shown = [] if no_match else rows_data
     rows = [
         [
             r.day.isoformat(),
@@ -1234,7 +1237,7 @@ def _usage_by_day(days: int, provider: str | None = None, model: str | None = No
             fmt_money(cfg, r.cost_usd) + (" +?" if r.unknown_cost else ""),
             Text(bar(r), style="k.accent"),
         ]
-        for r in rows_data
+        for r in shown
     ]
     get_console().print(
         ResponsiveTable(
