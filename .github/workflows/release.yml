@@ -144,11 +144,12 @@ jobs:
           skip-existing: true
 
   github-release:
-    needs: [verify, binaries, publish-pypi]
+    needs: [verify, dist, binaries, publish-pypi]
     # On a fork PyPI is skipped, so only the required binaries are needed; the public Release
     # step below is skipped there.
     if: >-
-      ${{ always() && needs.verify.outputs.release == 'true' && needs.binaries.result == 'success' &&
+      ${{ always() && needs.verify.outputs.release == 'true' && needs.dist.result == 'success' &&
+      needs.binaries.result == 'success' &&
       (needs.publish-pypi.result == 'success' ||
       (github.repository != 'testwithsuraj/kunji' && needs.publish-pypi.result == 'skipped')) }}
     runs-on: ubuntu-latest

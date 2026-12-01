@@ -45,6 +45,7 @@ GitHub's Mac machines are often busy, so Mac jobs can wait in a queue for a long
 ### Testing the release workflow on a fork
 
 PyPI publishing and the public GitHub Release only run in `testwithsuraj/kunji`. On a fork,
-push a tag matching `__version__` (`v0.1.4` today; it also needs a CHANGELOG section), or use
-Actions → Release → Run workflow. The binaries are built, and the files plus `SHA256SUMS.txt`
-are uploaded as the `release-files` artifact.
+push a tag matching `__version__` (`v0.1.4` today) that does not exist yet and has a
+CHANGELOG section, or run Actions → Release → Run workflow on that tag. Running it on a branch
+skips every build if the version's tag already exists. The binaries are built, and the files
+plus `SHA256SUMS.txt` are uploaded as the `release-files` artifact.
