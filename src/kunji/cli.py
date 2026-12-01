@@ -659,6 +659,7 @@ def keys_test(provider: str = typer.Argument(None, help="Only test this provider
         hint("No providers to test. Add one: kunji keys add")
         return
     failures = 0
+    hints: list[tuple[str, str]] = []
     with Steps() as steps:
         for pid in targets:
             spec = get_spec(cfg, pid)
@@ -670,10 +671,14 @@ def keys_test(provider: str = typer.Argument(None, help="Only test this provider
                 continue
             try:
                 steps.run(spec.name, prov.list_models, done=lambda m: f"{len(m)} models")
-            except ProviderError:
+            except ProviderError as exc:
                 failures += 1
+                if exc.hint:
+                    hints.append((spec.name, exc.hint))
             finally:
                 prov.close()
+    for name, text in hints:
+        warn(f"{name}: {text}")
     if failures:
         raise typer.Exit(1)
 

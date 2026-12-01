@@ -75,6 +75,52 @@ def test_config_set_timeout_validates():
     assert Config.load().get("network.connect_timeout") == 10
 
 
+def _timeout_transport(exc=httpx.ReadTimeout):
+    def handler(request):
+        raise exc("timed out", request=request)
+
+    return httpx.MockTransport(handler)
+
+
+def test_compare_shows_timeout_hint(monkeypatch):
+    from kunji import compare as compare_mod
+
+    real = compare_mod.stream_turn
+
+    def patched(*args, **kwargs):
+        return real(*args, transport=_timeout_transport(), record=False, **kwargs)
+
+    monkeypatch.setattr(compare_mod, "stream_turn", patched)
+    result = runner.invoke(app, ["compare", "-m", "ollama:llama3", "hello"])
+    out = " ".join(_plain(result.output).split())
+    assert "kunji config set network.timeout" in out
+    assert "Is Ollama running" not in out
+
+
+def test_keys_test_shows_timeout_hint(monkeypatch):
+    from kunji import cli
+    from kunji.providers import make_provider as real
+
+    def patched(spec, **kwargs):
+        return real(spec, transport=_timeout_transport(), **kwargs)
+
+    monkeypatch.setattr(cli, "make_provider", patched)
+    result = runner.invoke(app, ["keys", "test", "ollama"])
+    out = " ".join(_plain(result.output).split())
+    assert result.exit_code == 1
+    assert "kunji config set network.timeout" in out
+    assert "Is Ollama running" not in out
+
+
+def test_config_set_rejects_huge_timeouts():
+    for bad in ("1" + "0" * 400, "1e12", "86401"):
+        result = runner.invoke(app, ["config", "set", "network.timeout", bad])
+        assert result.exit_code == 2, bad
+        assert "network.timeout" in result.output
+        assert "Traceback" not in result.output
+    assert runner.invoke(app, ["config", "set", "network.timeout", "86400"]).exit_code == 0
+
+
 def test_budget_commands():
     assert runner.invoke(app, ["budget", "set", "openai", "2"]).exit_code == 0
     shown = runner.invoke(app, ["budget", "show"])
