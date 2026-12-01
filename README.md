@@ -32,7 +32,8 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
 ## Why kunji
 
 - **One tool, every provider.** OpenAI, Anthropic, Google Gemini, Groq, OpenRouter,
-  DeepSeek, Mistral, xAI, Together, DeepInfra, Cerebras, Ollama (local), plus any OpenAI-compatible server.
+  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Cerebras, Ollama (local), plus any OpenAI-compatible
+  server.
 - **Switch models mid-conversation** with `/model` — the conversation carries over.
 - **Live cost meter.** Every reply shows tokens and cost. `/cost` and `kunji usage`
   show totals, in your currency.
@@ -43,7 +44,7 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
   never in a plain-text file.
 - **Pipes.** `npm test 2>&1 | kunji ask "why is this failing?"`
 - **Saved prompts.** `kunji @commit` writes a commit message from your staged changes;
-  `@explain`, `@review`, `@fix`, `@summarize`, `@translate`, `@tests` — or make your own.
+  `@explain`, `@review`, `@fix`, `@summarize`, `@translate`, `@grammar`, `@tests` — or make your own.
 - **Chat history.** Every chat is saved on your computer. Continue with `kunji chat -c`,
   search with `kunji history search`.
 - **Attach files.** `/file app.py` in chat, or `kunji ask -f app.py "what does this do?"`.
@@ -118,18 +119,18 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | Command | What it does |
 | --- | --- |
 | `kunji` | Interactive menu (stays open until you choose Exit) |
-| `kunji chat` | Chat (`-m provider:model`, `-s "system prompt"`, `-c` continue last, `--resume <id>`) |
-| `kunji ask "…"` | One-shot answer. Reads piped input. `-f file` to attach, `--raw` for scripts |
+| `kunji chat` | Chat (`-m provider:model`, `-s "system prompt"` or `--system-file prompt.md`, `-c` continue last, `--resume <id>`) |
+| `kunji ask "…"` | One-shot answer. Reads piped input. `-f file` to attach, `--system-file` for a system prompt from a file, `--raw` for scripts |
 | `kunji @name "…"` | Run a saved prompt, e.g. `kunji @commit`, `git diff \| kunji @review` |
 | `kunji prompts` | List prompts; `add`, `edit`, `show`, `remove` your own |
 | `kunji history` | Saved chats; `search`, `show`, `export`, `delete` |
 | `kunji compare "…" -m a -m b` | Same prompt to several models, side by side |
 | `kunji keys add [provider]` | Add or replace a key (verified, then saved to the keychain) |
-| `kunji keys list` / `test` / `remove` | Manage keys (always masked) |
+| `kunji keys list` / `test` / `remove` | Manage keys (always masked); `keys list --json` for scripts |
 | `kunji models [provider]` | Live model list with prices |
 | `kunji use provider:model` | Set your default model |
 | `kunji providers` | Supported providers; `providers add` for custom servers |
-| `kunji usage` | Tokens and cost per model (stored locally only); `--by day` for a daily table with a bar chart (table only, no `--json` or `--csv`); `--json` or `--csv` for scripts and spreadsheets (per model and per request). If no cost is known, the bar shows request count |
+| `kunji usage` | Tokens and cost per model (stored locally only); `--by day` for a daily table with a bar chart (table only, no `--json` or `--csv`); `--provider` and `--model` to filter; `--json` or `--csv` for scripts and spreadsheets (per model and per request). If no cost is known, the bar shows request count |
 | `kunji budget set <provider\|all> <amount>` | Daily spending limit |
 | `kunji config show` / `set` / `path` | Settings |
 | `kunji doctor` | Check Python, config, keychain and providers |
@@ -167,6 +168,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `together` | Together AI | `TOGETHER_API_KEY` |
 | `deepinfra` | DeepInfra | `DEEPINFRA_API_KEY` |
 | `cerebras` | Cerebras | `CEREBRAS_API_KEY` |
+| `perplexity` | Perplexity | `PERPLEXITY_API_KEY` |
 | `ollama` | Ollama (local) | none |
 
 Any OpenAI-compatible server (LM Studio, vLLM, LiteLLM proxy…):

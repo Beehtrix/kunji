@@ -35,7 +35,7 @@ kunji config unset chat.system_prompt      # back to the default
 | `context_limits.<provider:model>` | — | Context window in tokens, for the chat warning at 75% |
 | `budget.daily.<provider>` | — | Daily limit for one provider, in your currency |
 | `budget.daily.all` | — | Daily limit for all providers together |
-| `updates.check` | `true` | Daily check for a new version |
+| `updates.check` | `true` | Daily background check and update notice. `kunji upgrade` always checks |
 | `network.catalog` | `true` | Daily download of public price lists |
 | `network.proxy` | unset | Send kunji's own requests (providers, price lists, update check) through this `http://` or `https://` proxy, with no password (otherwise `HTTPS_PROXY` etc. apply). Not used by `kunji upgrade`. Loopback addresses and `NO_PROXY` hosts go direct |
 | `cloud.url` | `""` | Optional kunji cloud server (off when empty) |

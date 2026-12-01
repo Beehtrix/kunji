@@ -20,7 +20,11 @@ Use a throwaway home so you don't touch your real config:
 export KUNJI_HOME=/tmp/kunji-dev
 # Windows (PowerShell)
 $env:KUNJI_HOME = "$env:TEMP\\kunji-dev"
+:: Windows (Command Prompt, cmd.exe)
+set "KUNJI_HOME=%TEMP%\kunji-dev"
 ```
+
+Each setting lasts only for the current terminal window.
 
 ## Picking an issue
 
