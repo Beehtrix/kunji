@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `/tokens` in a chat shows roughly how many tokens the next message will send (conversation,
+  system prompt and attached files), what that input costs at the model's price, and how much of
+  the model's context window it uses when that is known.
 - `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
   `kunji --version` is unchanged. The bug report template asks for it.
 - **Proxy support.** `network.proxy` sends kunji's own requests (providers, price lists, update
