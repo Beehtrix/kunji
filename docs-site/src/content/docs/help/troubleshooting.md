@@ -156,7 +156,8 @@ system.
 
 **Install a keyring (Linux with a desktop).** Install a Secret Service provider such as
 GNOME Keyring or KWallet, log in to the desktop so it is unlocked, then run `kunji doctor`.
-When it says `Keychain:` followed by a backend name, `kunji keys add <provider>` works.
+When the `Keychain:` line shows a ✓ (for example `✓ Keychain: <backend>`), `kunji keys add <provider>`
+works. A ✗ after the backend name means the keychain was found but saving a key failed.
 This route and WSL are not covered by the tests below.
 
 *Tested on:* Amazon Linux 2023 in a container, as root, with Python 3.11 and kunji 0.1.4.
