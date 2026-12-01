@@ -11,7 +11,7 @@ fallback = ["groq:llama-3.3-70b-versatile", "ollama:qwen2.5"]
 system_prompt = ""        # default system prompt
 max_tokens = 4096         # max tokens per answer
 history = true            # save chats on this computer (kunji history)
-keep_days = 0             # delete chats unused for this many days at startup (0 = keep forever)
+keep_days = 0             # delete chats unused for this many days, when starting a chat or the menu (0 = off)
 
 [display]
 currency = "USD"          # USD, INR, EUR, GBP, JPY or any code
