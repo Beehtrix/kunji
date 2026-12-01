@@ -9,6 +9,7 @@ wide screens.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -414,6 +415,7 @@ class StreamView:
         self.countdown: int | None = None  # seconds left while waiting out a rate limit
         self.started = time.monotonic()
         self.spinner = Spinner("dots", style="k.accent")
+        self._answer = _LiveAnswer()
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
         if not self.text:
@@ -433,7 +435,124 @@ class StreamView:
             grid.add_row(self.spinner, line)
             yield grid
             return
-        yield Tail(Capped(answer(self.text)))
+        yield Tail(Capped(self._answer.update(self.text)))
+
+
+class _LiveAnswer:
+    """The Markdown answer as it streams in, without re-rendering text that is already settled.
+
+    The text is cut at blank lines outside code fences, where the next line starts a new top-level
+    paragraph, heading, quote or fence. The blocks before the last cut are rendered once and
+    their lines kept. Only the open block after it is rendered on each frame. If that block is a
+    long unfinished code fence, only its last lines are drawn, which is all that is on screen.
+
+    This is for the live view only. The final answer is printed with `answer()` on the full text.
+    """
+
+    def __init__(self) -> None:
+        self.text = ""
+        self._done = ""  # text[: len(_done)] is rendered into _lines
+        self._lines: list[list[Segment]] = []
+        self._width = 0
+
+    def update(self, text: str) -> _LiveAnswer:
+        self.text = text
+        return self
+
+    def _cut(self) -> int:
+        """Index just after the last blank line that safely ends a block, at or past `_done`."""
+        text = self.text
+        pos = len(self._done)
+        cut = pos
+        in_fence = False
+        fence = ""
+        blank = False  # the previous line was blank, outside a fence
+        head: str | None = None  # first line of the block being scanned
+        while pos < len(text):
+            end = text.find("\n", pos)
+            if end < 0:
+                break  # the last line may still grow, so it decides nothing
+            line = text[pos:end]
+            stripped = line.strip()
+            if in_fence:
+                if stripped.startswith(fence) and not stripped.strip(fence[0]):
+                    in_fence = False
+            elif not stripped:
+                blank = True
+            else:
+                if blank and head is not None and _can_cut(head, line):
+                    cut = pos
+                if blank or head is None:
+                    head = line
+                blank = False
+                if stripped.startswith(("```", "~~~")):
+                    in_fence, fence = True, stripped[:3]
+            pos = end + 1
+        return cut
+
+    def _tail_text(self, start: int, height: int) -> str:
+        """Text from `start`; an unfinished code fence is trimmed to its last `height` lines."""
+        rest = self.text[start:]
+        lines = rest.split("\n")
+        if len(lines) <= 3 * height:
+            return rest
+        first = lines[0].strip()
+        if not first.startswith(("```", "~~~")):
+            return rest
+        fence = first[:3]
+        if any(line.strip().startswith(fence) for line in lines[1:-1]):
+            return rest  # the fence closes inside this block
+        return "\n".join([lines[0], *lines[-height:]])
+
+    @staticmethod
+    def _render(
+        console: Console, options: ConsoleOptions, markdown_text: str, gap: bool
+    ) -> list[list[Segment]]:
+        """Render one block; `gap` puts the blank line Markdown leaves between two blocks first
+        (unless the block, like a table, already starts with a blank line)."""
+        lines = console.render_lines(answer(markdown_text), options, pad=False)
+        if gap and not (lines and all(_is_blank(seg) for seg in lines[0])):
+            lines = [
+                *console.render_lines(Padding(Text(""), (0, 0, 0, 2)), options, pad=False),
+                *lines,
+            ]
+        return lines
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        width = options.max_width
+        height = max(3, console.size.height)
+        if width != self._width or not self.text.startswith(self._done):
+            self._done, self._lines, self._width = "", [], width
+        cut = self._cut()
+        if cut > len(self._done):
+            block = self.text[len(self._done) : cut]
+            self._lines += self._render(console, options, block, gap=bool(self._lines))
+            self._done = self.text[:cut]
+        start = len(self._done)
+        tail = self._tail_text(start, height) if start < len(self.text) else ""
+        lines = self._lines[-height:]
+        if tail.strip():
+            rendered = self._render(console, options, tail, gap=bool(self._lines))
+            lines = [*lines, *rendered][-height:]
+        for line in lines:
+            yield from line
+            yield Segment.line()
+
+
+def _is_blank(segment: Segment) -> bool:
+    return not segment.text.strip() and not (segment.style and segment.style.bgcolor)
+
+
+_RULE = re.compile(r"^ {0,3}([-*_])( *\1){2,} *$")
+
+
+def _can_cut(before: str, after: str) -> bool:
+    """True if a block starting with `before` and a following one starting with `after` render
+    the same apart from a blank line, whether the two are drawn together or on their own."""
+    for line in (before, after):
+        if line[0] in " \t\u3000><[=" or _RULE.match(line):
+            return False  # indented, quote, html, reference, setext underline, rule
+    return not after[0].isdigit() and after[0] not in "-*+"  # a list continues the one before
 
 
 def answer(markdown_text: str) -> RenderableType:

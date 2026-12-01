@@ -93,6 +93,10 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- Long answers stream smoothly. While an answer was arriving, kunji redrew the whole answer about
+  12 times a second, so a 5,000-word reply made the terminal stutter, most on Windows. It now
+  draws only the part still being written, and keeps what is finished. The answer printed at the
+  end is unchanged. `scripts/bench_stream.py` measures it.
 - `kunji providers add` no longer accepts a provider id that ends in a newline, such as
   `"proxy\n"`. The check let it through, so the id could end up in your config.
 - Relative times in `kunji keys list` no longer crash on a timestamp without a time zone, such
