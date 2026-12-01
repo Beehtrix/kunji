@@ -13,6 +13,7 @@ from email.utils import parsedate_to_datetime
 import httpx
 
 from kunji import __version__
+from kunji.config import Config
 from kunji.keystore import redact
 
 
@@ -79,6 +80,16 @@ class ProviderError(Exception):
 DEFAULT_TIMEOUT = httpx.Timeout(connect=10.0, read=180.0, write=30.0, pool=10.0)
 
 
+def timeout_from_config(cfg: Config) -> httpx.Timeout:
+    """DEFAULT_TIMEOUT with network.timeout (read) and network.connect_timeout applied."""
+    return httpx.Timeout(
+        connect=cfg.timeout_seconds("network.connect_timeout"),
+        read=cfg.timeout_seconds("network.timeout"),
+        write=DEFAULT_TIMEOUT.write,
+        pool=DEFAULT_TIMEOUT.pool,
+    )
+
+
 def token_count(value: object) -> int:
     """A non-negative token count from a provider-controlled value; 0 if it isn't a clean number."""
     if isinstance(value, bool):
@@ -102,11 +113,12 @@ class Provider(ABC):
         spec: ProviderSpec,
         api_key: str | None,
         transport: httpx.BaseTransport | None = None,
+        timeout: httpx.Timeout | None = None,
     ):
         self.spec = spec
         self.api_key = api_key
         self.client = httpx.Client(
-            timeout=DEFAULT_TIMEOUT,
+            timeout=timeout or DEFAULT_TIMEOUT,
             transport=transport,
             headers={"user-agent": f"kunji/{__version__}"},
             follow_redirects=False,
@@ -175,9 +187,22 @@ class Provider(ABC):
 
     def _network_error(self, exc: Exception) -> ProviderError:
         hint = ""
-        if self.spec.id == "ollama":
+        if self.spec.id == "ollama" and not isinstance(exc, httpx.ReadTimeout):
             hint = "Is Ollama running? Start it with: ollama serve"
         detail = redact(str(exc), self.api_key) or type(exc).__name__
+        if isinstance(exc, httpx.ConnectTimeout):
+            key, seconds = "network.connect_timeout", self.client.timeout.connect
+        elif isinstance(exc, httpx.ReadTimeout):
+            key, seconds = "network.timeout", self.client.timeout.read
+        else:
+            key = seconds = None
+        if key:
+            return ProviderError(
+                f"{self.spec.name} did not answer within {seconds:g} s ({detail})",
+                retryable=True,
+                hint=f"Wait longer with: kunji config set {key} {max(60, int(seconds * 2))}"
+                + (f"   ({hint})" if hint else ""),
+            )
         return ProviderError(
             f"Could not reach {self.spec.name}: {detail}",
             retryable=True,

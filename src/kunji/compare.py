@@ -27,6 +27,7 @@ class Lane:
     chars: int = 0
     result: TurnResult | None = None
     error: str | None = None
+    error_hint: str = ""
 
     @property
     def done(self) -> bool:
@@ -92,6 +93,7 @@ def run_compare(cfg: Config, prompt: str, refs: list[str]) -> list[Lane]:
             )
         except ProviderError as exc:
             lane.error = exc.message
+            lane.error_hint = exc.hint
         except Exception as exc:  # noqa: BLE001 - one lane failing must not break the others
             lane.error = str(exc) or type(exc).__name__
 
@@ -102,6 +104,12 @@ def run_compare(cfg: Config, prompt: str, refs: list[str]) -> list[Lane]:
         while not all(lane.done for lane in lanes):
             time.sleep(0.05)
     console.print()
+
+    for lane in lanes:
+        if lane.error_hint:
+            hint(f"  {lane.ref}: {lane.error_hint}")
+    if any(lane.error_hint for lane in lanes):
+        console.print()
 
     for lane in lanes:
         if lane.result and lane.result.text:

@@ -24,7 +24,15 @@ from rich.text import Text
 from kunji import __version__, checkin, keystore
 from kunji import usage as ledger
 from kunji.catalog import Catalog, fmt_money, refresh, to_display
-from kunji.config import DEFAULTS, Config, ConfigError, coerce, config_path, data_dir
+from kunji.config import (
+    DEFAULTS,
+    Config,
+    ConfigError,
+    coerce,
+    config_path,
+    data_dir,
+    validate_setting,
+)
 from kunji.keystore import KeyStoreError, mask
 from kunji.providers import Message, ProviderError, make_provider, resolve_ref
 from kunji.providers.registry import ProviderSpec, all_specs, get_spec, key_for, valid_provider_id
@@ -392,7 +400,7 @@ def models(
         error("Which provider?", "Usage: kunji models openai")
         raise typer.Exit(2)
     spec = get_spec(cfg, pid)
-    provider_obj = make_provider(spec)
+    provider_obj = make_provider(spec, cfg=cfg)
     try:
         if as_json:
             found = provider_obj.list_models()
@@ -501,7 +509,7 @@ def keys_add(
     found: list[str] = []
     with Steps() as steps:
         if not no_verify:
-            provider_obj = make_provider(spec, api_key=key)
+            provider_obj = make_provider(spec, api_key=key, cfg=cfg)
             try:
                 found = steps.run(
                     f"Verifying with {spec.name}",
@@ -651,21 +659,26 @@ def keys_test(provider: str = typer.Argument(None, help="Only test this provider
         hint("No providers to test. Add one: kunji keys add")
         return
     failures = 0
+    hints: list[tuple[str, str]] = []
     with Steps() as steps:
         for pid in targets:
             spec = get_spec(cfg, pid)
             try:
-                prov = make_provider(spec)
+                prov = make_provider(spec, cfg=cfg)
             except ProviderError as exc:
                 steps.warn(spec.name, exc.message)
                 failures += 1
                 continue
             try:
                 steps.run(spec.name, prov.list_models, done=lambda m: f"{len(m)} models")
-            except ProviderError:
+            except ProviderError as exc:
                 failures += 1
+                if exc.hint:
+                    hints.append((spec.name, exc.hint))
             finally:
                 prov.close()
+    for name, text in hints:
+        warn(f"{name}: {text}")
     if failures:
         raise typer.Exit(1)
 
@@ -1359,7 +1372,13 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
         error(f"Unknown setting '{root}'.", "Known: " + ", ".join(sorted(DEFAULTS)))
         raise typer.Exit(2)
     cfg = load_config()
-    cfg.set(key, coerce(value))
+    parsed = coerce(value)
+    try:
+        validate_setting(key, parsed)
+    except ConfigError as exc:
+        error(str(exc))
+        raise typer.Exit(2) from exc
+    cfg.set(key, parsed)
     cfg.save()
     success(f"{key} = {cfg.get(key)!r}")
 
