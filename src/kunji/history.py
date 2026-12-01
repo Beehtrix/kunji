@@ -255,3 +255,7 @@ def to_markdown(record: ChatRecord) -> str:
         who = "You" if m.get("role") == "user" else "Assistant"
         lines += [f"## {who}", "", str(m.get("content", "")), ""]
     return "\n".join(lines)
+
+
+def to_json(record: ChatRecord) -> str:
+    return json.dumps(asdict(record), ensure_ascii=False, indent=2) + "\n"

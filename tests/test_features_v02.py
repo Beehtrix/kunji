@@ -164,6 +164,70 @@ def test_history_cli():
     assert runner.invoke(app, ["history", "delete", rec.id]).exit_code == 0
 
 
+def _saved_chat():
+    rec = history.new_record("groq:llama")
+    rec.system = "Be brief."
+    rec.messages = [
+        {"role": "user", "content": "Say नमस्ते"},
+        {"role": "assistant", "content": "नमस्ते! 👋"},
+    ]
+    history.save(rec)
+    return rec
+
+
+def test_history_export_defaults_to_markdown(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id])
+
+    assert result.exit_code == 0, result.output
+    text = (tmp_path / f"kunji-chat-{rec.id}.md").read_text(encoding="utf-8")
+    assert "## You" in text and "नमस्ते" in text
+    assert not (tmp_path / f"kunji-chat-{rec.id}.json").exists()
+
+
+def test_history_export_json_writes_the_whole_record(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id[:4], "--format", "json"])
+
+    assert result.exit_code == 0, result.output
+    path = tmp_path / f"kunji-chat-{rec.id}.json"
+    assert not (tmp_path / f"kunji-chat-{rec.id}.md").exists()
+    raw = path.read_text(encoding="utf-8")
+    assert "नमस्ते" in raw  # not \u-escaped
+    data = json.loads(raw)
+    assert data["id"] == rec.id
+    assert data["model"] == "groq:llama"
+    assert data["system"] == "Be brief."
+    assert data["title"] == rec.title
+    assert data["messages"] == rec.messages
+    assert set(data) == {"id", "model", "created", "updated", "title", "system", "messages"}
+
+
+def test_history_export_json_respects_output_and_short_flag(tmp_path):
+    rec = _saved_chat()
+    target = tmp_path / "chat.json"
+
+    result = runner.invoke(app, ["history", "export", rec.id, "-f", "JSON", "-o", str(target)])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(target.read_text(encoding="utf-8"))["id"] == rec.id
+
+
+def test_history_export_rejects_unknown_format(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id, "--format", "xml"])
+
+    assert result.exit_code == 2
+    assert "--format" in result.output and "json" in result.output
+    assert list(tmp_path.glob("kunji-chat-*")) == []
+
+
 def test_history_limit_rejects_zero_and_negative():
     result = runner.invoke(app, ["history", "--limit", "0"])
     assert result.exit_code == 2
