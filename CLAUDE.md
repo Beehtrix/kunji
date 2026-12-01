@@ -9,6 +9,8 @@ kunji is a bring-your-own-key AI CLI. Read `docs/ARCHITECTURE.md` first.
 - UI: use the components in `src/kunji/ui/components.py`; colours only from
   `ui/theme.py` (hex values, never named colours like "white"). Every screen must work
   from 40 to 200 columns — test with `Console(width=N, record=True)`.
+- Text on a translated screen goes through `t("key")` (see `docs/TRANSLATING.md`); run
+  `python scripts/check_i18n.py` after touching one. Commands, flags and `provider:model` stay English.
 - Don't print a fake shell prompt (like `user@pc ~`) — the real terminal already shows one.
 - Tests: `pytest` with `httpx.MockTransport`; never hit real APIs in tests.
 - Lint: `ruff check src tests` (line length 100).

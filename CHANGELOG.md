@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Hindi for the home menu (first step towards a translated kunji).** Set
+  `kunji config set display.language hi` and the menu you get from `kunji` shows its title row,
+  welcome text, every menu entry and the picker hint in Hindi. `en` is the default; an unknown
+  value in `config.toml` means English. Commands, flags and `provider:model` names stay in
+  English. Other screens (chat, submenus, errors) are still English and will follow screen by
+  screen. The Hindi text is a first draft and a native speaker should review it.
 - **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
   `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
   save and close, the last question and its answer are replaced and the edited message is sent.
@@ -115,6 +121,9 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- Tables and cards now size columns by how many terminal cells the text takes, not by its
+  number of characters, so text with combining marks (Hindi) or wide characters (CJK) no longer
+  gets columns that are too wide.
 - Streamed answers no longer break when the text contains a Unicode line separator (such as U+2028
   or U+0085). The stream reader cut the reply at that character and the rest was lost or garbled.
 - A blank model (for example `kunji ask -m " "`) now uses your default model, like leaving `-m`

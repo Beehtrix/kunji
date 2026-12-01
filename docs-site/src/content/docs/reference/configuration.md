@@ -33,6 +33,7 @@ kunji config unset chat.system_prompt      # back to the default
 | `display.usd_rate` | `1.0` | How many units of your currency per 1 US dollar |
 | `display.max_width` | `100` | Widest that kunji draws content, in columns |
 | `display.theme` | `"dark"` | `"dark"`, `"light"` (for light terminal backgrounds) or `"auto"`. `auto` reads the `COLORFGBG` variable, which only some terminals set, and falls back to dark |
+| `display.language` | `"en"` | Language of kunji's own text: `"en"` (English) or `"hi"` (हिन्दी). Only the home menu is translated so far; every other screen stays in English until it is translated. Commands, flags and `provider:model` names are never translated |
 | `context_limits.<provider:model>` | — | Context window in tokens, for the chat warning at 75% |
 | `budget.daily.<provider>` | — | Daily limit for one provider, in your currency |
 | `budget.daily.all` | — | Daily limit for all providers together |
@@ -57,6 +58,7 @@ currency = "INR"
 usd_rate = 84
 max_width = 100
 theme = "dark"
+language = "en"
 
 [budget.daily]
 all = 400
