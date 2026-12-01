@@ -13,7 +13,7 @@ from rich.cells import cell_len
 from rich.live import Live
 from rich.text import Text
 
-from kunji import attachments, checkin, history, prompts, upgrade, usage
+from kunji import attachments, checkin, editor, history, prompts, upgrade, usage
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
@@ -153,6 +153,9 @@ class ChatSession:
         self.turns = 0
         self.warned_budget: set[str] = set()
         self.warned_context: set[str] = set()
+        # (original message, edited text) from a failed /edit resend; the next /edit on that message
+        # reopens it. Cleared on /new.
+        self.edit_draft: tuple[Message, str] | None = None
         # Real size of the conversation after the last answer, and how many messages it covered.
         self.known_tokens: int | None = None
         self.known_messages = 0
@@ -483,7 +486,9 @@ class ChatSession:
         "/models": "cmd_models",
         "/system": "cmd_system",
         "/cost": "cmd_cost",
+        "/tokens": "cmd_tokens",
         "/retry": "cmd_retry",
+        "/edit": "cmd_edit",
         "/copy": "cmd_copy",
         "/clear": "cmd_clear",
         "/save": "cmd_save",
@@ -619,6 +624,27 @@ class ChatSession:
         if price is None:
             hint("  No known price for this model. Set one: see docs/CONFIG.md (pricing)")
 
+    def cmd_tokens(self, _: str) -> None:
+        tokens = self.conversation_tokens()
+        if self.pending:
+            tokens += estimate_tokens(attachments.with_files("", self.pending))
+        if tokens <= 0:
+            hint("  Nothing in this conversation yet.")
+            return
+        line = f"  ~{tokens:,} tokens in this conversation"
+        price = self.catalog.price_for(self.spec.id, self.model, self.spec.openrouter_prefix)
+        if price is None:
+            line += " · price unknown"
+        else:
+            cost = tokens * price.input / 1_000_000
+            line += f" · next message input ≈ {fmt_money(self.cfg, cost)}"
+        hint(line)
+        limit = self.catalog.context_for(self.spec.id, self.model, self.spec.openrouter_prefix)
+        if limit:
+            share = tokens * 100 // limit
+            hint(f"  {'<1' if share < 1 else share}% of the model's context window")
+        hint("  Tip: /new starts a fresh conversation")
+
     def cmd_retry(self, arg: str) -> None:
         if not self.messages:
             hint("  Nothing to retry yet.")
@@ -644,6 +670,36 @@ class ChatSession:
                 self.messages.append(old_answer)
                 self.known_tokens, self.known_messages, self.known_ref = counts
 
+    def cmd_edit(self, _: str) -> None:
+        index = next(
+            (i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].role == "user"),
+            None,
+        )
+        if index is None:
+            hint("  Nothing to edit yet.")
+            return
+        removed = self.messages[index:]
+        original = removed[0].content
+        base = original
+        if self.edit_draft and self.edit_draft[0] is removed[0]:
+            base = self.edit_draft[1]  # reopen the draft from the failed resend
+        try:
+            edited = editor.edit_text(base)
+        except editor.EditorError as exc:
+            error(str(exc), "Set $VISUAL or $EDITOR to your editor, e.g. export EDITOR=nano")
+            return
+        if edited is None:
+            hint("  No changes, nothing sent.")
+            return
+        self.edit_draft = None
+        del self.messages[index:]
+        self.forget_token_count()
+        self.send(edited, title=edited)
+        if len(self.messages) == index:  # the send failed and dropped the message
+            self.messages.extend(removed)
+            self.edit_draft = (removed[0], edited)
+            hint("  Your edit is kept. Run /edit to reopen it.")
+
     def cmd_copy(self, _: str) -> None:
         for message in reversed(self.messages):
             if message.role == "assistant":
@@ -659,6 +715,7 @@ class ChatSession:
 
     def cmd_clear(self, _: str) -> None:
         self.messages.clear()
+        self.edit_draft = None
         self.pending.clear()
         self.warned_context.clear()
         self.forget_token_count()

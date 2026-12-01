@@ -20,6 +20,7 @@ Ollama, which runs on your computer.
 | xAI | `xai` | No | [Set up](/docs/providers/xai/) |
 | Together AI | `together` | No | [Set up](/docs/providers/together/) |
 | DeepInfra | `deepinfra` | No | [Set up](/docs/providers/deepinfra/) |
+| Cerebras | `cerebras` | Free tier | [Set up](/docs/providers/cerebras/) |
 | Fireworks AI | `fireworks` | No | [Set up](/docs/providers/fireworks/) |
 | Perplexity | `perplexity` | No | [Set up](/docs/providers/perplexity/) |
 | Ollama (local) | `ollama` | Always free | [Set up](/docs/providers/ollama/) |

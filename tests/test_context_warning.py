@@ -424,3 +424,49 @@ def test_fallback_model_with_smaller_window_warns(console_at, monkeypatch):
     assert "llama-3.3-70b-versatile's limit is ~64k" in text
     session.send("fourth")
     assert _out(console).count("limit is") == 1
+
+
+def test_tokens_command_shows_size_context_and_price(console_at):
+    console = console_at(120)
+    session = _session()
+    session.messages = [Message("user", "x" * 6000), Message("assistant", "y" * 6000)]
+    session.command("/tokens")
+    out = _out(console)
+    assert "~3,000 tokens in this conversation" in out
+    assert "1% of the model's context window" in out
+    assert "next message input ≈ $0.0090" in out
+    assert "/new starts a fresh conversation" in out
+
+
+def test_tokens_command_counts_pending_attachment_and_system(console_at, tmp_path):
+    from kunji import attachments
+
+    console = console_at(120)
+    session = _session()
+    session.system = "s" * 400
+    before = session.conversation_tokens()
+    f = tmp_path / "a.txt"
+    f.write_text("z" * 4000)
+    session.pending = [attachments.load(str(f))]
+    session.command("/tokens")
+    shown = int(_out(console).split("~")[1].split(" ")[0].replace(",", ""))
+    assert shown > before + 900
+
+
+def test_tokens_command_empty_chat(console_at):
+    console = console_at(120)
+    _session().command("/tokens")
+    assert "Nothing in this conversation yet." in _out(console)
+
+
+def test_tokens_command_unknown_price_and_context(console_at):
+    console = console_at(120)
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    session = ChatSession(cfg)
+    session.messages = [Message("user", "x" * 400)]
+    session.command("/tokens")
+    out = _out(console)
+    assert "~100 tokens in this conversation" in out
+    assert "price unknown" in out
+    assert "context window" not in out

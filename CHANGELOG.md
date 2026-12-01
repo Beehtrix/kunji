@@ -12,6 +12,17 @@ All notable changes are listed here. The format follows
   cost show the model that answered. An unknown model or a missing key is reported and your
   chat is left as it was. This one-off request does not use your fallback models. Tab completes
   the model name.
+- **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
+  `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
+  save and close, the last question and its answer are replaced and the edited message is sent.
+  If you leave the file unchanged or empty, nothing happens.
+- **Cerebras provider.** Add it with `kunji keys add cerebras` (key from `CEREBRAS_API_KEY` or
+  the Cerebras Cloud console). It uses Cerebras's OpenAI-compatible API. Prices for Cerebras
+  models are not taken from OpenRouter's list, so costs show as unknown until you set them under
+  `[pricing."cerebras:<model>"]`.
+- `/tokens` in a chat shows roughly how many tokens the next message will send (conversation,
+  system prompt and attached files), what that input costs at the model's price, and how much of
+  the model's context window it uses when that is known.
 - `kunji compare --json` prints one JSON object with each model's answer, time, tokens, cost
   and any error (`model` is the resolved `provider:model`, `requested` is what you passed),
   with no live screen, so compare works in benchmark and eval scripts. A model
@@ -111,6 +122,8 @@ All notable changes are listed here. The format follows
 ### Fixed
 - `/retry` no longer loses your question and the previous answer when the new request fails (a
   rejected model, a network error) or is stopped by the daily budget. Your chat stays as it was.
+- Streamed answers no longer break when the text contains a Unicode line separator (such as U+2028
+  or U+0085). The stream reader cut the reply at that character and the rest was lost or garbled.
 - A blank model (for example `kunji ask -m " "`) now uses your default model, like leaving `-m`
   out. It used to fail with "No model selected yet." even when a default was set.
 - `kunji providers add` no longer accepts a provider id that ends in a newline, such as
