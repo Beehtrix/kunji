@@ -42,8 +42,12 @@ When you open your pull request, write
 ```bash
 ruff check src tests
 ruff format --check src tests   # or: ruff format src tests
+mypy                            # type check (only src/kunji/providers and src/kunji/ui so far)
 pytest
 ```
+
+`mypy` reads its settings, including the list of checked folders, from `pyproject.toml`. New
+code in those folders must type check; other modules will be added over time.
 
 CI runs the same checks on Windows, macOS and Linux.
 

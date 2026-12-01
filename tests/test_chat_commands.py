@@ -290,11 +290,11 @@ def test_toolbar_budget_degrades_at_every_width(monkeypatch):
 def test_toolbar_fragments_work_as_prompt_toolkit_toolbar(monkeypatch):
     from prompt_toolkit.formatted_text import to_formatted_text
 
-    from kunji.ui.input import PROMPT_STYLE
+    from kunji.ui.input import prompt_style
 
     fragments = to_formatted_text(_budget_session(monkeypatch, 1.7).toolbar(width=120))
     assert fragments
-    names = {name for rule, _ in PROMPT_STYLE.style_rules for name in [rule]}
+    names = {name for rule, _ in prompt_style().style_rules for name in [rule]}
     for style, _ in fragments:
         assert style.removeprefix("class:") in names
 

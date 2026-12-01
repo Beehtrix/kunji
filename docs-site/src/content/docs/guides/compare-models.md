@@ -37,6 +37,16 @@ kunji compare "Explain recursion"
 
 uses your default model plus the default models of your other providers (up to three).
 
+## For scripts
+
+```bash
+kunji compare "Explain recursion" -m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile --json
+```
+
+prints one JSON object and nothing else (no live screen). Each model has `answer`, `elapsed_seconds`,
+`input_tokens`, `output_tokens` and `cost_usd` (USD, `null` when the price is unknown). A model that
+fails has `"ok": false` and an `error` message, with API keys removed.
+
 ## From the menu
 
 **Compare models** → type the prompt → tick models with **Space** → Enter.
