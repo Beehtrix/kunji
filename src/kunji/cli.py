@@ -9,6 +9,7 @@ import platform
 import re
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1269,42 +1270,75 @@ class DoctorCheck:
     json_detail: str | None = None  # replaces detail in --json (e.g. versions the label shows)
 
 
-def _doctor_checks(cfg: Config) -> list[DoctorCheck]:
-    """Run every doctor check once. Both the live UI and --json render this list."""
+def _doctor_checks(
+    cfg: Config,
+    on_start: Callable[[str], None] | None = None,
+    on_done: Callable[[DoctorCheck], None] | None = None,
+) -> list[DoctorCheck]:
+    """Run every doctor check once. Both the live UI and --json use this list.
+
+    on_start(label) is called before a slow check runs; on_done(check) after each check.
+    """
     checks: list[DoctorCheck] = []
-    checks.append(
-        DoctorCheck(
-            "python",
-            f"Python {platform.python_version()}",
-            "ok",
-            json_detail=platform.python_version(),
-        )
-    )
+
+    def add(check: DoctorCheck) -> None:
+        checks.append(check)
+        if on_done:
+            on_done(check)
+
+    def starting(label: str) -> None:
+        if on_start:
+            on_start(label)
+
+    py = platform.python_version()
+    add(DoctorCheck("python", f"Python {py}", "ok", json_detail=py))
     try:
         cfg.save()
-        checks.append(
-            DoctorCheck("config", "Config is writable", "ok", _private(str(config_path())))
+        add(
+            DoctorCheck(
+                "config",
+                "Config is writable",
+                "ok",
+                str(config_path()),
+                json_detail=_private(str(config_path())),
+            )
         )
     except OSError as exc:
-        checks.append(
+        add(
             DoctorCheck(
-                "config", "Config is not writable", "fail", _private(str(exc)), None, True, "warn"
+                "config",
+                "Config is not writable",
+                "fail",
+                str(exc),
+                None,
+                True,
+                "warn",
+                json_detail=_private(str(exc)),
             )
         )
     if keystore.backend_available():
         backend = keystore.backend_name()
+        starting(f"Keychain: {backend}")
         try:
             keystore.set_key("kunji-doctor", "probe-value-123456")
             assert keystore.get_key("kunji-doctor")[0] == "probe-value-123456"
             keystore.delete_key("kunji-doctor")
-            checks.append(DoctorCheck("keychain", f"Keychain: {backend}", "ok", backend))
+            add(DoctorCheck("keychain", f"Keychain: {backend}", "ok", json_detail=backend))
         except Exception as exc:  # noqa: BLE001
-            detail = _private(keystore.redact(_short(exc), "probe-value-123456"))
-            checks.append(
-                DoctorCheck("keychain", f"Keychain: {backend}", "fail", detail, None, True, "err")
+            add(
+                DoctorCheck(
+                    "keychain",
+                    f"Keychain: {backend}",
+                    "fail",
+                    _short(exc),
+                    None,
+                    True,
+                    "err",
+                    json_detail=_private(keystore.redact(_short(exc), "probe-value-123456")),
+                )
             )
     else:
-        checks.append(
+        add(
             DoctorCheck(
                 "keychain",
                 "No OS keychain found",
@@ -1319,28 +1353,32 @@ def _doctor_checks(cfg: Config) -> list[DoctorCheck]:
         pid for pid, spec in all_specs(cfg).items() if cfg.provider_entry(pid) or key_for(spec)[0]
     ]
     if configured:
-        checks.append(DoctorCheck("providers", "Providers", "ok", ", ".join(configured)))
+        add(DoctorCheck("providers", "Providers", "ok", ", ".join(configured)))
     else:
-        checks.append(
+        add(
             DoctorCheck(
                 "providers", "No providers yet", "warn", None, "run: kunji keys add", mark="warn"
             )
         )
-    latest = checkin.check_updates(cfg, force=True) if cfg.get("updates.check", True) else None
+    if cfg.get("updates.check", True):
+        starting("Checking for updates")
+        latest = checkin.check_updates(cfg, force=True)
+    else:
+        latest = None
     if latest:
-        checks.append(
+        add(
             DoctorCheck(
                 "update",
                 f"Update available: {latest}",
                 "warn",
-                latest,
+                None,
                 "run: kunji upgrade",
                 mark="warn",
                 json_detail=f"{__version__}, latest {latest}",
             )
         )
     else:
-        checks.append(
+        add(
             DoctorCheck(
                 "version",
                 f"kunji {__version__}",
@@ -1377,8 +1415,12 @@ def doctor(
         print(json.dumps(_doctor_json(checks), indent=2, allow_nan=False))
     else:
         with Steps() as steps:
-            checks = _doctor_checks(cfg)
-            for c in checks:
+
+            def start(label: str) -> None:
+                steps.current = label
+                steps.started = time.monotonic()
+
+            def show(c: DoctorCheck) -> None:
                 note = c.detail or c.hint or ""
                 if c.mark == "ok":
                     steps.ok(c.label, note)
@@ -1386,6 +1428,8 @@ def doctor(
                     steps.warn(c.label, note)
                 else:
                     steps.fail(c.label, note)
+
+            checks = _doctor_checks(cfg, on_start=start, on_done=show)
     if any(c.problem for c in checks):
         raise typer.Exit(1)
 

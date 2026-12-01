@@ -60,6 +60,10 @@ def isolated(tmp_path, monkeypatch):
 
 @pytest.fixture
 def console_at():
+    from kunji.ui import theme
+
+    saved = (theme._console, theme._err_console)
+
     def make(width: int) -> Console:
         console = Console(
             theme=THEME,
@@ -72,4 +76,5 @@ def console_at():
         set_console(console)
         return console
 
-    return make
+    yield make
+    theme._console, theme._err_console = saved

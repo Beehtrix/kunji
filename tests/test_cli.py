@@ -412,3 +412,28 @@ def test_doctor_live_ui_still_works(monkeypatch):
     assert result.exit_code == 0
     assert "Python" in result.output
     assert "Config is writable" in result.output
+
+
+def test_doctor_live_ui_shows_upgrade_hint_when_update_available(monkeypatch, console_at):
+    from kunji import checkin
+
+    console = console_at(100)
+    monkeypatch.setattr(checkin, "check_updates", lambda cfg, force=False: "99.0.0")
+    result = runner.invoke(app, ["doctor"])
+
+    text = console.export_text(styles=False, clear=False)
+    assert result.exit_code == 0
+    assert "Update available: 99.0.0" in text
+    assert "run: kunji upgrade" in text
+
+
+def test_doctor_from_home_menu_shows_live_screen_not_json(monkeypatch, console_at):
+    from kunji import home as home_mod
+
+    _offline_doctor(monkeypatch)
+    console = console_at(100)
+    home_mod.Home().do_doctor()
+
+    text = console.export_text(styles=False, clear=False)
+    assert "Config is writable" in text
+    assert not text.lstrip().startswith("[")
