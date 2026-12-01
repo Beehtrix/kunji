@@ -1,5 +1,7 @@
 """Ctrl+R reverse history search in the chat prompt."""
 
+import asyncio
+
 from prompt_toolkit.application import create_app_session
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
@@ -10,12 +12,28 @@ CTRL_R = "\x12"
 CTRL_J = "\n"
 
 
+async def _submit(session, pipe, keys):
+    """Type `keys` into `session` and return what prompt_async() returned."""
+    stale_load = session.default_buffer._load_history_task
+    prompt = asyncio.ensure_future(session.prompt_async())
+    # History loads in a background task. Keys must not be read before this prompt's
+    # load finishes, or Ctrl+R searches an empty list.
+    while True:
+        load = session.default_buffer._load_history_task
+        if load is not None and load is not stale_load and load.done():
+            break
+        await asyncio.sleep(0)
+    pipe.send_text(keys)
+    return await prompt
+
+
 def _prompt(history_file, keys):
-    """Type `keys` into a fresh chat prompt; returns what prompt() returned."""
-    with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
-        session = chat_prompt(history_file, lambda: [], lambda: "")
-        pipe.send_text(keys)
-        return session.prompt()
+    async def run():
+        with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
+            session = chat_prompt(history_file, lambda: [], lambda: "")
+            return await _submit(session, pipe, keys)
+
+    return asyncio.run(run())
 
 
 def test_ctrl_r_enter_puts_match_in_input_without_sending(tmp_path):
@@ -36,11 +54,11 @@ def test_ctrl_r_restores_multiline_message(tmp_path):
 
 
 def test_ctrl_r_works_with_in_memory_history():
-    with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
-        session = chat_prompt(None, lambda: [], lambda: "")
-        pipe.send_text("alpha beta\r")
-        session.prompt()
-        pipe.send_text("gamma\r")
-        session.prompt()
-        pipe.send_text(f"{CTRL_R}beta\r\x05 edited\r")
-        assert session.prompt() == "alpha beta edited"
+    async def run():
+        with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
+            session = chat_prompt(None, lambda: [], lambda: "")
+            await _submit(session, pipe, "alpha beta\r")
+            await _submit(session, pipe, "gamma\r")
+            return await _submit(session, pipe, f"{CTRL_R}beta\r\x05 edited\r")
+
+    assert asyncio.run(run()) == "alpha beta edited"
