@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import tomllib
 from typing import Any
 
@@ -116,11 +117,44 @@ def test_every_setting_has_a_label_help_and_unique_key() -> None:
         assert s.field.kind != "choice" or s.field.choices
 
 
-def test_choice_keeps_a_currency_outside_the_list() -> None:
+def test_currency_accepts_any_three_letter_code() -> None:
+    assert errors("display.currency", "AED") is None
+    assert errors("display.currency", " aed ") is None
+    assert errors("display.currency", "DOLLARS") is not None
+    assert errors("display.currency", "") is not None
+
+
+def test_entering_aed_saves_it_uppercase() -> None:
     cfg = Config.load()
-    cfg.set("display.currency", "AED")
-    fields = {f.key: f for f in settings_schema.form_fields(cfg)}
-    assert "AED" in fields["display.currency"].choices
+    edited = settings_schema.initial_values(cfg) | {
+        "display.currency": "aed",
+        "display.usd_rate": "3.67",
+    }
+    settings_schema.apply(cfg, edited)
+    data = tomllib.loads(config_path().read_text())
+    assert data["display"]["currency"] == "AED"
+    assert cfg.get("display.currency") == "AED"
+
+
+def test_typing_aed_in_the_form_returns_it() -> None:
+    result, _, _ = drive(settings_form, "\x05" + "\x7f" * 3 + "aed" + CTRL_S)
+    assert result["display.currency"] == "aed"
+
+
+def test_failed_save_leaves_live_settings_unchanged_and_prunes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def full_disk(path: Any, data: bytes) -> None:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr("kunji.config.atomic_write", full_disk)
+    cfg = Config.load()
+    before = copy.deepcopy(cfg.data)
+    edited = settings_schema.initial_values(cfg) | {"chat.keep_days": "1", "display.theme": "light"}
+    with pytest.raises(ConfigError, match="Could not save"):
+        settings_schema.apply(cfg, edited)
+    assert cfg.data == before
+    assert cfg.get("chat.keep_days") == 0
 
 
 def test_a_new_setting_shows_up_without_other_changes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -186,10 +220,10 @@ def test_left_right_set_a_toggle_explicitly() -> None:
 
 
 def test_choice_list_cycles_with_space_and_arrows() -> None:
-    result, _, _ = drive(settings_form, " " + CTRL_S)
-    assert result is not None and result["display.currency"] == "INR"
-    result, _, _ = drive(settings_form, LEFT + CTRL_S)
-    assert result is not None and result["display.currency"] == "GBP"
+    result, _, _ = drive(settings_form, keys_for("display.theme") + " " + CTRL_S)
+    assert result is not None and result["display.theme"] == "light"
+    result, _, _ = drive(settings_form, keys_for("display.theme") + LEFT + CTRL_S)
+    assert result is not None and result["display.theme"] == "auto"
     result, _, _ = drive(settings_form, keys_for("display.theme") + RIGHT + CTRL_S)
     assert result is not None and result["display.theme"] == "light"
 
@@ -268,7 +302,7 @@ def test_cancel_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_end_to_end_through_the_application_writes_the_file() -> None:
-    edited, _, _ = drive(settings_form, " " + CTRL_S)  # currency USD -> INR
+    edited, _, _ = drive(settings_form, "\x05" + "\x7f" * 3 + "INR" + CTRL_S)  # USD -> INR
     assert edited is not None
     settings_schema.apply(Config.load(), edited | {"display.usd_rate": "84"})
     data = tomllib.loads(config_path().read_text())

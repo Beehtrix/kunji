@@ -6,6 +6,7 @@ Rules that already exist in `config.validate_setting` are reused, not repeated h
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -15,7 +16,7 @@ from kunji.config import DEFAULTS, Config, ConfigError, coerce, validate_setting
 from kunji.ui.fullscreen_form import Field
 from kunji.ui.theme import THEME_CHOICES, apply_theme
 
-CURRENCIES = ("USD", "INR", "EUR", "GBP")
+CURRENCY_SUGGESTIONS = "USD, INR, EUR, GBP, AED, JPY"
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,13 @@ def _rate(raw: str) -> float:
     if not math.isfinite(value) or value <= 0:
         raise ValueError("The rate must be above 0")
     return value
+
+
+def _currency(raw: str) -> str:
+    code = raw.strip().upper()
+    if not (len(code) == 3 and code.isascii() and code.isalpha()):
+        raise ValueError("Enter a 3-letter currency code, e.g. AED")
+    return code
 
 
 def _checked(key: str, convert: Callable[[str], Any]) -> Callable[[str], str | None]:
@@ -55,14 +63,11 @@ def _text(key: str, label: str, help: str, convert: Callable[[str], Any] = str) 
 
 
 SETTINGS: tuple[Setting, ...] = (
-    Setting(
-        Field(
-            "display.currency",
-            "Currency",
-            "choice",
-            "Costs are shown in this currency.",
-            choices=CURRENCIES,
-        )
+    _text(
+        "display.currency",
+        "Currency",
+        f"Any 3-letter code, e.g. {CURRENCY_SUGGESTIONS}. Costs are shown in it.",
+        _currency,
     ),
     _text(
         "display.usd_rate",
@@ -113,7 +118,7 @@ def _default(key: str) -> Any:
 
 
 def initial_values(cfg: Config) -> dict[str, Any]:
-    """Current values for the form. A currency outside the list is kept as an extra choice."""
+    """Current values for the form."""
     values: dict[str, Any] = {}
     for s in SETTINGS:
         raw = cfg.get(s.field.key, _default(s.field.key))
@@ -138,7 +143,8 @@ def form_fields(cfg: Config) -> list[Field]:
 def apply(cfg: Config, edited: dict[str, Any]) -> list[str]:
     """Write the edited values to `cfg` and save once. Returns the keys that changed.
 
-    Nothing is written when nothing changed. Raises ConfigError if a value is not valid.
+    Nothing is written when nothing changed. Raises ConfigError if a value is not valid or
+    the file cannot be written; `cfg` is unchanged in that case.
     """
     converted: dict[str, Any] = {}
     for s in SETTINGS:
@@ -153,9 +159,15 @@ def apply(cfg: Config, edited: dict[str, Any]) -> list[str]:
     changed = [k for k, v in converted.items() if cfg.get(k, _default(k)) != v]
     if not changed:
         return []
+    # Save a copy first, so a failed save leaves the live settings (and chat pruning) untouched.
+    updated = Config(copy.deepcopy(cfg.data), cfg.path)
     for key in changed:
-        cfg.set(key, converted[key])
-    cfg.save()
+        updated.set(key, converted[key])
+    try:
+        updated.save()
+    except OSError as exc:
+        raise ConfigError(f"Could not save settings: {exc}") from exc
+    cfg.data = updated.data
     if "display.theme" in changed:
         apply_theme(str(converted["display.theme"]))
     return changed
