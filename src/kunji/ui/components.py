@@ -16,6 +16,7 @@ from types import TracebackType
 from typing import Any
 
 from rich import box
+from rich.cells import cell_len
 from rich.console import (
     Console,
     ConsoleOptions,
@@ -114,7 +115,7 @@ class Card:
                 parts.append(Text(label, style="k.label"))
                 parts.append(_as_text(value))
         else:
-            label_w = min(18, max((len(k) for k, _ in self.rows), default=8) + 2)
+            label_w = min(18, max((cell_len(k) for k, _ in self.rows), default=8) + 2)
             grid = Table.grid(padding=(0, 2))
             grid.add_column(style="k.label", width=label_w, no_wrap=True)
             grid.add_column(overflow="fold")
@@ -191,8 +192,8 @@ class ResponsiveTable:
     def natural_widths(self) -> list[int]:
         widths = []
         for i, col in enumerate(self.columns):
-            longest = max((len(_as_text(r[i]).plain) for r in self.rows if i < len(r)), default=0)
-            widths.append(min(max(len(col.header), longest, 1), 48))
+            longest = max((_as_text(r[i]).cell_len for r in self.rows if i < len(r)), default=0)
+            widths.append(min(max(cell_len(col.header), longest, 1), 48))
         return widths
 
     def visible_columns(self, width: int) -> list[int]:
