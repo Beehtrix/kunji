@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Budget bar in the chat toolbar.** With a daily budget set, the toolbar shows
+  `▰▰▰▱▱▱▱▱▱▱ 19% of $2.00` instead of `today $0.38 / $2.00`. The bar is green below 80%, orange
+  from 80% and red at 100% (past 100% it stays full and the number keeps counting, e.g. `120%`).
+  With both a provider and an `all` budget, the one that is closer to its limit is shown. On
+  narrow terminals it shrinks to `today $0.38 / $2.00`, then to just the percentage, and
+  `/help` goes first. With `NO_COLOR` set the toolbar keeps the plain text.
 - **Pending files show in the chat toolbar.** After `/file app.py` the bottom toolbar reads
   `📎 1 file` (or `📎 2 files`) until the next message sends them. On narrow terminals `/help` and
   then today's spend are dropped first, so the model and the file count stay visible. A model name that still does not fit is shortened

@@ -13,7 +13,7 @@ from prompt_toolkit.history import FileHistory, InMemoryHistory
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.styles import Style
 
-from kunji.ui.theme import ACCENT, BORDER, CHIP_BG, CHIP_FG, DIM
+from kunji.ui.theme import ACCENT, BORDER, CHIP_BG, CHIP_FG, DIM, ERROR, WARN
 
 SLASH_COMMANDS: dict[str, str] = {
     "/help": "Show commands and shortcuts",
@@ -40,6 +40,10 @@ PROMPT_STYLE = Style.from_dict(
         "continuation": DIM,
         "bottom-toolbar": f"noreverse {DIM}",
         "bottom-toolbar.text": f"noreverse {DIM}",
+        "bar-ok": f"noreverse {ACCENT}",
+        "bar-warn": f"noreverse {WARN}",
+        "bar-error": f"noreverse {ERROR}",
+        "bar-empty": f"noreverse {BORDER}",
         "completion-menu": "bg:#1e1e1e #e6e6e6",
         "completion-menu.completion": "bg:#1e1e1e #e6e6e6",
         "completion-menu.completion.current": f"bg:{CHIP_BG} {CHIP_FG}",
@@ -128,7 +132,7 @@ def _bindings() -> KeyBindings:
 def chat_prompt(
     history_file: str | None,
     model_refs: Callable[[], Iterable[str]],
-    toolbar: Callable[[], str],
+    toolbar: Callable[[], list[tuple[str, str]]],
     prompt_names: Callable[[], Iterable[str]] | None = None,
 ) -> PromptSession:
     try:
@@ -142,7 +146,7 @@ def chat_prompt(
         key_bindings=_bindings(),
         multiline=True,
         style=PROMPT_STYLE,
-        bottom_toolbar=lambda: [("class:bottom-toolbar.text", toolbar())],
+        bottom_toolbar=toolbar,
         prompt_continuation=lambda width, line_number, is_soft_wrap: [("class:continuation", "  ")],
         reserve_space_for_menu=6,
     )

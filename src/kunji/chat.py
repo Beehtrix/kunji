@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 import shutil
 import time
 from datetime import datetime
@@ -121,6 +123,55 @@ def _shorten_middle(text: str, room: int) -> str:
     return text[:head] + "…" + (text[len(text) - tail :] if tail else "")
 
 
+TOOLBAR_CLASS = "class:bottom-toolbar.text"
+BAR_CELLS = 10
+_BAR_CLASS = {"ok": "class:bar-ok", "warn": "class:bar-warn", "block": "class:bar-error"}
+
+
+def _no_color() -> bool:
+    return bool(os.environ.get("NO_COLOR"))  # https://no-color.org: set and not empty
+
+
+def _fragments_text(fragments: list[tuple[str, str]]) -> str:
+    return "".join(text for _, text in fragments)
+
+
+def _join_fragments(parts: list[list[tuple[str, str]]]) -> list[tuple[str, str]]:
+    """Leading space, then the parts separated by `  ·  `, as one list of fragments."""
+    out: list[tuple[str, str]] = [(TOOLBAR_CLASS, " ")]
+    for i, part in enumerate(parts):
+        if i:
+            out.append((TOOLBAR_CLASS, "  ·  "))
+        out.extend(part)
+    return out
+
+
+def _budget_bar(status: usage.BudgetStatus, limit_text: str) -> list[tuple[str, str]]:
+    """`▰▰▰▱▱▱▱▱▱▱ 19% of $2.00`: accent below 80%, warn from 80%, error at 100%."""
+    ratio = status.spent / status.limit if status.limit > 0 else 0.0
+    full = status.state == "block"
+    # Any spend shows at least one cell; the bar is only full once the budget is used up.
+    filled = BAR_CELLS if full else min(BAR_CELLS - 1, math.ceil(ratio * BAR_CELLS))
+    percent = int(ratio * 100)  # rounds down so 99.9% never reads as 100%
+    if full:
+        percent = max(percent, 100)
+    cls = _BAR_CLASS.get(status.state, _BAR_CLASS["ok"])
+    return [
+        (cls, "\u25b0" * filled),
+        ("class:bar-empty", "\u25b1" * (BAR_CELLS - filled)),
+        (TOOLBAR_CLASS, " "),
+        (cls, f"{percent}%"),
+        (TOOLBAR_CLASS, f" of {limit_text}"),
+    ]
+
+
+def _budget_percent(status: usage.BudgetStatus) -> tuple[str, str]:
+    """Style class and text of the percentage alone, e.g. `85%`."""
+    ratio = status.spent / status.limit if status.limit > 0 else 0.0
+    percent = max(int(ratio * 100), 100) if status.state == "block" else int(ratio * 100)
+    return _BAR_CLASS.get(status.state, _BAR_CLASS["ok"]), f"{percent}%"
+
+
 class ChatSession:
     def __init__(
         self,
@@ -166,32 +217,59 @@ class ChatSession:
     def ref(self) -> str:
         return f"{self.spec.id}:{self.model}"
 
-    def toolbar(self, width: int | None = None) -> str:
-        today = fmt_money(self.cfg, usage.spent_today_usd())
+    def toolbar(self, width: int | None = None) -> list[tuple[str, str]]:
+        """Styled fragments for prompt_toolkit's bottom toolbar, fitted to `width` columns.
+
+        Dropped in this order as the terminal narrows: /help, then the bar (replaced by plain
+        `today $x / $y`), then that text (replaced by just the percentage), then the percentage.
+        Pending files outrank the budget because they are short and tell you what the next
+        message will send. The model stays; if it still does not fit it is shortened in the middle.
+        """
         status = usage.check_budget(self.cfg, self.spec.id)
-        budget = ""
-        if status.state != "none":
-            budget = f" / {fmt_money(self.cfg, None, display_amount=status.limit)}"
-        # Lowest priority first: /help goes, then today's spend. The model and pending files stay.
-        help_part, today_part = "/help", f"today {today}{budget}"
+        if status.state == "none":
+            text = f"today {fmt_money(self.cfg, usage.spent_today_usd())}"
+            bar: list[tuple[str, str]] = [(TOOLBAR_CLASS, text)]
+            plain = compact = bar
+        else:
+            limit = fmt_money(self.cfg, None, display_amount=status.limit)
+            spent = fmt_money(self.cfg, None, display_amount=status.spent)
+            plain = [(TOOLBAR_CLASS, f"today {spent} / {limit}")]
+            bar = plain if _no_color() else _budget_bar(status, limit)
+            cls, pct = _budget_percent(status)
+            compact = [(TOOLBAR_CLASS if _no_color() else cls, pct)]
         files = ""
         if self.pending:
             n = len(self.pending)
             files = f"\U0001f4ce {n} file{'' if n == 1 else 's'}"
         if width is None:
             width = shutil.get_terminal_size().columns
+        help_part = [(TOOLBAR_CLASS, "/help")]
         ref = self.ref
-        for keep in ((today_part, help_part), (today_part,), ()):
-            parts = [ref, *keep, *([files] if files else [])]
-            if files and keep:
-                parts = [ref, *keep[:1], files, *keep[1:]]
-            line = " " + "  ·  ".join(parts)
-            if cell_len(line) <= width:
+        # (budget part, show /help) from most to least detail.
+        for budget, show_help in (
+            (bar, True),
+            (bar, False),
+            (plain, False),
+            (compact, False),
+            (None, False),
+        ):
+            parts = [[(TOOLBAR_CLASS, ref)]]
+            if budget:
+                parts.append(budget)
+            if files:
+                parts.append([(TOOLBAR_CLASS, files)])
+            if show_help:
+                parts.append(help_part)
+            line = _join_fragments(parts)
+            if cell_len(_fragments_text(line)) <= width:
                 return line
         # Still too wide with everything optional dropped: shorten the model name in the middle,
         # keeping the provider prefix and the end of the model id.
-        room = width - (cell_len(line) - cell_len(ref))
-        return line.replace(ref, _shorten_middle(ref, room), 1)
+        room = width - (cell_len(_fragments_text(line)) - cell_len(ref))
+        return [(c, _shorten_middle(ref, room) if t == ref else t) for c, t in line]
+
+    def toolbar_text(self, width: int | None = None) -> str:
+        return _fragments_text(self.toolbar(width))
 
     def header(self) -> None:
         _, source = key_for(self.spec)
