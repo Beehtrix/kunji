@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.padding import Padding
 from rich.syntax import Syntax
 from rich.text import Text
 
@@ -113,6 +114,9 @@ def ago(iso: str | None) -> str:
     try:
         then = datetime.fromisoformat(iso)
     except ValueError:
+        return "—"
+    if then.tzinfo is None:
+        # kunji always writes timezone-aware stamps; a naive one was edited by hand.
         return "—"
     seconds = (datetime.now(timezone.utc) - then).total_seconds()  # noqa: UP017
     for unit, size in (("week", 604800), ("day", 86400), ("h", 3600), ("min", 60)):
@@ -1070,7 +1074,9 @@ def history_show(
         else:
             console.print(Capped(answer(str(m.get("content", "")))))
             if line := history.answer_meta_text(m.get("meta"), cfg):
-                console.print(Text("  " + line, style="k.dim"))
+                # Keep each detail whole when the line wraps, and indent every wrapped row.
+                parts = [part.replace(" ", "\u00a0") for part in line.split(" · ")]
+                console.print(Padding(Text("\u00a0· ".join(parts), style="k.dim"), (0, 0, 0, 2)))
         console.print()
 
 

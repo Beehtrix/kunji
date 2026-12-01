@@ -316,7 +316,30 @@ class Catalog:
 
 
 # Money formatting ---------------------------------------------------------------
-_SYMBOLS = {"USD": "$", "INR": "₹", "EUR": "€", "GBP": "£", "JPY": "¥"}
+# Letter-only prefixes carry a trailing space so the amount stays readable ("Rp 1,000").
+_SYMBOLS = {
+    "USD": "$",
+    "INR": "₹",
+    "EUR": "€",
+    "GBP": "£",
+    "JPY": "¥",
+    "BRL": "R$",
+    "CNY": "CN¥",
+    "KRW": "₩",
+    "IDR": "Rp ",
+    "AUD": "A$",
+    "CAD": "C$",
+    "CHF": "CHF ",
+    "SGD": "S$",
+    "AED": "AED ",
+    "PKR": "Rs ",
+    "BDT": "৳",
+    "NGN": "₦",
+    "TRY": "₺",
+    "RUB": "₽",
+}
+# Currencies without a minor unit: amounts of 1 or more show no decimals.
+_ZERO_DECIMAL = {"JPY", "KRW", "IDR"}
 
 
 def to_display(cfg: Config, usd: float) -> float:
@@ -339,4 +362,6 @@ def fmt_money(cfg: Config, usd: float | None, *, display_amount: float | None = 
         return f"<{symbol}0.0001"
     if amount < 0.01:
         return f"{symbol}{amount:.4f}"
+    if currency in _ZERO_DECIMAL and amount >= 1:
+        return f"{symbol}{amount:,.0f}"
     return f"{symbol}{amount:,.2f}"
