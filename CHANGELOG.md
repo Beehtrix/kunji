@@ -7,6 +7,8 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `@docstring` saved prompt: `kunji @docstring -f utils.py` returns your code with docstrings and
+  comments added in the language's usual style, with the logic left untouched.
 - Website: added `apple-touch-icon.png` (180x180) and `favicon-32.png`, so saving the site to a phone
   home screen shows the key logo instead of a blank tile.
 - **Light theme.** `display.theme = "light"` (or Settings, Colour theme) switches every colour to a
