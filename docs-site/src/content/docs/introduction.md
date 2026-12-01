@@ -12,7 +12,7 @@ your bill, your keys or your conversations.
 ## What you can do with it
 
 - **Chat with any model** from OpenAI, Anthropic, Google, Groq, OpenRouter, DeepSeek, Mistral,
-  xAI, Together AI, DeepInfra, or a model running on your own computer with Ollama.
+  xAI, Together AI, DeepInfra, Perplexity, or a model running on your own computer with Ollama.
 - **Switch models in the middle of a conversation.** Ask GPT, then ask Claude the same thing,
   without starting over.
 - **See what every answer costs**, and set daily budgets so you never get a surprise bill.
