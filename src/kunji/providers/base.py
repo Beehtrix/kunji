@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -37,9 +38,20 @@ class Message:
 
 @dataclass
 class Usage:
+    """Token counts for one answer.
+
+    `input_tokens` is the TOTAL input, including cached and cache-write tokens, and
+    `output_tokens` is the total output, including reasoning tokens. The three breakdown
+    fields are subsets of those totals.
+    """
+
     input_tokens: int = 0
     output_tokens: int = 0
     estimated: bool = False
+    # Breakdown, each already counted inside the totals above (never added on top):
+    cached_tokens: int = 0  # input tokens read from the provider's prompt cache
+    cache_write_tokens: int = 0  # input tokens written to the prompt cache
+    reasoning_tokens: int = 0  # output tokens spent on reasoning
 
     @property
     def total(self) -> int:
@@ -76,6 +88,19 @@ def timeout_from_config(cfg: Config) -> httpx.Timeout:
         write=DEFAULT_TIMEOUT.write,
         pool=DEFAULT_TIMEOUT.pool,
     )
+
+
+def token_count(value: object) -> int:
+    """A non-negative token count from a provider-controlled value; 0 if it isn't a clean number."""
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, int):
+        return max(0, value)
+    if isinstance(value, float):
+        return int(value) if math.isfinite(value) and value >= 0 and value == int(value) else 0
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        return int(value)
+    return 0
 
 
 def estimate_tokens(text: str) -> int:

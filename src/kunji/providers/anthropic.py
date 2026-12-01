@@ -14,9 +14,14 @@ from kunji.providers.base import (
     StreamEvent,
     Usage,
     iter_sse_data,
+    token_count,
 )
 
 ANTHROPIC_VERSION = "2023-06-01"
+
+
+def _count(usage: dict, start: dict, name: str) -> int:
+    return token_count(usage.get(name) or start.get(name))
 
 
 class AnthropicProvider(Provider):
@@ -64,7 +69,7 @@ class AnthropicProvider(Provider):
             raise self._network_error(exc) from exc
 
     def _parse(self, response: httpx.Response) -> Iterator[StreamEvent]:
-        input_tokens = 0
+        start: dict = {}
         for data in iter_sse_data(response):
             try:
                 obj = json.loads(data)
@@ -72,18 +77,26 @@ class AnthropicProvider(Provider):
                 continue
             kind = obj.get("type")
             if kind == "message_start":
-                usage = (obj.get("message") or {}).get("usage") or {}
-                input_tokens = int(usage.get("input_tokens") or 0)
+                start = (obj.get("message") or {}).get("usage") or {}
             elif kind == "content_block_delta":
                 delta = obj.get("delta") or {}
                 if delta.get("type") == "text_delta" and delta.get("text"):
                     yield StreamEvent(text=delta["text"])
             elif kind == "message_delta":
+                # message_start carries the input counts; message_delta usage is cumulative
+                # and may repeat them, so prefer its values when present.
                 usage = obj.get("usage") or {}
+
+                # Anthropic's input_tokens EXCLUDES cache reads and writes, so add them back
+                # to get the total input (the breakdown fields are subsets of it).
+                cached = _count(usage, start, "cache_read_input_tokens")
+                written = _count(usage, start, "cache_creation_input_tokens")
                 yield StreamEvent(
                     usage=Usage(
-                        input_tokens=int(usage.get("input_tokens") or input_tokens),
+                        input_tokens=_count(usage, start, "input_tokens") + cached + written,
                         output_tokens=int(usage.get("output_tokens") or 0),
+                        cached_tokens=cached,
+                        cache_write_tokens=written,
                     )
                 )
             elif kind == "error":

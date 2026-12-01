@@ -47,6 +47,9 @@ needs_key = false
 [pricing."openai:gpt-4o-mini"]  # your own price override, USD per 1M tokens
 input = 0.15
 output = 0.60
+# optional: cached input prices, same unit. If left out, cached input is priced at `input`.
+# cache_read = 0.075
+# cache_write = 0.15
 ```
 
 ### Rate limits (HTTP 429)
