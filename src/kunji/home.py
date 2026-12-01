@@ -448,7 +448,7 @@ class Home:
         elif action == "month":
             self.run_safely(cli.usage_cmd, 30, as_json=False, as_csv=False, by="model")
         elif action == "budgets":
-            self.run_safely(cli.budget_show)
+            self.run_safely(cli.budget_show, as_json=False)
         elif action in ("set", "clear"):
             scopes = ["all"] + self.configured()
             scope = select(

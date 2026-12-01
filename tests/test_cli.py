@@ -233,7 +233,22 @@ def test_budget_show_table_is_unchanged_without_json():
     assert runner.invoke(app, ["budget", "set", "openai", "2"]).exit_code == 0
     shown = runner.invoke(app, ["budget", "show"])
     assert shown.exit_code == 0
-    assert "OK" in shown.output and "{" not in shown.output
+    assert "OK" in shown.output
+    assert "{" not in shown.output
+
+
+def test_usage_menu_budgets_shows_table_not_json(monkeypatch, capsys):
+    from kunji import home as home_mod
+
+    assert runner.invoke(app, ["budget", "set", "openai", "2"]).exit_code == 0
+    monkeypatch.setattr(home_mod, "select", lambda *a, **k: "budgets")
+
+    home_mod.Home().do_usage()
+
+    out = capsys.readouterr().out
+    assert "Budgets" in out
+    assert "openai" in out
+    assert '"budgets"' not in out
 
 
 def test_custom_provider_validation():
