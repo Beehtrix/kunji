@@ -126,8 +126,9 @@ class ChatSession:
         self.turns = 0
         self.warned_budget: set[str] = set()
         self.warned_context: set[str] = set()
-        # (original, edited) from a /edit whose resend failed, so the next /edit reopens the draft.
-        self.edit_draft: tuple[str, str] | None = None
+        # (original message, edited text) from a failed /edit resend; the next /edit on that message
+        # reopens it. Cleared on /new.
+        self.edit_draft: tuple[Message, str] | None = None
         # Real size of the conversation after the last answer, and how many messages it covered.
         self.known_tokens: int | None = None
         self.known_messages = 0
@@ -575,7 +576,7 @@ class ChatSession:
         removed = self.messages[index:]
         original = removed[0].content
         base = original
-        if self.edit_draft and self.edit_draft[0] == original:
+        if self.edit_draft and self.edit_draft[0] is removed[0]:
             base = self.edit_draft[1]  # reopen the draft from the failed resend
         try:
             edited = editor.edit_text(base)
@@ -591,7 +592,7 @@ class ChatSession:
         self.send(edited, title=edited)
         if len(self.messages) == index:  # the send failed and dropped the message
             self.messages.extend(removed)
-            self.edit_draft = (original, edited)
+            self.edit_draft = (removed[0], edited)
             hint("  Your edit is kept. Run /edit to reopen it.")
 
     def cmd_copy(self, _: str) -> None:
@@ -609,6 +610,7 @@ class ChatSession:
 
     def cmd_clear(self, _: str) -> None:
         self.messages.clear()
+        self.edit_draft = None
         self.pending.clear()
         self.warned_context.clear()
         self.forget_token_count()

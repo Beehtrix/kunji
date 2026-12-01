@@ -148,3 +148,16 @@ def test_edit_failed_send_keeps_edited_draft(console_at, monkeypatch, editor_env
     seen = _fake_editor(monkeypatch, None)
     session.command("/edit")
     assert seen["before"] == "new q"
+
+
+def test_edit_draft_does_not_survive_new_conversation(console_at, monkeypatch, editor_env):
+    console_at(120)
+    seen = _fake_editor(monkeypatch, "edited")
+    session = _session([])
+    session.send = lambda text, **kw: None  # the resend fails, so the draft is kept
+    session.command("/edit")
+    assert session.edit_draft is not None
+    session.command("/new")
+    session.messages.extend([Message("user", "old q"), Message("assistant", "old a")])
+    session.command("/edit")
+    assert seen["before"].strip() == "old q"
