@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
+  `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
+  save and close, the last question and its answer are replaced and the edited message is sent.
+  If you leave the file unchanged or empty, nothing happens.
 - **Cerebras provider.** Add it with `kunji keys add cerebras` (key from `CEREBRAS_API_KEY` or
   the Cerebras Cloud console). It uses Cerebras's OpenAI-compatible API. Prices for Cerebras
   models are not taken from OpenRouter's list, so costs show as unknown until you set them under
