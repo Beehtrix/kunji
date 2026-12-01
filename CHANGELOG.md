@@ -79,6 +79,8 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- Relative times in `kunji keys list` no longer crash on a timestamp without a time zone, such
+  as an `added` setting in a hand-edited `config.toml`. They show `—`, like any other invalid timestamp.
 - `kunji upgrade` and `kunji upgrade --check` now look for a new version even when
   `updates.check` is `false`. Before, they said "You're on the latest version" without checking.
   The setting still turns off the daily background check and the update notice.
