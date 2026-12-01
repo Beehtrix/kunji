@@ -1137,6 +1137,16 @@ def history_export(
     success(f"Exported to {path}")
 
 
+def _warn_index_dirty() -> None:
+    from kunji import history_index
+
+    warn(
+        "The search index could not be cleaned, so it may still hold the deleted text.",
+        f"Close other kunji processes and delete {history_index.index_path()}"
+        " (or run: kunji history reindex).",
+    )
+
+
 @history_app.command("delete")
 def history_delete(
     chat_id: str = typer.Argument(None, help="Chat id to delete."),
@@ -1158,8 +1168,11 @@ def history_delete(
     if not chat_id:
         error("Which chat?", "Usage: kunji history delete <id>   or   --all")
         raise typer.Exit(2)
-    record = history.delete(chat_id)
+    dirty: list[bool] = []
+    record = history.delete(chat_id, dirty)
     success(f"Deleted chat {record.id}", record.title)
+    if dirty:
+        _warn_index_dirty()
 
 
 @history_app.command("prune")
@@ -1196,6 +1209,8 @@ def history_prune(
             raise typer.Exit(1)
     result = history.prune(old)
     success(f"Deleted {result.deleted} chat{'s' if result.deleted != 1 else ''}")
+    if not result.index_clean:
+        _warn_index_dirty()
     if result.skipped:
         hint(f"  Kept {result.skipped} that changed while pruning.")
     if result.failed:

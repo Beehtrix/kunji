@@ -192,26 +192,34 @@ def _index_failed(exc: sqlite3.Error) -> None:
 
 
 def _index_update(path: Path, record: ChatRecord) -> None:
-    """Keep an existing index current after a save. Never fails the save."""
+    """Keep an existing index current after a save. Never fails the save.
+
+    If the index can't be updated (busy, damaged), it may still hold text this save removed, so it
+    is deleted. It is only a cache and is rebuilt by the next search.
+    """
     if not (history_index.exists() and history_index.available()):
         return
     try:
         with closing(history_index.connect()) as conn:
             history_index.upsert(conn, path, _read)
-    except (sqlite3.Error, OSError) as exc:
-        if isinstance(exc, sqlite3.Error):
-            _index_failed(exc)
+    except (sqlite3.Error, OSError):
+        history_index.drop()
 
 
-def _index_forget(stems: list[str]) -> None:
+def _index_forget(stems: list[str]) -> bool:
+    """Remove chats from the index. False if their text may still be in the index file.
+
+    When the index can't be cleaned (locked by another process, damaged), the whole index is
+    deleted instead: it is only a cache and is rebuilt by the next search.
+    """
     if not stems or not (history_index.exists() and history_index.available()):
-        return
+        return True
     try:
         with closing(history_index.connect()) as conn:
             history_index.forget(conn, stems)
-    except (sqlite3.Error, OSError) as exc:
-        if isinstance(exc, sqlite3.Error):
-            _index_failed(exc)
+        return True
+    except (sqlite3.Error, OSError):
+        return history_index.drop()
 
 
 def drop_index() -> None:
@@ -234,10 +242,13 @@ def reindex() -> int:
         raise HistoryError(f"Couldn't build the search index: {exc}") from exc
 
 
-def delete(chat_id: str) -> ChatRecord:
+def delete(chat_id: str, index_dirty: list[bool] | None = None) -> ChatRecord:
+    """Delete a chat. If its text may remain in the search index, `True` is appended to
+    `index_dirty` so the caller can warn."""
     record = find(chat_id)
     (chats_dir() / f"{record.id}.json").unlink(missing_ok=True)
-    _index_forget([record.id])
+    if not _index_forget([record.id]) and index_dirty is not None:
+        index_dirty.append(True)
     return record
 
 
@@ -297,6 +308,7 @@ class PruneResult:
     deleted: int = 0
     skipped: int = 0  # changed since listed (used again), so kept
     failed: list[tuple[Path, str]] = field(default_factory=list)
+    index_clean: bool = True  # False: deleted chats' text may still be in the search index
 
 
 def older_than(seconds: float, keep: tuple[str, ...] | list[str] = ()) -> list[Stale]:
@@ -341,7 +353,7 @@ def prune(stale: list[Stale]) -> PruneResult:
             result.skipped += 1
         except OSError as exc:
             result.failed.append((path, exc.strerror or type(exc).__name__))
-    _index_forget(removed)
+    result.index_clean = _index_forget(removed)
     return result
 
 

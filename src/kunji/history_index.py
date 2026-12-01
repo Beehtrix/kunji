@@ -51,14 +51,19 @@ def exists() -> bool:
     return index_path().exists()
 
 
-def drop() -> None:
-    """Delete the index (and SQLite's side files). Safe if it isn't there."""
+def drop() -> bool:
+    """Delete the index (and SQLite's side files). Safe if it isn't there.
+
+    Returns False if a file could not be removed, so the index may still hold chat text.
+    """
     path = index_path()
+    clean = True
     for suffix in ("", "-wal", "-shm", "-journal"):
         try:
             Path(str(path) + suffix).unlink(missing_ok=True)
         except OSError:
-            pass
+            clean = False
+    return clean
 
 
 def connect() -> sqlite3.Connection:
@@ -156,6 +161,14 @@ def _erase(conn: sqlite3.Connection) -> None:
     conn.execute("INSERT INTO chats(chats) VALUES ('optimize')")
 
 
+def _checkpoint(conn: sqlite3.Connection) -> None:
+    """Move the WAL back into the main file and empty it, so old page images don't linger."""
+    try:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except sqlite3.Error:
+        pass
+
+
 def sync(conn: sqlite3.Connection, folder: Path, read: Callable[[Path], Any]) -> int:
     """Make the index match the chat files. Returns how many chats were added, changed or removed.
 
@@ -193,6 +206,8 @@ def sync(conn: sqlite3.Connection, folder: Path, read: Callable[[Path], Any]) ->
     except BaseException:
         conn.execute("ROLLBACK")
         raise
+    if erase:
+        _checkpoint(conn)
     return len(gone) + len(todo)
 
 
@@ -213,17 +228,22 @@ def upsert(conn: sqlite3.Connection, path: Path, read: Callable[[Path], Any]) ->
     except BaseException:
         conn.execute("ROLLBACK")
         raise
+    if erase:
+        _checkpoint(conn)
 
 
 def forget(conn: sqlite3.Connection, stems: list[str]) -> None:
     conn.execute("BEGIN IMMEDIATE")
     try:
-        if _forget(conn, stems):
+        erase = _forget(conn, stems)
+        if erase:
             _erase(conn)
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
         raise
+    if erase:
+        _checkpoint(conn)
 
 
 def match_expression(needle: str) -> str:

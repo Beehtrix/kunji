@@ -386,3 +386,73 @@ def test_highlight_lands_on_the_matching_letters(text, needle, shown):
         needle,
     )
     assert hit and hit.match and hit.snippet[slice(*hit.match)] == shown
+
+
+def _hold_lock():
+    blocker = sqlite3.connect(history_index.index_path(), isolation_level=None)
+    blocker.execute("BEGIN EXCLUSIVE")
+    return blocker
+
+
+def _fast_timeout(monkeypatch):
+    original = sqlite3.connect
+    monkeypatch.setattr(sqlite3, "connect", lambda *a, **k: original(*a, **{**k, "timeout": 0.05}))
+
+
+def _index_bytes() -> bytes:
+    base = str(history_index.index_path())
+    out = b""
+    for suffix in ("", "-wal"):
+        try:
+            with open(base + suffix, "rb") as f:
+                out += f.read()
+        except OSError:
+            pass
+    return out
+
+
+@needs_fts
+def test_delete_with_locked_index_still_erases_text(monkeypatch):
+    rec = chat("Secret", "zebracorn_unique_word")
+    history.search("zebracorn")
+    blocker = _hold_lock()
+    try:
+        _fast_timeout(monkeypatch)
+        dirty: list[bool] = []
+        history.delete(rec.id, dirty)
+        assert not dirty  # the cache was removed, so nothing is left to warn about
+    finally:
+        blocker.rollback()
+        blocker.close()
+    assert b"zebracorn" not in _index_bytes()
+
+
+@needs_fts
+def test_delete_warns_when_index_cannot_be_cleaned(monkeypatch):
+    rec = chat("Secret", "zebracorn_unique_word")
+    history.search("zebracorn")
+    blocker = _hold_lock()
+    try:
+        _fast_timeout(monkeypatch)
+        monkeypatch.setattr(history_index, "drop", lambda: False)
+        result = runner.invoke(app, ["history", "delete", rec.id])
+    finally:
+        blocker.rollback()
+        blocker.close()
+    assert result.exit_code == 0
+    assert "may still hold the deleted text" in result.output
+
+
+@needs_fts
+def test_text_dropping_save_with_locked_index_erases_text(monkeypatch):
+    rec = chat("Edit", "keep this", "zebracorn_unique_word")
+    history.search("zebracorn")
+    blocker = _hold_lock()
+    try:
+        _fast_timeout(monkeypatch)
+        rec.messages = rec.messages[:1]
+        history.save(rec)
+    finally:
+        blocker.rollback()
+        blocker.close()
+    assert b"zebracorn" not in _index_bytes()
