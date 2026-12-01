@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections import defaultdict
 from dataclasses import dataclass
@@ -129,7 +130,8 @@ def daily(days: int = 7) -> list[DayRow]:
         row.input_tokens += int(item.get("in") or 0)
         row.output_tokens += int(item.get("out") or 0)
         cost = item.get("cost")
-        if cost is None:
+        # A missing or non-finite cost counts as unknown, like a missing price.
+        if cost is None or not math.isfinite(float(cost)):
             row.unknown_cost += 1
         else:
             row.cost_usd += float(cost)

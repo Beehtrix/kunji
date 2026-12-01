@@ -1105,13 +1105,20 @@ def _usage_by_day(days: int) -> None:
     # With no known prices at all, scale the bar by request count instead.
     by_cost = any(c > 0 for c in costs)
     peak = max(costs) if by_cost else max((r.requests for r in rows_data), default=0)
+
+    def bar(r) -> str:
+        if not by_cost:
+            return _usage_bar(r.requests, peak)
+        # Free or unpriced days still show one block so they differ from empty days.
+        return _usage_bar(r.cost_usd, peak) or ("▇" if r.requests > 0 else "")
+
     rows = [
         [
             r.day.isoformat(),
             f"{r.requests:,}",
             f"{r.input_tokens + r.output_tokens:,}",
             fmt_money(cfg, r.cost_usd) + (" +?" if r.unknown_cost else ""),
-            Text(_usage_bar(r.cost_usd if by_cost else r.requests, peak), style="k.accent"),
+            Text(bar(r), style="k.accent"),
         ]
         for r in rows_data
     ]
