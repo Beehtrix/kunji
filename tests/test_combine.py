@@ -114,6 +114,19 @@ def test_binary_file_raises(tmp_path):
         combine("q", "", [str(path)])
 
 
+def test_nul_at_last_scanned_byte_raises(tmp_path):
+    path = tmp_path / "edge.bin"
+    path.write_bytes(b"a" * 8191 + b"\x00" + b"a" * 10)
+    with pytest.raises(AttachmentError, match="binary"):
+        combine("q", "", [str(path)])
+
+
+def test_nul_just_past_scanned_window_is_accepted(tmp_path):
+    path = tmp_path / "late.bin"
+    path.write_bytes(b"a" * 8192 + b"\x00" + b"a" * 10)
+    assert combine("q", "", [str(path)]).startswith("q\n\nFile: late.bin")
+
+
 def test_oversized_file_raises(tmp_path):
     path = _write(tmp_path, "big.txt", "x" * (attachments.MAX_FILE_BYTES + 1))
     with pytest.raises(AttachmentError, match="per file"):
