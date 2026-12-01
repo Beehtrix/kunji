@@ -405,6 +405,40 @@ def test_doctor_json_exits_nonzero_when_a_check_fails(monkeypatch):
     assert keychain["hint"]
 
 
+def test_doctor_keychain_probe_deleted_on_success(monkeypatch):
+    import json
+
+    _offline_doctor(monkeypatch)
+    deleted = []
+    monkeypatch.setattr(keystore, "backend_available", lambda: True)
+    monkeypatch.setattr(keystore, "set_key", lambda name, value: None)
+    monkeypatch.setattr(keystore, "get_key", lambda n, env=(): ("probe-value-123456", "x"))
+    monkeypatch.setattr(keystore, "delete_key", lambda name: deleted.append(name) or True)
+
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    keychain = next(c for c in json.loads(result.stdout) if c["name"] == "keychain")
+    assert keychain["status"] == "ok"
+    assert deleted == ["kunji-doctor"]
+
+
+def test_doctor_keychain_readback_mismatch_fails_and_cleans_up(monkeypatch):
+    import json
+
+    _offline_doctor(monkeypatch)
+    deleted = []
+    monkeypatch.setattr(keystore, "backend_available", lambda: True)
+    monkeypatch.setattr(keystore, "set_key", lambda name, value: None)
+    monkeypatch.setattr(keystore, "get_key", lambda name, env=(): ("something-else", "keychain"))
+    monkeypatch.setattr(keystore, "delete_key", lambda name: deleted.append(name) or True)
+
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    keychain = next(c for c in json.loads(result.stdout) if c["name"] == "keychain")
+    assert keychain["status"] == "fail"
+    assert deleted == ["kunji-doctor"]
+
+
 def test_doctor_live_ui_still_works(monkeypatch):
     _offline_doctor(monkeypatch)
     result = runner.invoke(app, ["doctor"])

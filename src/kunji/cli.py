@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -1243,7 +1244,7 @@ _IPV6 = re.compile(
 # Only at the start of a path (string start or after a non-path character), so
 # /srv/data/home/config is left alone.
 _USER_DIR = re.compile(
-    r"(?<![^\s\"'=(\[<,;:])(?:/home/|/Users/|[A-Za-z]:[\\/]+Users[\\/]+)[^/\\\s\"')\]>,;:]+",
+    r"""(?<![^\s"'=(\[<,;:])(?:/home/|/Users/|[A-Za-z]:[\\/]+Users[\\/]+)[^/\\\s"')\]>,;:]+""",
     re.IGNORECASE,
 )
 
@@ -1320,9 +1321,13 @@ def _doctor_checks(
         backend = keystore.backend_name()
         starting(f"Keychain: {backend}")
         try:
-            keystore.set_key("kunji-doctor", "probe-value-123456")
-            assert keystore.get_key("kunji-doctor")[0] == "probe-value-123456"
-            keystore.delete_key("kunji-doctor")
+            try:
+                keystore.set_key("kunji-doctor", "probe-value-123456")
+                if keystore.get_key("kunji-doctor")[0] != "probe-value-123456":
+                    raise RuntimeError("keychain readback did not match the stored value")
+            finally:
+                with contextlib.suppress(Exception):
+                    keystore.delete_key("kunji-doctor")
             add(DoctorCheck("keychain", f"Keychain: {backend}", "ok", json_detail=backend))
         except Exception as exc:  # noqa: BLE001
             add(
