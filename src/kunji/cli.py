@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import csv
 import io
 import json
@@ -34,6 +35,7 @@ from kunji.config import (
     validate_setting,
 )
 from kunji.keystore import KeyStoreError, mask
+from kunji.network import proxy_status, redact_value
 from kunji.providers import Message, ProviderError, make_provider, resolve_ref
 from kunji.providers.registry import ProviderSpec, all_specs, get_spec, key_for, valid_provider_id
 from kunji.ui import (
@@ -1431,10 +1433,12 @@ def config_show() -> None:
     import tomli_w
 
     cfg = load_config()
+    data = copy.deepcopy(cfg.data)
+    data = redact_value(data)  # a hand-edited proxy may hold a password
     console.print(
         Frame(
             Syntax(
-                tomli_w.dumps(cfg.data),
+                tomli_w.dumps(data),
                 "toml",
                 theme="ansi_dark",
                 background_color="default",
@@ -1452,7 +1456,7 @@ def config_get(key: str = typer.Argument(..., help="Dotted key, e.g. display.cur
     if value is None:
         error(f"{key} is not set.")
         raise typer.Exit(1)
-    console.print(str(value))
+    console.print(str(redact_value(value)))
 
 
 @config_app.command("set")
@@ -1617,6 +1621,30 @@ def _doctor_checks(
                 "providers", "No providers yet", "warn", None, "run: kunji keys add", mark="warn"
             )
         )
+    if problem := cfg.proxy_problem():
+        add(
+            DoctorCheck(
+                "proxy_setting",
+                "network.proxy is not valid",
+                "warn",
+                f"it is ignored. {problem}",
+                "fix it with: kunji config set network.proxy http://host:port",
+                mark="warn",
+            )
+        )
+    proxy_label, proxy_source = proxy_status(cfg.usable_proxy())
+    if proxy_source:
+        add(
+            DoctorCheck(
+                "proxy",
+                f"Proxy: {proxy_label}",
+                "ok",
+                proxy_source,
+                json_detail=_private(f"{proxy_label} ({proxy_source})"),
+            )
+        )
+    else:
+        add(DoctorCheck("proxy", "Proxy: none", "ok", json_detail="none"))
     if cfg.get("updates.check", True):
         starting("Checking for updates")
         latest = checkin.check_updates(cfg, force=True)

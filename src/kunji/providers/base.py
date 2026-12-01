@@ -15,6 +15,7 @@ import httpx
 from kunji import __version__
 from kunji.config import Config
 from kunji.keystore import redact
+from kunji.network import client_options, redact_proxy
 
 
 @dataclass(frozen=True)
@@ -114,15 +115,18 @@ class Provider(ABC):
         api_key: str | None,
         transport: httpx.BaseTransport | None = None,
         timeout: httpx.Timeout | None = None,
+        proxy: str | None = None,
     ):
         self.spec = spec
         self.api_key = api_key
         self.client = httpx.Client(
             timeout=timeout or DEFAULT_TIMEOUT,
-            transport=transport,
             headers={"user-agent": f"kunji/{__version__}"},
             follow_redirects=False,
+            # a test transport replaces the network, so a proxy would only get in its way
+            **({"transport": transport} if transport is not None else client_options(proxy)),
         )
+        self.proxy = proxy
 
     def close(self) -> None:
         self.client.close()
@@ -189,7 +193,7 @@ class Provider(ABC):
         hint = ""
         if self.spec.id == "ollama" and not isinstance(exc, httpx.ReadTimeout):
             hint = "Is Ollama running? Start it with: ollama serve"
-        detail = redact(str(exc), self.api_key) or type(exc).__name__
+        detail = redact_proxy(redact(str(exc), self.api_key), self.proxy) or type(exc).__name__
         if isinstance(exc, httpx.ConnectTimeout):
             key, seconds = "network.connect_timeout", self.client.timeout.connect
         elif isinstance(exc, httpx.ReadTimeout):

@@ -40,6 +40,14 @@ def isolated(tmp_path, monkeypatch):
         "OPENROUTER_API_KEY",
         "KUNJI_DEV",
         "KUNJI_DEV_PUBLIC_KEY",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "no_proxy",
     ):
         monkeypatch.delenv(var, raising=False)
     # Never download real price lists. `kunji chat` and `kunji compare` refresh them in a
@@ -47,9 +55,10 @@ def isolated(tmp_path, monkeypatch):
     # real prices over that test's fake cache (this made test_price_lookup_order flaky on CI).
     from kunji import catalog
 
-    def _no_network(url, timeout=6.0):
+    def _no_network(url, timeout=6.0, proxy=None):
         raise OSError(f"network disabled in tests: {url}")
 
+    monkeypatch.setattr(catalog, "_real_fetch_json", catalog._fetch_json, raising=False)
     monkeypatch.setattr(catalog, "_fetch_json", _no_network)
     backend = MemoryKeyring()
     previous = keyring.get_keyring()
@@ -78,3 +87,11 @@ def console_at():
 
     yield make
     theme._console, theme._err_console = saved
+
+
+@pytest.fixture
+def real_fetch_json(isolated):
+    """The real catalog._fetch_json (the autouse fixture stubs it so nothing hits the network)."""
+    from kunji import catalog
+
+    return catalog._real_fetch_json

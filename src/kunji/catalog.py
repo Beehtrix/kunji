@@ -31,6 +31,7 @@ import httpx
 from kunji import __version__
 from kunji.config import Config, atomic_write, cache_dir
 from kunji.constants import CACHE_TTL_SECONDS, CATALOG_URL, MAX_TOKENS, OPENROUTER_MODELS_URL
+from kunji.network import client_options
 
 
 @dataclass(frozen=True)
@@ -92,8 +93,12 @@ def _fresh(blob: dict[str, Any] | None) -> bool:
     return bool(blob) and time.time() - float(blob.get("fetched_at", 0)) < CACHE_TTL_SECONDS
 
 
-def _fetch_json(url: str, timeout: float = 6.0) -> Any:
-    with httpx.Client(timeout=timeout, headers={"user-agent": f"kunji/{__version__}"}) as client:
+def _fetch_json(url: str, timeout: float = 6.0, proxy: str | None = None) -> Any:
+    with httpx.Client(
+        timeout=timeout,
+        headers={"user-agent": f"kunji/{__version__}"},
+        **client_options(proxy),
+    ) as client:
         response = client.get(url)
         response.raise_for_status()
         return response.json()
@@ -174,7 +179,7 @@ def refresh(cfg: Config, force: bool = False) -> None:
             if not migrating or _recent(cached.get("context_attempt_at")):
                 continue
         try:
-            fields = parser(_fetch_json(url))
+            fields = parser(_fetch_json(url, proxy=cfg.proxy))
         except Exception:  # noqa: BLE001 - offline or blocked is fine
             if migrating:
                 _write_cache(name, {**cached, "context_attempt_at": time.time()})
