@@ -6,12 +6,10 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from rich import box
 from rich.console import Console, ConsoleOptions, Group, RenderableType, RenderResult
 from rich.live import Live
 from rich.markdown import Markdown
 from rich.padding import Padding
-from rich.panel import Panel
 from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
@@ -21,7 +19,7 @@ from kunji.config import Config
 from kunji.engine import TurnResult, stream_turn
 from kunji.providers import Message, ProviderError, resolve_ref
 from kunji.providers.registry import all_specs, key_for
-from kunji.ui import Column, Frame, ResponsiveTable, answer, chip, fmt_elapsed, get_console, hint
+from kunji.ui import Column, Frame, ResponsiveTable, answer, fmt_elapsed, get_console, hint
 
 
 @dataclass
@@ -113,28 +111,15 @@ class AnswerColumns:
         gap = 1
         width = (options.max_width - gap * (len(row) - 1)) // len(row)
 
-        def panel(r: TurnResult, height: int | None = None) -> Panel:
-            body = Group(
-                chip(r.ref),
-                Text(""),
-                Markdown(r.text, code_theme="monokai"),
-                Text(""),
-                meta_line(self.cfg, r),
-            )
-            return Panel(
-                body,
-                box=box.SQUARE,
-                border_style="k.border",
-                padding=(0, 1),
-                width=width,
-                height=height,
-            )
+        def frame(r: TurnResult, height: int | None = None) -> Frame:
+            body = Group(Markdown(r.text, code_theme="monokai"), Text(""), meta_line(self.cfg, r))
+            return Frame(body, title=r.ref, width=width, height=height, padding=(0, 1))
 
-        tallest = max(len(console.render_lines(panel(r), options, pad=False)) for r in row)
+        tallest = max(len(console.render_lines(frame(r), options, pad=False)) for r in row)
         grid = Table.grid(padding=(0, gap, 1, 0))
         for _ in row:
             grid.add_column(width=width)
-        grid.add_row(*[panel(r, tallest) for r in row])
+        grid.add_row(*[frame(r, tallest) for r in row])
         return grid
 
 

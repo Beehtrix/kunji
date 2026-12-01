@@ -128,14 +128,23 @@ class Frame:
     """A thin square border around anything, with an optional chip title."""
 
     def __init__(
-        self, renderable: RenderableType, title: str | None = None, cap: int | None = None
+        self,
+        renderable: RenderableType,
+        title: str | None = None,
+        cap: int | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        padding: tuple[int, int] | None = None,
     ):
         self.renderable = renderable
         self.title = title
         self.cap = cap
+        self.width = width  # exact width, for frames laid out in a grid (skips the cap)
+        self.height = height  # exact height, so frames in a row can match
+        self.padding = padding  # overrides the width-based default
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
-        width = fit(options, self.cap)
+        width = self.width or fit(options, self.cap)
         narrow = width < NARROW
         body: RenderableType = self.renderable
         if self.title:
@@ -144,8 +153,9 @@ class Frame:
             body,
             box=box.SQUARE,
             border_style="k.border",
-            padding=(0, 1) if narrow else (1, 2),
+            padding=self.padding or ((0, 1) if narrow else (1, 2)),
             width=width,
+            height=self.height,
         )
 
 

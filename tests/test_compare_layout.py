@@ -77,6 +77,11 @@ def test_single_answer_stays_stacked_even_when_wide():
 
 
 def test_wide_columns_wrap_long_lines_instead_of_truncating():
-    text = render(140, make_results(3, long_first=True))
-    assert "…" not in text
-    assert text.count("word") == 4 * 30
+    results = make_results(3)
+    results[0].text = " ".join(f"w{i}" for i in range(120)) + " FINALWORD"
+    lines = render(140, results).splitlines()
+    assert any("FINALWORD" in ln for ln in lines)
+    assert not any(ln.rstrip("│ ").endswith("…") for ln in lines)
+    first = next(i for i, ln in enumerate(lines) if "w0 " in ln)
+    last = next(i for i, ln in enumerate(lines) if "FINALWORD" in ln)
+    assert last - first >= 3  # the answer took several wrapped lines
