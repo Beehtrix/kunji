@@ -123,6 +123,84 @@ def test_keys_add_from_stdin_without_verify_then_list_and_remove():
     assert Config.load().get("default_model") == ""
 
 
+def test_keys_list_json_masks_env_key(monkeypatch):
+    import json
+
+    raw = "gsk_abcdefghijklmnopqrstuvwx"
+    monkeypatch.setenv("GROQ_API_KEY", raw)
+
+    result = runner.invoke(app, ["keys", "list", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stderr == ""
+    assert raw not in result.output
+    assert raw[6:-4] not in result.output
+    data = json.loads(result.stdout)
+    assert data["providers"] == [
+        {
+            "id": "groq",
+            "name": "Groq",
+            "key_source": "env:GROQ_API_KEY",
+            "default_model": None,
+            "key": keystore.mask(raw),
+        }
+    ]
+
+
+def test_keys_list_json_keychain_key_and_default_model():
+    import json
+
+    raw = "sk-keychainabcdefghijklmnop"
+    keystore.set_key("openai", raw)
+    cfg = Config.load()
+    cfg.set("providers.openai", {"default_model": "gpt-x"})
+    cfg.save()
+
+    result = runner.invoke(app, ["keys", "list", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert raw not in result.output
+    (entry,) = json.loads(result.stdout)["providers"]
+    assert entry["id"] == "openai"
+    assert entry["key_source"] == "keychain"
+    assert entry["default_model"] == "gpt-x"
+    assert entry["key"] == keystore.mask(raw)
+    assert entry["key"].startswith("sk-key") and "•" in entry["key"]
+
+
+def test_keys_list_json_short_key_is_fully_masked(monkeypatch):
+    import json
+
+    monkeypatch.setenv("GROQ_API_KEY", "short-key")
+
+    result = runner.invoke(app, ["keys", "list", "--json"])
+
+    assert result.exit_code == 0
+    assert "short-key" not in result.output
+    assert json.loads(result.stdout)["providers"][0]["key"] == "•" * 8
+
+
+def test_keys_list_json_all_includes_providers_without_keys():
+    import json
+
+    result = runner.invoke(app, ["keys", "list", "--all", "--json"])
+
+    assert result.exit_code == 0
+    by_id = {p["id"]: p for p in json.loads(result.stdout)["providers"]}
+    assert {"openai", "groq", "ollama"} <= set(by_id)
+    assert by_id["openai"]["key_source"] == "none" and by_id["openai"]["key"] is None
+    assert by_id["ollama"]["key_source"] == "none" and by_id["ollama"]["key"] is None
+
+
+def test_keys_list_json_with_no_providers_is_empty():
+    import json
+
+    result = runner.invoke(app, ["keys", "list", "--json"])
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == {"providers": []}
+
+
 def test_config_set_and_get():
     assert runner.invoke(app, ["config", "set", "display.currency", "INR"]).exit_code == 0
     assert "INR" in runner.invoke(app, ["config", "get", "display.currency"]).output
