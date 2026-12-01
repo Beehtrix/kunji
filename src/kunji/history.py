@@ -252,14 +252,18 @@ def delete(chat_id: str, index_dirty: list[bool] | None = None) -> ChatRecord:
     return record
 
 
-def delete_all() -> int:
+def delete_all(index_dirty: list[bool] | None = None) -> int:
+    """Delete every chat. If the search index could not be removed, `True` is appended to
+    `index_dirty` so the caller can warn."""
     count = 0
     folder = chats_dir()
     if folder.is_dir():
         for path in folder.glob("*.json"):
             path.unlink(missing_ok=True)
             count += 1
-    history_index.drop()  # nothing left to search; it is rebuilt when a chat is saved and searched
+    # Nothing is left to search; the index is rebuilt when a chat is saved and searched.
+    if not history_index.drop() and index_dirty is not None:
+        index_dirty.append(True)
     return count
 
 

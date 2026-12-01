@@ -456,3 +456,69 @@ def test_text_dropping_save_with_locked_index_erases_text(monkeypatch):
         blocker.rollback()
         blocker.close()
     assert b"zebracorn" not in _index_bytes()
+
+
+def _hold_reader():
+    """A second connection with an open read snapshot: a checkpoint can't finish past it."""
+    reader = sqlite3.connect(history_index.index_path(), isolation_level=None)
+    reader.execute("BEGIN")
+    reader.execute("SELECT count(*) FROM files").fetchone()
+    return reader
+
+
+@needs_fts
+def test_delete_with_a_reader_holding_the_wal_erases_text(monkeypatch):
+    rec = chat("Secret", "zebracorn_unique_word")
+    history.search("zebracorn")
+    reader = _hold_reader()
+    try:
+        _fast_timeout(monkeypatch)
+        dirty: list[bool] = []
+        history.delete(rec.id, dirty)
+    finally:
+        reader.close()
+    assert b"zebracorn" not in _index_bytes()
+
+
+@needs_fts
+def test_delete_warns_when_checkpoint_is_busy_and_index_cannot_be_dropped(monkeypatch):
+    rec = chat("Secret", "zebracorn_unique_word")
+    history.search("zebracorn")
+    reader = _hold_reader()
+    try:
+        _fast_timeout(monkeypatch)
+        monkeypatch.setattr(history_index, "drop", lambda: False)
+        result = runner.invoke(app, ["history", "delete", rec.id])
+    finally:
+        reader.close()
+    assert "may still hold the deleted text" in result.output
+
+
+@needs_fts
+def test_search_does_not_keep_a_read_snapshot_open():
+    chat("One", "zebracorn_unique_word")
+    with closing(history_index.connect()) as conn:
+        history_index.sync(conn, history.chats_dir(), history._read)
+        history_index.candidates(conn, "zebracorn")
+        assert conn.in_transaction is False
+        busy = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+    assert busy == 0
+
+
+@needs_fts
+def test_delete_all_warns_when_index_cannot_be_dropped(monkeypatch):
+    chat("Secret", "zebracorn_unique_word")
+    history.search("zebracorn")
+    monkeypatch.setattr(history_index, "drop", lambda: False)
+    result = runner.invoke(app, ["history", "delete", "--all", "--yes"])
+    assert result.exit_code == 0
+    assert "Deleted 1 chats" in result.output
+    assert "may still hold the deleted text" in result.output
+
+
+@needs_fts
+def test_delete_all_is_quiet_when_index_dropped():
+    chat("Secret", "zebracorn_unique_word")
+    history.search("zebracorn")
+    result = runner.invoke(app, ["history", "delete", "--all", "--yes"])
+    assert "may still hold" not in result.output

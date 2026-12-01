@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -162,11 +162,15 @@ def _erase(conn: sqlite3.Connection) -> None:
 
 
 def _checkpoint(conn: sqlite3.Connection) -> None:
-    """Move the WAL back into the main file and empty it, so old page images don't linger."""
-    try:
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    except sqlite3.Error:
-        pass
+    """Move the WAL back into the main file and empty it, so old page images don't linger.
+
+    The PRAGMA reports a checkpoint that could not finish (another connection holds a read
+    snapshot) as a row with busy = 1, not as an exception. Raises sqlite3.OperationalError then,
+    so the caller treats the index as possibly still holding the removed text.
+    """
+    row = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    if row is not None and row[0] != 0:
+        raise sqlite3.OperationalError("the index could not be checkpointed")
 
 
 def sync(conn: sqlite3.Connection, folder: Path, read: Callable[[Path], Any]) -> int:
@@ -251,11 +255,14 @@ def match_expression(needle: str) -> str:
     return '"' + fold(needle).replace('"', '""') + '"'
 
 
-def candidates(conn: sqlite3.Connection, needle: str) -> Iterator[str]:
-    """Chat ids that contain `needle`, best match first (titles count more), then newest."""
+def candidates(conn: sqlite3.Connection, needle: str) -> list[str]:
+    """Chat ids that contain `needle`, best match first (titles count more), then newest.
+
+    All rows are fetched at once so no read transaction stays open while the caller reads chat
+    files. An open one would stop another kunji's checkpoint from wiping deleted text.
+    """
     sql = (
         "SELECT f.id FROM chats JOIN files f ON f.rowid = chats.rowid "
         "WHERE chats MATCH ? ORDER BY bm25(chats, 5.0, 1.0), f.updated DESC"
     )
-    for (stem,) in conn.execute(sql, (match_expression(needle),)):
-        yield stem
+    return [stem for (stem,) in conn.execute(sql, (match_expression(needle),))]

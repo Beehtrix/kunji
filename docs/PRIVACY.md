@@ -40,8 +40,9 @@ server.
   `delete --all` remove chats from it too, and so does a save that drops text from a chat
   (`/edit`, `/undo`): the index is rewritten so the removed words are not left in the file. If the index is busy (another kunji is
   using it) or can't be cleaned, the whole index file is deleted instead, since it is only a
-  cache. In the rare case that file can't be deleted either, `kunji history delete` and `prune`
-  warn that the index may still hold the text.
+  cache. The same happens if SQLite can't finish wiping the old data out of its write-ahead
+  log (for example, another kunji is searching at that moment). In the rare case that file can't
+  be deleted either, `kunji history delete` (with or without `--all`) and `prune` warn that the index may still hold the text.
 - Your saved prompts — Markdown files in the `prompts` folder (`kunji prompts path`).
 - Files you attach with `/file` or `-f` are read locally and sent only to the provider you
   are chatting with. `@commit` runs `git diff` on your computer; nothing else is executed.

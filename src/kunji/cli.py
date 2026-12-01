@@ -1163,7 +1163,10 @@ def history_delete(
 
             if not confirm("Delete ALL saved chats? This can't be undone.", default=False):
                 raise typer.Exit(1)
-        success(f"Deleted {history.delete_all()} chats")
+        all_dirty: list[bool] = []
+        success(f"Deleted {history.delete_all(all_dirty)} chats")
+        if all_dirty:
+            _warn_index_dirty()
         return
     if not chat_id:
         error("Which chat?", "Usage: kunji history delete <id>   or   --all")
