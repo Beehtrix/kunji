@@ -1,6 +1,7 @@
 """Saved prompts, chat history and file attachments."""
 
 import json
+import os
 import subprocess
 
 import httpx
@@ -218,6 +219,19 @@ def test_history_export_json_respects_output_and_short_flag(tmp_path):
     assert json.loads(target.read_text(encoding="utf-8"))["id"] == rec.id
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+@pytest.mark.parametrize("fmt", ["md", "json"])
+def test_history_export_is_private_to_the_user(tmp_path, monkeypatch, fmt):
+    monkeypatch.chdir(tmp_path)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id, "--format", fmt])
+
+    assert result.exit_code == 0, result.output
+    mode = (tmp_path / f"kunji-chat-{rec.id}.{fmt}").stat().st_mode & 0o777
+    assert mode == 0o600
+
+
 def test_history_export_rejects_unknown_format(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     rec = _saved_chat()
@@ -237,6 +251,7 @@ def test_home_history_menu_exports_markdown(tmp_path, monkeypatch):
     rec = _saved_chat()
     answers = iter([rec.id, "export"])
     monkeypatch.setattr(home_mod, "select", lambda *a, **k: next(answers))
+    monkeypatch.setattr(home_mod.checkin, "check_updates_in_background", lambda cfg: None)
 
     home_mod.Home().do_history()
 

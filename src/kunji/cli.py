@@ -29,6 +29,7 @@ from kunji.config import (
     DEFAULTS,
     Config,
     ConfigError,
+    atomic_write,
     coerce,
     config_path,
     data_dir,
@@ -1045,10 +1046,8 @@ def history_export(
         raise typer.Exit(2)
     record = history.find(chat_id)
     path = Path(output or f"kunji-chat-{record.id}.{fmt}")
-    path.write_text(
-        history.to_json(record) if fmt == "json" else history.to_markdown(record),
-        encoding="utf-8",
-    )
+    text = history.to_json(record) if fmt == "json" else history.to_markdown(record)
+    atomic_write(path, text.encode("utf-8"))
     success(f"Exported to {path}")
 
 
