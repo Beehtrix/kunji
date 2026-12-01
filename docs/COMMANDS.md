@@ -24,9 +24,11 @@ all its options.
 | `kunji chat --resume 3fa2c1` | Continue a specific saved chat |
 | `kunji chat -m groq:llama-3.3-70b-versatile` | Chat with a specific model |
 | `kunji chat -s "Answer in Hindi"` | Chat with a system prompt |
+| `kunji chat --system-file reviewer.md` | Read the system prompt from a text file (UTF-8, up to 200 KB, not empty). Can't be combined with `-s` |
 | `kunji chat --no-history` | Private chat: nothing is saved to your chats folder, and your typed prompts are not added to the saved ↑ input history (↑ recalls them only until the chat ends) |
 | `kunji ask "What is a closure?"` | One question, one answer, no chat |
 | `kunji ask -f app.py "What does this do?"` | Ask about a file |
+| `kunji ask --system-file persona.txt "hello"` | One question with the system prompt read from a file (same rules as `kunji chat --system-file`) |
 | `npm test 2>&1 \| kunji ask "Why does this fail?"` | Send any command's output |
 
 ### Inside a chat
@@ -100,6 +102,7 @@ Chats are stored only on your computer. Stop saving with
 | `kunji models openai --json` | Same list as JSON for scripts (prices in USD per 1M tokens, `null` when unknown) |
 | `kunji use anthropic:claude-sonnet-4-5` | Set your default model (`kunji use` on its own shows the current one) |
 | `kunji keys list` | Providers with keys (keys are always masked) |
+| `kunji keys list --json` | Same list as JSON for scripts: `id`, `name`, `key_source` (`keychain`, `env:NAME` or `none`), `default_model` and the masked `key` (`null` when there is none). The full key is never printed. Add `--all` to include providers without keys |
 | `kunji keys test` | Check every key still works |
 | `kunji keys remove groq` | Delete a key and its settings |
 | `kunji providers` | All supported providers |
@@ -110,6 +113,7 @@ Chats are stored only on your computer. Stop saving with
 | Command | What it does |
 | --- | --- |
 | `kunji usage` | Tokens and cost per model for the last 7 days (`-d 30` for a month) |
+| `kunji usage --provider groq` / `--model gpt-4o-mini` | Only the rows for that provider and/or model, with totals (including Today) for just those rows. Use both together, with `-d`, and with `--json`, `--csv` or `--by day`. Matching ignores case; an unknown provider id is an error that lists the known ones |
 | `kunji usage --by day` | One row per day (requests, tokens, cost) with a ▇ bar so you can see trends. Days with no usage show 0, dates are your local dates. The bar is scaled by cost, and any day with requests gets at least one block. If no cost in the window is known, the bar is scaled by request count instead, so it shows volume, not spend. The bar and token columns hide on narrow terminals. Works with `-d 30`; not combinable with `--json` or `--csv` |
 | `kunji usage --json` | Same data as JSON for scripts; costs are numeric USD (`-d 30 --json` works too) |
 | `kunji usage --csv` | One row per request for spreadsheets: ISO 8601 local time, provider, model, tokens, `cost_usd`, cost in your display currency, `estimated`. Unknown prices leave the cost cells empty. Example: `kunji usage --csv -d 30 > ai-costs.csv` (not combinable with `--json`) |

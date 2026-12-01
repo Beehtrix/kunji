@@ -4,6 +4,8 @@ from keyring.backend import KeyringBackend
 from keyring.errors import PasswordDeleteError
 from rich.console import Console
 
+from kunji import keystore
+from kunji.providers import BUILTIN
 from kunji.ui import set_console
 from kunji.ui.theme import THEME
 
@@ -50,6 +52,9 @@ def isolated(tmp_path, monkeypatch):
         "no_proxy",
     ):
         monkeypatch.delenv(var, raising=False)
+    for spec in BUILTIN.values():
+        for var in keystore.env_names(spec.id, spec.env_vars):
+            monkeypatch.delenv(var, raising=False)
     # Never download real price lists. `kunji chat` and `kunji compare` refresh them in a
     # background thread that can outlive its test; if it finishes during a later test it writes
     # real prices over that test's fake cache (this made test_price_lookup_order flaky on CI).

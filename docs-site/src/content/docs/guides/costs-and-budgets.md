@@ -24,6 +24,8 @@ claude-sonnet · 1,204 in · 380 out · $0.0093 · 3.4s
 ```bash
 kunji usage          # last 7 days
 kunji usage -d 30    # last 30 days
+kunji usage --provider groq                 # only one provider
+kunji usage -d 30 --model gpt-4o-mini       # only one model, last 30 days
 ```
 
 A table per provider and model with requests, tokens and cost. Usage is recorded on your
