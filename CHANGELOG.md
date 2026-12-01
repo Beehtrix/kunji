@@ -8,7 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 - **DeepInfra provider.** Add it with `kunji keys add deepinfra` (key from `DEEPINFRA_API_KEY`
-  or the DeepInfra dashboard). It uses DeepInfra's OpenAI-compatible API.
+  or the DeepInfra dashboard). It uses DeepInfra's OpenAI-compatible API. Prices for DeepInfra models are not taken from
+  OpenRouter's list, so costs show as unknown until you set them under
+  `[pricing."deepinfra:<model>"]`.
 - `kunji chat` warns once when a conversation reaches 75% of the model's context window, before
   the provider returns an error: `! This chat is ~150k tokens; claude-sonnet-4-5's limit is
   ~200k. /new starts fresh.` It uses the last answer's real input size and falls back to an
