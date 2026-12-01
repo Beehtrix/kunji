@@ -137,7 +137,9 @@ def _positive_int(value: Any) -> int | None:
         number = float(value)
     except (TypeError, ValueError, OverflowError):
         return None
-    return int(number) if math.isfinite(number) and 1 <= number <= MAX_TOKENS else None
+    if not math.isfinite(number) or not number.is_integer():  # 1.5 is not a size
+        return None
+    return int(number) if 1 <= number <= MAX_TOKENS else None
 
 
 def _parse_openrouter_context(data: Any) -> dict[str, int]:
@@ -164,22 +166,34 @@ def refresh(cfg: Config, force: bool = False) -> None:
         ("kunji_prices.json", CATALOG_URL, lambda d: {"prices": (d or {}).get("models", {})}),
     ):
         cached = _read_cache(name)
-        # A cache written before context sizes were stored is refetched even if still fresh.
-        if (
-            not force
-            and _fresh(cached)
-            and (name != "openrouter_prices.json" or "context" in cached)
-        ):
-            continue
+        migrating = False
+        if not force and _fresh(cached):
+            # A cache written before context sizes were stored is refetched once per cache
+            # period, so a failing fetch does not repeat on every start.
+            migrating = name == "openrouter_prices.json" and "context" not in cached
+            if not migrating or _recent(cached.get("context_attempt_at")):
+                continue
         try:
             fields = parser(_fetch_json(url))
-        except Exception:  # noqa: BLE001, S112 - offline or blocked is fine
+        except Exception:  # noqa: BLE001 - offline or blocked is fine
+            if migrating:
+                _write_cache(name, {**cached, "context_attempt_at": time.time()})
             continue
-        blob = {"fetched_at": time.time(), **fields}
-        try:
-            atomic_write(_cache_file(name), json.dumps(blob).encode("utf-8"))
-        except OSError:
-            pass
+        _write_cache(name, {"fetched_at": time.time(), **fields})
+
+
+def _recent(stamp: Any) -> bool:
+    try:
+        return 0 <= time.time() - float(stamp) < CACHE_TTL_SECONDS
+    except (TypeError, ValueError):
+        return False
+
+
+def _write_cache(name: str, blob: dict[str, Any]) -> None:
+    try:
+        atomic_write(_cache_file(name), json.dumps(blob).encode("utf-8"))
+    except OSError:
+        pass
 
 
 def refresh_in_background(cfg: Config) -> threading.Thread:

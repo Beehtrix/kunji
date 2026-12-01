@@ -129,6 +129,7 @@ class ChatSession:
         # Real size of the conversation after the last answer, and how many messages it covered.
         self.known_tokens: int | None = None
         self.known_messages = 0
+        self.known_ref: str | None = None  # the model that reported known_tokens
         refresh_in_background(cfg)
         checkin.check_updates_in_background(cfg)
         self.catalog = Catalog(cfg)
@@ -270,13 +271,18 @@ class ChatSession:
             warn(f"80% of today's budget used for {scope}: {spent} / {limit}")
         return True
 
-    def conversation_tokens(self) -> int:
+    def conversation_tokens(self, ref: str | None = None) -> int:
         """Tokens the next request will send: the last answer's real count plus what came after.
 
-        Without a real count (none yet, or the provider reported none) the whole history is
-        estimated instead.
+        Without a real count for `ref` (none yet, the provider reported none, or another model
+        produced it, since tokenizers differ) the whole history is estimated instead.
         """
-        if self.known_tokens is not None and 0 < self.known_messages <= len(self.messages):
+        ref = ref or self.ref
+        if (
+            self.known_tokens is not None
+            and self.known_ref == ref
+            and 0 < self.known_messages <= len(self.messages)
+        ):
             fresh = self.messages[self.known_messages :]
             known = min(self.known_tokens, MAX_TOKENS)
             return known + sum(estimate_tokens(m.content) for m in fresh)
@@ -286,6 +292,7 @@ class ChatSession:
         """Drop the last real count after the history or system prompt changed under it."""
         self.known_tokens = None
         self.known_messages = 0
+        self.known_ref = None
 
     def warn_context(self, spec: ProviderSpec | None = None, model: str | None = None) -> None:
         """Warn once per model and chat when the conversation nears the model's context window."""
@@ -296,7 +303,7 @@ class ChatSession:
         limit = self.catalog.context_for(spec.id, model, spec.openrouter_prefix)
         if limit is None:
             return
-        tokens = self.conversation_tokens()
+        tokens = self.conversation_tokens(ref)
         if tokens < limit * CONTEXT_WARN_AT:
             return
         self.warned_context.add(ref)
@@ -350,6 +357,7 @@ class ChatSession:
                 result.usage.input_tokens + (max(0, kept) if result.text else 0), MAX_TOKENS
             )
             self.known_messages = len(self.messages)
+            self.known_ref = result.ref
         self.console.print(meta_line(result, self.cfg))
         self.console.print()
         self.turns += 1

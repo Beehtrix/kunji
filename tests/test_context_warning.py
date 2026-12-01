@@ -115,6 +115,30 @@ def test_refresh_refetches_fresh_cache_without_context(monkeypatch):
     assert not any("openrouter" in u for u in calls)
 
 
+def test_failed_migration_refetch_is_not_repeated_within_the_period(monkeypatch):
+    _write_openrouter({})
+    calls = []
+
+    def fetch(url, timeout=6.0):
+        calls.append(url)
+        raise OSError("offline")
+
+    monkeypatch.setattr(catalog, "_fetch_json", fetch)
+    cfg = Config(path=cache_dir() / "c.toml", data={"network": {"catalog": True}})
+    catalog.refresh(cfg)
+    assert any("openrouter" in u for u in calls)
+    calls.clear()
+    catalog.refresh(cfg)
+    Catalog(cfg)
+    assert not any("openrouter" in u for u in calls)
+    blob = json.loads((cache_dir() / "openrouter_prices.json").read_text())
+    assert blob["prices"]["anthropic/claude-sonnet-4-5"] == [3, 15]  # old cache intact
+    blob["context_attempt_at"] -= 2 * catalog.CACHE_TTL_SECONDS  # a period later: try again
+    (cache_dir() / "openrouter_prices.json").write_text(json.dumps(blob))
+    catalog.refresh(cfg)
+    assert any("openrouter" in u for u in calls)
+
+
 def test_old_cache_without_context_still_loads_prices():
     _write_openrouter({})
     cat = Catalog(Config.load())
@@ -249,8 +273,21 @@ def test_switching_to_a_smaller_model_warns_again(console_at, monkeypatch):
     )
     session.catalog = Catalog(session.cfg)
     session.model = "small"
+    # The 160k count came from another model, so "small" is judged on an estimate.
+    session.messages.append(Message("user", "x" * 500_000))
     session.send("third")
     assert "small's limit is ~128k" in " ".join(_out(console).split())
+
+
+def test_count_from_another_model_is_not_reused():
+    session = _session()
+    _answer(session, 160_000, 100)
+    session.send("hi")
+    assert session.conversation_tokens(REF) == 160_100
+    other = session.conversation_tokens("anthropic:other")
+    assert other < 1000  # estimated from the short history, not the 160k count
+    session.forget_token_count()
+    assert session.known_ref is None
 
 
 @pytest.mark.parametrize("width", [40, 80, 140])
@@ -294,7 +331,12 @@ def test_absurd_provider_token_counts_do_not_crash(console_at):
         (int("9" * 400), None),
         (10**13, None),
         (200_000, 200_000),
+        (200000.0, 200_000),
         ("128000", 128_000),
+        ("128000.0", 128_000),
+        (1.5, None),
+        ("1.5", None),
+        (200000.5, None),
         (1e400, None),
         (float("inf"), None),
         (True, None),
@@ -359,9 +401,9 @@ def test_fallback_model_with_smaller_window_warns(console_at, monkeypatch):
     session = _session(limits={"groq:llama-3.3-70b-versatile": 64000})
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     session.cfg.set("fallback", ["groq:llama-3.3-70b-versatile"])
-    _answer(session, 100_000, 100)
+    _answer(session, 80_000, 100)
     session.send("first")
-    session.send("second")  # ~100k of 200k: fine for the primary
+    session.send("second")  # ~80k of 200k: fine for the primary
     assert "limit is" not in _out(console)
     del session._answer_with_fallback
     calls = []
@@ -373,6 +415,7 @@ def test_fallback_model_with_smaller_window_warns(console_at, monkeypatch):
         return TurnResult(spec, model, "ok", Usage(100_000, 10), 0.0, 0.1)
 
     monkeypatch.setattr("kunji.chat.stream_turn", fake_stream_turn)
+    session.messages.append(Message("user", "x" * 240_000))  # ~60k estimated for the fallback
     session.send("third")
     text = " ".join(_out(console).split())
     assert calls == ["anthropic:claude-sonnet-4-5", "groq:llama-3.3-70b-versatile"]
