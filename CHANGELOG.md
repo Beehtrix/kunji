@@ -7,6 +7,8 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Website: added `apple-touch-icon.png` (180x180) and `favicon-32.png`, so saving the site to a phone
+  home screen shows the key logo instead of a blank tile.
 - **Light theme.** `display.theme = "light"` (or Settings, Colour theme) switches every colour to a
   palette that is readable on a white background: chat, toolbar, menus, tables, code blocks and
   `kunji config show`. `"auto"` reads `COLORFGBG` and falls back to dark. The default stays `"dark"`.

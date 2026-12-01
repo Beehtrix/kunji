@@ -174,6 +174,8 @@ def layout(page: str, lang: str, body: str) -> str:
 <meta name="theme-color" content="#ECEFEC" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101814" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="{base_path}favicon.svg" type="image/svg+xml">
+<link rel="icon" href="{base_path}favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="{base_path}apple-touch-icon.png">
 {THEME_SCRIPT}
 <link rel="stylesheet" href="{base_path}style.css">
 </head>
