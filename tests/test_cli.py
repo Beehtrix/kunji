@@ -871,3 +871,14 @@ def test_config_price_with_dotted_model_name(tmp_path, monkeypatch):
     assert Catalog(cfg).price_for("openai", "gpt-4.1").input == 2
     assert runner.invoke(app, ["config", "unset", "pricing.openai:gpt-4.1.input"]).exit_code == 0
     assert Config.load().data["pricing"] == {"openai:gpt-4.1": {"output": 8}}
+
+
+def test_keys_list_survives_naive_added_timestamp():
+    from kunji.config import config_path
+
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('[providers.ollama]\nadded = "2025-01-01T10:00:00"\n', encoding="utf-8")
+    result = runner.invoke(app, ["keys", "list"])
+    assert result.exit_code == 0, result.output
+    assert "ollama" in result.output
