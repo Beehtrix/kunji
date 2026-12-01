@@ -1053,6 +1053,7 @@ def history_show(
     from kunji import history
 
     record = history.find(chat_id)
+    cfg = load_config()
     console.print(
         Strip(
             [
@@ -1068,6 +1069,8 @@ def history_show(
             console.print(Capped(Text.assemble(("› ", "k.accent"), str(m.get("content", "")))))
         else:
             console.print(Capped(answer(str(m.get("content", "")))))
+            if line := history.answer_meta_text(m.get("meta"), cfg):
+                console.print(Text("  " + line, style="k.dim"))
         console.print()
 
 
@@ -1083,7 +1086,7 @@ def history_export(
 
     record = history.find(chat_id)
     path = Path(output or f"kunji-chat-{record.id}.md")
-    path.write_text(history.to_markdown(record), encoding="utf-8")
+    path.write_text(history.to_markdown(record, load_config()), encoding="utf-8")
     success(f"Exported to {path}")
 
 

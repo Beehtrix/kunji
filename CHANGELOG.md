@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Answer details in saved chats.** Each answer in a saved chat now keeps the model that wrote
+  it, its input and output tokens, its cost and how long it took. `kunji history show` and
+  `kunji history export` print them as a small line under the answer, so you can tell answers
+  apart after a `/model` switch. Cost follows `display.currency`, and shows "cost unknown" when
+  the price is not known. Chats saved by earlier versions still open and show no line. The
+  details stay on your computer and are never sent to a provider when you resume a chat.
 - **`@grammar` saved prompt.** `kunji @grammar "their going to the market tomorow"` returns the
   text with spelling and grammar fixed, keeping your meaning and tone, and nothing else. It is
   listed by `kunji prompts`.
