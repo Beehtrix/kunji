@@ -14,7 +14,8 @@ history = true            # save chats on this computer (kunji history)
 keep_days = 0             # delete chats unused for this many days, when starting a chat or the menu (0 = off)
 
 [display]
-currency = "USD"          # USD, INR, EUR, GBP, JPY or any code
+currency = "USD"          # USD, INR, EUR, GBP, JPY, BRL, CNY, KRW, IDR, AUD, CAD, CHF, SGD, AED,
+                          # PKR, BDT, NGN, TRY, RUB get a symbol; any other code works too
 usd_rate = 1.0            # how many units of your currency per 1 USD
 max_width = 100           # cap for content width on wide terminals
 
