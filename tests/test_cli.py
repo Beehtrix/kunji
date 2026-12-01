@@ -841,3 +841,33 @@ def test_usage_csv_and_json_are_mutually_exclusive():
     result = runner.invoke(app, ["usage", "--csv", "--json"])
     assert result.exit_code == 2
     assert "not both" in result.output
+
+
+def test_config_context_limit_with_dotted_model_name(tmp_path, monkeypatch):
+    from kunji.catalog import Catalog
+
+    monkeypatch.setenv("KUNJI_HOME", str(tmp_path))
+    key = "context_limits.openai:gpt-4.1"
+    assert runner.invoke(app, ["config", "set", key, "100000"]).exit_code == 0
+    cfg = Config.load()
+    assert cfg.data["context_limits"] == {"openai:gpt-4.1": 100000}
+    assert Catalog(cfg).context_for("openai", "gpt-4.1") == 100000
+    assert "100000" in runner.invoke(app, ["config", "get", key]).output
+    assert runner.invoke(app, ["config", "unset", key]).exit_code == 0
+    cfg = Config.load()
+    assert cfg.data["context_limits"] == {}
+    assert Catalog(cfg).context_for("openai", "gpt-4.1") is None
+
+
+def test_config_price_with_dotted_model_name(tmp_path, monkeypatch):
+    from kunji.catalog import Catalog
+
+    monkeypatch.setenv("KUNJI_HOME", str(tmp_path))
+    for field, value in (("input", "2"), ("output", "8")):
+        key = f"pricing.openai:gpt-4.1.{field}"
+        assert runner.invoke(app, ["config", "set", key, value]).exit_code == 0
+    cfg = Config.load()
+    assert cfg.data["pricing"] == {"openai:gpt-4.1": {"input": 2, "output": 8}}
+    assert Catalog(cfg).price_for("openai", "gpt-4.1").input == 2
+    assert runner.invoke(app, ["config", "unset", "pricing.openai:gpt-4.1.input"]).exit_code == 0
+    assert Config.load().data["pricing"] == {"openai:gpt-4.1": {"output": 8}}

@@ -100,6 +100,14 @@ BUILTIN: dict[str, ProviderSpec] = {
             key_url="https://api.together.ai/settings/api-keys",
         ),
         ProviderSpec(
+            "deepinfra",
+            "DeepInfra",
+            "openai",
+            "https://api.deepinfra.com/v1/openai",
+            env_vars=("DEEPINFRA_API_KEY",),
+            key_url="https://deepinfra.com/dash/keys",
+        ),
+        ProviderSpec(
             "ollama",
             "Ollama (local)",
             "openai",

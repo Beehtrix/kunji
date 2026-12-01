@@ -253,6 +253,57 @@ def test_stream_turn_applies_configured_timeout():
     assert "7 s" in info.value.message and "network.timeout" in info.value.hint
 
 
+def test_deepinfra_builtin_listed_in_cli():
+    from typer.testing import CliRunner
+
+    from kunji.cli import app
+
+    spec = BUILTIN["deepinfra"]
+    assert spec.base_url == "https://api.deepinfra.com/v1/openai"
+    assert spec.env_vars == ("DEEPINFRA_API_KEY",)
+    assert spec.key_url == "https://deepinfra.com/dash/keys"
+    result = CliRunner().invoke(app, ["providers"])
+    assert result.exit_code == 0 and "DeepInfra" in result.output
+
+
+def test_deepinfra_models_and_stream_use_openai_path_and_bearer_auth():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, str(request.url), request.headers["authorization"]))
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={
+                    "object": "list",
+                    "data": [{"id": "meta-llama/Llama-3.3-70B-Instruct"}, {"id": "a/b"}],
+                },
+            )
+        body = sse(
+            {"choices": [{"delta": {"content": "Hi"}}]},
+            {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 1}},
+            "[DONE]",
+        )
+        return httpx.Response(200, content=body)
+
+    p = make_provider(
+        BUILTIN["deepinfra"], api_key="di-test-123456789", transport=httpx.MockTransport(handler)
+    )
+    assert p.list_models() == ["a/b", "meta-llama/Llama-3.3-70B-Instruct"]
+    events = list(p.stream("a/b", [Message("user", "hi")]))
+    assert "".join(e.text for e in events if e.text) == "Hi"
+    assert seen[0] == (
+        "GET",
+        "https://api.deepinfra.com/v1/openai/models",
+        "Bearer di-test-123456789",
+    )
+    assert seen[1] == (
+        "POST",
+        "https://api.deepinfra.com/v1/openai/chat/completions",
+        "Bearer di-test-123456789",
+    )
+
+
 # --- provider:model parsing edge cases (parse_ref / resolve_ref) ---
 
 

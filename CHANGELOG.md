@@ -9,6 +9,10 @@ All notable changes are listed here. The format follows
 ### Added
 - `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
   `kunji --version` is unchanged. The bug report template asks for it.
+- **DeepInfra provider.** Add it with `kunji keys add deepinfra` (key from `DEEPINFRA_API_KEY`
+  or the DeepInfra dashboard). It uses DeepInfra's OpenAI-compatible API. Prices for DeepInfra models are not taken from
+  OpenRouter's list, so costs show as unknown until you set them under
+  `[pricing."deepinfra:<model>"]`.
 - **`kunji history prune --older-than 30d`** deletes saved chats with no new messages for that
   long (units `d`, `w`, `m` = 30 days, `y` = 365 days). It shows how many chats match and asks
   first; `--yes` skips the question. The optional setting `chat.keep_days` (off by default)
@@ -45,6 +49,10 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- `kunji config set context_limits.openai:gpt-4.1 100000` now takes effect. The model name's
+  dot split the setting into the wrong place, so the override was saved but ignored. Dotted
+  model names also work with `config get` and `config unset`, and in
+  `kunji config set pricing.openai:gpt-4.1.input 2`.
 - **Installer: kunji failed to start with "Could not find platform independent libraries"
   on some Windows PCs.** The installer could build kunji on a Python already on the computer;
   if that Python was broken, kunji crashed. It now always uses uv's own Python 3.12.
