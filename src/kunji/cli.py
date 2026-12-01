@@ -100,6 +100,15 @@ def load_config() -> Config:
     return cfg
 
 
+def apply_saved_theme() -> None:
+    """Apply display.theme without failing: a broken config falls back to the dark palette."""
+    try:
+        theme = str(Config.load().get("display.theme", "dark"))
+    except Exception:  # noqa: BLE001
+        theme = "dark"
+    apply_theme(theme)
+
+
 def require_interactive(what: str, alternative: str) -> None:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         error(f"{what} needs an interactive terminal.", alternative)
@@ -181,6 +190,7 @@ def root(
     ),
 ) -> None:
     """Run [bold]kunji[/] with no command to open the interactive menu."""
+    apply_saved_theme()  # every command, including ones that never call load_config()
     if version:  # handled here so --verbose works in either order
         print_version(verbose)
         raise typer.Exit()

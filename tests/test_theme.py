@@ -116,3 +116,40 @@ def test_default_theme_is_dark():
     from kunji.config import DEFAULTS
 
     assert DEFAULTS["display"]["theme"] == "dark"
+
+
+def test_saved_theme_applies_to_commands_that_skip_load_config(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from kunji.cli import app
+
+    monkeypatch.setenv("KUNJI_HOME", str(tmp_path))
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "config.toml").write_text(
+        '[display]\ntheme = "light"\n', encoding="utf-8"
+    )
+    apply_theme("dark")
+    try:
+        result = CliRunner().invoke(app, ["config", "path"])
+        assert result.exit_code == 0, result.output
+        assert palette() is LIGHT
+        assert theme.THEME.styles["k.accent"] == RichStyle.parse(LIGHT.accent)
+    finally:
+        apply_theme("dark")
+
+
+def test_broken_config_does_not_stop_config_path(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from kunji.cli import app
+
+    monkeypatch.setenv("KUNJI_HOME", str(tmp_path))
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "config.toml").write_text("not [valid toml", encoding="utf-8")
+    apply_theme("light")
+    try:
+        result = CliRunner().invoke(app, ["config", "path"])
+        assert result.exit_code == 0, result.output
+        assert palette() is DARK
+    finally:
+        apply_theme("dark")
