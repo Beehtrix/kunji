@@ -1207,6 +1207,19 @@ def _usage_bar(value: float, peak: float) -> str:
     return "▇" * max(1, round(BAR_WIDTH * value / peak))
 
 
+def _usage_filters(provider: str | None, model: str | None) -> tuple[str | None, str | None]:
+    """Clean up --provider and --model; an unknown provider id is an error."""
+    provider = (provider or "").strip().lower() or None
+    model = (model or "").strip() or None
+    if provider:
+        get_spec(load_config(), provider)
+    return provider, model
+
+
+def _usage_empty(provider: str | None, model: str | None) -> str:
+    return "No usage matches those filters." if provider or model else "No usage yet."
+
+
 def _usage_filter_text(provider: str | None, model: str | None) -> str:
     parts = ([f"provider {provider}"] if provider else []) + ([f"model {model}"] if model else [])
     return "".join(f" · {part}" for part in parts)
@@ -1251,7 +1264,7 @@ def _usage_by_day(days: int, provider: str | None = None, model: str | None = No
             rows,
             title=f"Usage by day · last {days} day{'s' if days != 1 else ''}"
             + _usage_filter_text(provider, model),
-            empty="No usage matches those filters." if provider or model else "No usage yet.",
+            empty=_usage_empty(provider, model),
         )
     )
     total = sum(costs)
@@ -1285,10 +1298,7 @@ def usage_cmd(
 ) -> None:
     """Tokens and cost per model or per day (tracked locally, never uploaded)."""
     days = max(days, 1)
-    provider = (provider or "").strip().lower() or None
-    model = (model or "").strip() or None
-    if provider:
-        get_spec(load_config(), provider)
+    provider, model = _usage_filters(provider, model)
     by = by.strip().lower()
     if by not in ("model", "day"):
         error(f"Unknown --by value '{by}'.", "Use --by model or --by day.")
@@ -1337,7 +1347,7 @@ def usage_cmd(
             rows,
             title=f"Usage · last {days} day{'s' if days != 1 else ''}"
             + _usage_filter_text(provider, model),
-            empty="No usage matches those filters." if provider or model else "No usage yet.",
+            empty=_usage_empty(provider, model),
         )
     )
     total = sum(r.cost_usd for r in rows_data)
