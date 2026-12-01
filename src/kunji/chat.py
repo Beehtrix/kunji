@@ -96,6 +96,16 @@ def configured_refs(cfg: Config) -> list[str]:
     return list(dict.fromkeys(refs))
 
 
+def _shorten_middle(text: str, room: int) -> str:
+    """Fit text into `room` cells by replacing the middle with an ellipsis."""
+    if cell_len(text) <= room:
+        return text
+    room = max(room, 3)
+    head = room // 2
+    tail = room - 1 - head
+    return text[:head] + "…" + (text[len(text) - tail :] if tail else "")
+
+
 class ChatSession:
     def __init__(
         self,
@@ -155,14 +165,18 @@ class ChatSession:
             files = f"\U0001f4ce {n} file{'' if n == 1 else 's'}"
         if width is None:
             width = shutil.get_terminal_size().columns
+        ref = self.ref
         for keep in ((today_part, help_part), (today_part,), ()):
-            parts = [self.ref, *keep, *([files] if files else [])]
+            parts = [ref, *keep, *([files] if files else [])]
             if files and keep:
-                parts = [self.ref, *keep[:1], files, *keep[1:]]
+                parts = [ref, *keep[:1], files, *keep[1:]]
             line = " " + "  ·  ".join(parts)
             if cell_len(line) <= width:
-                break
-        return line
+                return line
+        # Still too wide with everything optional dropped: shorten the model name in the middle,
+        # keeping the provider prefix and the end of the model id.
+        room = width - (cell_len(line) - cell_len(ref))
+        return line.replace(ref, _shorten_middle(ref, room), 1)
 
     def header(self) -> None:
         _, source = key_for(self.spec)

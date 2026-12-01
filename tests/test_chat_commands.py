@@ -153,3 +153,25 @@ def test_toolbar_keeps_files_on_narrow_terminals():
     assert "2 files" in line and session.ref in line
     assert "/help" not in line
     assert cell_len(_toolbar_session(0).toolbar(width=40)) <= 40
+
+
+def test_toolbar_shortens_long_model_names_at_every_width():
+    from rich.cells import cell_len
+
+    from kunji.attachments import Attachment
+
+    ref = "groq:llama-3.3-70b-versatile"
+    for n_files in (0, 2):
+        session = _toolbar_session(n_files)
+        session.cfg.set("default_model", ref)
+        session = ChatSession(session.cfg)
+        session.pending = [Attachment(Path(f"f{i}.py"), "x", 1) for i in range(n_files)]
+        for width in range(40, 201):
+            line = session.toolbar(width=width)
+            assert cell_len(line) <= width, (width, line)
+            if n_files:
+                assert f"{n_files} files" in line
+        narrow = session.toolbar(width=40)
+        assert narrow.strip().startswith("groq:")
+        assert ("…" in narrow) == bool(n_files)
+        assert ref in session.toolbar(width=200)
