@@ -5,11 +5,13 @@ from __future__ import annotations
 import io
 import random
 import re
+import time
 
 import pytest
 from rich.console import Console
+from rich.live import Live
 
-from kunji.ui.components import Capped, StreamView, Tail, answer
+from kunji.ui.components import Capped, StreamView, Tail, _LiveAnswer, answer
 from kunji.ui.theme import THEME
 
 CORPORA = {
@@ -32,12 +34,24 @@ CORPORA = {
 }
 
 
-def render(renderable, height: int = 12, width: int = 60) -> str:
-    console = Console(
-        file=io.StringIO(), width=width, height=height, force_terminal=True, theme=THEME
+WIDTHS = [40, 80, 120, 200]
+
+
+def make_console(height: int = 12, width: int = 60) -> Console:
+    return Console(
+        file=io.StringIO(),
+        width=width,
+        height=height,
+        force_terminal=True,
+        theme=THEME,
+        record=True,
     )
+
+
+def render(renderable, height: int = 12, width: int = 60) -> str:
+    console = make_console(height, width)
     console.print(renderable)
-    return re.sub(r"id=\d+", "id=", console.file.getvalue())  # link ids are random
+    return re.sub(r"id=\d+", "id=", console.export_text(styles=True))  # link ids are random
 
 
 def reference(text: str, **kwargs) -> str:
@@ -64,11 +78,12 @@ def split_randomly(text: str, seed: int) -> list[str]:
     return pieces
 
 
+@pytest.mark.parametrize("width", WIDTHS)
 @pytest.mark.parametrize("name", CORPORA)
-def test_final_frame_matches_full_render(name):
+def test_final_frame_matches_full_render(name, width):
     text = CORPORA[name]
-    for seed in range(5):
-        live, expected = streamed(split_randomly(text, seed))[-1]
+    for seed in range(3):
+        live, expected = streamed(split_randomly(text, seed), width=width)[-1]
         assert live == expected
 
 
@@ -115,14 +130,47 @@ def test_width_change_rerenders():
     assert render(view, width=80) == reference(view.text, width=80)
 
 
-def test_final_answer_is_not_changed():
-    """The printed answer does not go through the live view at all."""
-    text = CORPORA["nested lists"]
+def test_final_answer_print_is_the_plain_render():
+    """Run the way `kunji` does: a transient Live view, then the answer printed on the full text."""
+    text = CORPORA["nested lists"] + CORPORA["fence"]
+    console = make_console(height=40)
     view = StreamView()
-    view.text = text
-    render(view)
-    assert render(answer(text)) == render(answer(text))
+    with Live(view, console=console, refresh_per_second=100, transient=True):
+        for piece in split_randomly(text, 1):
+            view.text += piece
+            time.sleep(0.001)
+    console.export_text(clear=True)  # drop what the live view drew
+    console.print(Capped(answer(view.text)))
+    printed = console.export_text(styles=True)
     assert view.text == text
+    assert printed == render(Capped(answer(text)), height=40)
+    assert "After." in printed
+
+
+@pytest.mark.parametrize(
+    ("fence", "inner"), [("````", "```"), ("~~~~", "~~~"), ("```", "~~~"), ("  ```", "````")]
+)
+def test_longer_fence_is_not_closed_by_a_shorter_one(fence, inner):
+    text = f"Intro\n\n{fence}md\nbefore\n{inner}\n\nafter blank\n{inner}\n{fence.strip()}\n\nEnd\n"
+    for seed in range(5):
+        for live, expected in streamed(split_randomly(text, seed), height=30):
+            assert live == expected
+
+
+def test_cut_stays_inside_a_longer_fence():
+    view = _LiveAnswer()
+    view.text = "a\n\n````\n```\n\ninside\n"
+    assert view.text.index("````") == view._cut()
+
+
+def test_reference_definition_arriving_late_reaches_earlier_paragraphs():
+    first = "See [docs][ref].\n\nAnother paragraph.\n\nThird one.\n"
+    view = StreamView()
+    view.text = first
+    render(view, height=30)
+    view.text = first + "\n[ref]: https://example.com\n"
+    assert render(view, height=30) == reference(view.text, height=30)
+    assert "example.com" in render(view, height=30)
 
 
 def StreamView_with(text: str) -> StreamView:  # noqa: N802

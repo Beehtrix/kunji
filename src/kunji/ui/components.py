@@ -454,6 +454,7 @@ class _LiveAnswer:
         self._done = ""  # text[: len(_done)] is rendered into _lines
         self._lines: list[list[Segment]] = []
         self._width = 0
+        self._defs = False  # a reference definition showed up: links in any block may need it
 
     def update(self, text: str) -> _LiveAnswer:
         self.text = text
@@ -464,8 +465,7 @@ class _LiveAnswer:
         text = self.text
         pos = len(self._done)
         cut = pos
-        in_fence = False
-        fence = ""
+        fence: tuple[str, int] | None = None
         blank = False  # the previous line was blank, outside a fence
         head: str | None = None  # first line of the block being scanned
         while pos < len(text):
@@ -474,9 +474,9 @@ class _LiveAnswer:
                 break  # the last line may still grow, so it decides nothing
             line = text[pos:end]
             stripped = line.strip()
-            if in_fence:
-                if stripped.startswith(fence) and not stripped.strip(fence[0]):
-                    in_fence = False
+            if fence:
+                if _closes_fence(line, fence):
+                    fence = None
             elif not stripped:
                 blank = True
             else:
@@ -485,8 +485,7 @@ class _LiveAnswer:
                 if blank or head is None:
                     head = line
                 blank = False
-                if stripped.startswith(("```", "~~~")):
-                    in_fence, fence = True, stripped[:3]
+                fence = _opens_fence(line)
             pos = end + 1
         return cut
 
@@ -496,11 +495,10 @@ class _LiveAnswer:
         lines = rest.split("\n")
         if len(lines) <= 3 * height:
             return rest
-        first = lines[0].strip()
-        if not first.startswith(("```", "~~~")):
+        fence = _opens_fence(lines[0])
+        if not fence:
             return rest
-        fence = first[:3]
-        if any(line.strip().startswith(fence) for line in lines[1:-1]):
+        if any(_closes_fence(line, fence) for line in lines[1:-1]):
             return rest  # the fence closes inside this block
         return "\n".join([lines[0], *lines[-height:]])
 
@@ -522,8 +520,11 @@ class _LiveAnswer:
         width = options.max_width
         height = max(3, console.size.height)
         if width != self._width or not self.text.startswith(self._done):
-            self._done, self._lines, self._width = "", [], width
-        cut = self._cut()
+            self._done, self._lines, self._width, self._defs = "", [], width, False
+        if not self._defs and _REF_DEF.search(self.text, len(self._done)):
+            self._defs = True
+            self._done, self._lines = "", []
+        cut = 0 if self._defs else self._cut()
         if cut > len(self._done):
             block = self.text[len(self._done) : cut]
             self._lines += self._render(console, options, block, gap=bool(self._lines))
@@ -541,6 +542,26 @@ class _LiveAnswer:
 
 def _is_blank(segment: Segment) -> bool:
     return not segment.text.strip() and not (segment.style and segment.style.bgcolor)
+
+
+_REF_DEF = re.compile(r"^ {0,3}\[[^\]]+\]:", re.MULTILINE)
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
+def _opens_fence(line: str) -> tuple[str, int] | None:
+    """(character, length) of the code fence that `line` opens, if any."""
+    match = _FENCE.match(line)
+    if not match or (match[1][0] == "`" and "`" in match[2]):
+        return None
+    return match[1][0], len(match[1])
+
+
+def _closes_fence(line: str, fence: tuple[str, int]) -> bool:
+    """A closing fence repeats the opening character at least as many times, then only spaces."""
+    match = _FENCE.match(line)
+    return bool(
+        match and match[1][0] == fence[0] and len(match[1]) >= fence[1] and not match[2].strip()
+    )
 
 
 _RULE = re.compile(r"^ {0,3}([-*_])( *\1){2,} *$")
