@@ -1,5 +1,8 @@
 """kunji prompts export / import."""
 
+import os
+import stat
+
 import pytest
 import tomli_w
 from typer.testing import CliRunner
@@ -32,6 +35,18 @@ def test_export_all_and_stdout():
     result = runner.invoke(app, ["prompts", "export"])
     assert result.exit_code == 0
     assert set(prompts.parse_bundle(result.output)) == {"a", "b"}
+
+
+@pytest.mark.skipif(os.name != "posix", reason="file modes are POSIX only")
+def test_export_output_is_private(tmp_path):
+    prompts.save("a", "x {input}")
+    out = tmp_path / "out.toml"
+    out.write_text("old", encoding="utf-8")
+    out.chmod(0o644)
+    result = runner.invoke(app, ["prompts", "export", "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+    assert set(prompts.parse_bundle(out.read_text(encoding="utf-8"))) == {"a"}
 
 
 def test_export_errors():

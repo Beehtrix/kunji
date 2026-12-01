@@ -976,6 +976,7 @@ def prompts_export(
 ) -> None:
     """Print your prompts as TOML to share them. Redirect it: > my-prompts.toml"""
     from kunji import prompts
+    from kunji.config import atomic_write
 
     try:
         text = prompts.export_toml(names or [])
@@ -988,7 +989,7 @@ def prompts_export(
             "Export fewer prompts at a time: kunji prompts export <name> ...",
         )
     if output:
-        Path(output).write_text(text, encoding="utf-8")
+        atomic_write(Path(output), text.encode("utf-8"))  # 0600, like your prompt files
         success(f"Exported to {output}")
     else:
         print(text, end="")

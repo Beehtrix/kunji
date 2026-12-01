@@ -237,6 +237,23 @@ def read_bundle_file(path: Path) -> str:
     return text
 
 
+def _bundle_problem(name: str, entry: object) -> str | None:
+    """Return what is wrong with one exported prompt, or None if it is valid."""
+    if not NAME_RE.match(name):
+        return f"{name!r}: use lowercase letters, numbers and dashes (max 32)"
+    if not isinstance(entry, dict):
+        return f"{name}: must be a [{name}] table"
+    if extra := sorted(set(entry) - BUNDLE_KEYS):
+        return f"{name}: unknown key {', '.join(extra)}"
+    if not isinstance(entry.get("template"), str) or not entry["template"].strip():
+        return f"{name}: needs a non-empty template"
+    if not isinstance(entry.get("description", ""), str):
+        return f"{name}: description must be text"
+    if len(entry.get("description", "").strip().splitlines()) > 1:
+        return f"{name}: description must be one line"
+    return None
+
+
 def parse_bundle(text: str) -> dict[str, Prompt]:
     """Read and fully validate exported prompts. Raises one PromptError listing every problem."""
     if len(text.encode("utf-8")) > MAX_IMPORT_BYTES:
@@ -252,18 +269,9 @@ def parse_bundle(text: str) -> dict[str, Prompt]:
     problems: list[str] = []
     out: dict[str, Prompt] = {}
     for name, entry in data.items():
-        if not NAME_RE.match(name):
-            problems.append(f"{name!r}: use lowercase letters, numbers and dashes (max 32)")
-        elif not isinstance(entry, dict):
-            problems.append(f"{name}: must be a [{name}] table")
-        elif extra := sorted(set(entry) - BUNDLE_KEYS):
-            problems.append(f"{name}: unknown key {', '.join(extra)}")
-        elif not isinstance(entry.get("template"), str) or not entry["template"].strip():
-            problems.append(f"{name}: needs a non-empty template")
-        elif not isinstance(entry.get("description", ""), str):
-            problems.append(f"{name}: description must be text")
-        elif len(entry.get("description", "").strip().splitlines()) > 1:
-            problems.append(f"{name}: description must be one line")
+        problem = _bundle_problem(name, entry)
+        if problem:
+            problems.append(problem)
         else:
             description = entry.get("description", "").strip() or "Your prompt"
             out[name] = Prompt(name, description, entry["template"].strip())
