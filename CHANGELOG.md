@@ -9,6 +9,12 @@ All notable changes are listed here. The format follows
 ### Added
 - `@docstring` saved prompt: `kunji @docstring -f utils.py` returns your code with docstrings and
   comments added in the language's usual style, with the logic left untouched.
+- More currency symbols for `display.currency`: BRL (`R$`), CNY (`CN¥`), KRW (`₩`), IDR (`Rp`),
+  AUD (`A$`), CAD (`C$`), CHF, SGD (`S$`), AED, PKR (`Rs`), BDT (`৳`), NGN (`₦`), TRY (`₺`) and
+  RUB (`₽`). CHF, AED, `Rp` and `Rs` are followed by a space (`CHF 2.00`). Other codes still show
+  as `SEK 2.00`. JPY, KRW and IDR now show amounts of 1 or more without decimals (`¥300`).
+- Troubleshooting page: what to do when kunji finds no OS keychain (environment variables,
+  making them permanent, checking with `kunji doctor`).
 - **`@grammar` saved prompt.** `kunji @grammar "their going to the market tomorow"` returns the
   text with spelling and grammar fixed, keeping your meaning and tone, and nothing else. It is
   listed by `kunji prompts`.
@@ -27,6 +33,12 @@ All notable changes are listed here. The format follows
   run. `kunji doctor` shows the proxy used for HTTPS
   requests and where it came from, with passwords hidden (`user:****@host`), as do
   `kunji config get/show` and error messages.
+- **Fireworks AI provider.** Add it with `kunji keys add fireworks` (key from `FIREWORKS_API_KEY`
+  or the Fireworks dashboard). It uses Fireworks' OpenAI-compatible API. Model names look like
+  `accounts/fireworks/models/<model>`, for example
+  `kunji chat -m fireworks:accounts/fireworks/models/glm-5p3-flash`. Prices for Fireworks models are
+  not taken from OpenRouter's list, so costs show as unknown until you set them under
+  `[pricing."fireworks:<model>"]`.
 - **Perplexity provider.** Add it with `kunji keys add perplexity` (key from `PERPLEXITY_API_KEY`
   or the Perplexity API console). It uses Perplexity's OpenAI-compatible Orchestrator API
   (`https://api.perplexity.ai/orchestrator/v1`), and `kunji models perplexity` lists the models
@@ -73,6 +85,8 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- Relative times in `kunji keys list` no longer crash on a timestamp without a time zone, such
+  as an `added` setting in a hand-edited `config.toml`. They show `—`, like any other invalid timestamp.
 - `kunji upgrade` and `kunji upgrade --check` now look for a new version even when
   `updates.check` is `false`. Before, they said "You're on the latest version" without checking.
   The setting still turns off the daily background check and the update notice.
