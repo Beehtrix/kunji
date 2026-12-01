@@ -13,6 +13,11 @@ All notable changes are listed here. The format follows
   estimate. Window sizes come from OpenRouter's list (cached with the prices; no extra request),
   or set your own with `[context_limits] "provider:model" = 200000`. No known size, no warning.
   `/new` resets it.
+- **Configurable request timeouts.** `network.timeout` (default 180 s) sets how long kunji waits
+  for a provider's reply, so slow local models such as a big Ollama model can finish, or a short value
+  can make kunji fail fast. `network.connect_timeout` (default 10 s) sets the connection wait.
+  When a request times out, the error tells you which setting to raise. Example:
+  `kunji config set network.timeout 600`.
 - Costs now account for cached input. kunji reads cached token counts from OpenAI-style and
   Anthropic answers, and reasoning token counts from OpenAI-style answers (Anthropic does not
   report them), and prices cached input at the model's cached rate when one is known (from

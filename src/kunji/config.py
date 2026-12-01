@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import os
 import tempfile
 import tomllib
@@ -22,7 +23,7 @@ DEFAULTS: dict[str, Any] = {
     "display": {"currency": "USD", "usd_rate": 1.0, "max_width": 100},
     "budget": {"daily": {}},
     "updates": {"check": True},
-    "network": {"catalog": True, "max_retry_wait": 10},
+    "network": {"catalog": True, "max_retry_wait": 10, "timeout": 180, "connect_timeout": 10},
     "cloud": {"url": "", "checkin": True},
     "providers": {},
     "custom_providers": {},
@@ -122,6 +123,31 @@ class ConfigError(Exception):
     pass
 
 
+TIMEOUT_KEYS = {"network.timeout": 180.0, "network.connect_timeout": 10.0}
+
+
+MAX_TIMEOUT_SECONDS = 86400.0  # one day; larger values are rejected by the socket layer anyway
+
+
+def _positive_seconds(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        seconds = float(value)
+    except (OverflowError, ValueError, TypeError):  # e.g. an int too large for a float
+        return None
+    return seconds if math.isfinite(seconds) and 0 < seconds <= MAX_TIMEOUT_SECONDS else None
+
+
+def validate_setting(key: str, value: Any) -> None:
+    """Raise ConfigError if `value` is not acceptable for `key` (only checked for some keys)."""
+    if key in TIMEOUT_KEYS and _positive_seconds(value) is None:
+        raise ConfigError(
+            f"{key} must be a positive number of seconds, at most {MAX_TIMEOUT_SECONDS:g} "
+            f"(got {value!r})."
+        )
+
+
 class Config:
     def __init__(self, data: dict[str, Any], path: Path):
         self.data = data
@@ -176,6 +202,11 @@ class Config:
             return max(40, int(self.get("display.max_width", 100)))
         except (TypeError, ValueError):
             return 100
+
+    def timeout_seconds(self, key: str) -> float:
+        """A network timeout in seconds; an invalid value in config.toml means the default."""
+        parsed = _positive_seconds(self.get(key))
+        return parsed if parsed is not None else TIMEOUT_KEYS[key]
 
     def provider_entry(self, provider_id: str) -> dict[str, Any]:
         entry = self.data.setdefault("providers", {}).get(provider_id)

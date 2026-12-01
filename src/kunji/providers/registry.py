@@ -9,7 +9,12 @@ import httpx
 from kunji.config import Config
 from kunji.keystore import get_key
 from kunji.providers.anthropic import AnthropicProvider
-from kunji.providers.base import Provider, ProviderError, ProviderSpec
+from kunji.providers.base import (
+    Provider,
+    ProviderError,
+    ProviderSpec,
+    timeout_from_config,
+)
 from kunji.providers.openai_compat import OpenAICompatProvider
 
 BUILTIN: dict[str, ProviderSpec] = {
@@ -188,6 +193,7 @@ def make_provider(
     spec: ProviderSpec,
     api_key: str | None = None,
     transport: httpx.BaseTransport | None = None,
+    cfg: Config | None = None,
 ) -> Provider:
     if api_key is None and spec.needs_key:
         api_key, _ = key_for(spec)
@@ -197,4 +203,5 @@ def make_provider(
                 hint=f"Add one with: kunji keys add {spec.id}",
             )
     cls = AnthropicProvider if spec.kind == "anthropic" else OpenAICompatProvider
-    return cls(spec, api_key, transport=transport)
+    timeout = timeout_from_config(cfg) if cfg is not None else None
+    return cls(spec, api_key, transport=transport, timeout=timeout)
