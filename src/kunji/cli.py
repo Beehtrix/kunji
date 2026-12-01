@@ -1037,7 +1037,7 @@ def _csv_text(value: object) -> str:
     leading whitespace followed by one of those (some importers trim first).
     """
     text = str(value)
-    if text[:1] in ("\t", "\r") or text.lstrip(" \t\r\n")[:1] in ("=", "+", "-", "@"):
+    if text[:1] in ("\t", "\r") or text.lstrip()[:1] in ("=", "+", "-", "@"):
         return "'" + text
     return text
 

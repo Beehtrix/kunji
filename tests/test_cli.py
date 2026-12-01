@@ -368,7 +368,7 @@ def test_usage_csv_empty_has_header_only():
 
 @pytest.mark.parametrize(
     "prefix",
-    ["=", "+", "-", "@", "\t", "\r", "\t=", " =", "\r=", " \t+", "\n-", "  @"],
+    ["=", "+", "-", "@", "\t", "\r", "\t=", " =", "\r=", " \t+", "\n-", "  @", "\x0c=", "\u00a0="],
 )
 @pytest.mark.parametrize("field", ["provider", "model"])
 def test_usage_csv_blocks_formulas(field, prefix):
