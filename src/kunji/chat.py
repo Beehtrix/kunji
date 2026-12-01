@@ -650,9 +650,12 @@ class ChatSession:
         if self.edit_draft and self.edit_draft[0] is removed[0]:
             base = self.edit_draft[1]  # reopen the draft from the failed resend
         try:
-            edited = editor.edit_text(base)
+            edited = editor.edit_text(base, original=original)
         except editor.EditorError as exc:
             error(str(exc), "Set $VISUAL or $EDITOR to your editor, e.g. export EDITOR=nano")
+            return
+        except KeyboardInterrupt:
+            hint("  Edit cancelled.")
             return
         if edited is None:
             hint("  No changes, nothing sent.")
@@ -661,8 +664,12 @@ class ChatSession:
         del self.messages[index:]
         self.forget_token_count()
         self.send(edited, title=edited)
-        if len(self.messages) == index:  # the send failed and dropped the message
+        if len(self.messages) <= index + 1:
+            # The send failed, or was stopped before any answer arrived. Put the old turn back
+            # so memory matches the saved chat, and keep the edit as a draft.
+            del self.messages[index:]
             self.messages.extend(removed)
+            self.forget_token_count()
             self.edit_draft = (removed[0], edited)
             hint("  Your edit is kept. Run /edit to reopen it.")
 
