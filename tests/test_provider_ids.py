@@ -60,9 +60,5 @@ def test_builtin_ids_are_valid_format():
         assert valid_provider_id(pid)
 
 
-@pytest.mark.xfail(
-    reason="regex uses '$', which also matches before a trailing newline",
-    strict=True,
-)
 def test_rejects_trailing_newline():
     assert not valid_provider_id("proxy\n")

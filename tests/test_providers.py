@@ -381,7 +381,8 @@ def test_fireworks_builtin_listed_in_cli():
     assert spec.env_vars == ("FIREWORKS_API_KEY",)
     assert spec.key_url == "https://app.fireworks.ai/settings/users/api-keys"
     result = CliRunner().invoke(app, ["providers"])
-    assert result.exit_code == 0 and "Fireworks AI" in result.output
+    assert result.exit_code == 0
+    assert "Fireworks AI" in result.output
 
 
 def test_fireworks_models_and_stream_use_openai_path_and_bearer_auth():
@@ -554,6 +555,23 @@ def test_resolve_ref_empty_ref_uses_default_model():
     cfg.set("default_model", "ollama:qwen2.5:7b")
     spec, model = resolve_ref(cfg, None)
     assert (spec.id, model) == ("ollama", "qwen2.5:7b")
+
+
+@pytest.mark.parametrize("ref", ["", " ", "\t\n"])
+def test_resolve_ref_blank_ref_uses_default_model(ref):
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:qwen2.5:7b")
+    spec, model = resolve_ref(cfg, ref)
+    assert (spec.id, model) == ("ollama", "qwen2.5:7b")
+
+
+@pytest.mark.parametrize("ref", [None, "", "  "])
+def test_resolve_ref_blank_default_model_is_unset(ref):
+    cfg = Config.load()
+    cfg.set("default_model", "  ")
+    with pytest.raises(ProviderError) as info:
+        resolve_ref(cfg, ref)
+    assert info.value.message == "No model selected yet."
 
 
 def test_resolve_ref_empty_ref_without_default_model():
