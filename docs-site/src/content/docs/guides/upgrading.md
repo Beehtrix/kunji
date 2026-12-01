@@ -37,7 +37,7 @@ When a new version is out, kunji shows one line when it starts:
 The menu also gets an **Upgrade kunji** item. kunji checks PyPI at most once a day in the
 background, so startup never waits for the internet.
 
-Turn notices off:
+Turn the background check and notices off (`kunji upgrade` still checks when you run it):
 
 ```bash
 kunji config set updates.check false

@@ -12,7 +12,7 @@ import pyperclip
 from rich.live import Live
 from rich.text import Text
 
-from kunji import attachments, checkin, history, prompts, usage
+from kunji import attachments, checkin, history, prompts, upgrade, usage
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
@@ -250,7 +250,7 @@ class ChatSession:
                 f"  Saved as chat {self.record.id}. Continue later: kunji chat --resume "
                 f"{self.record.id}"
             )
-        latest = checkin.cached_update_notice()
+        latest = upgrade.available(self.cfg)
         if latest:
             hint(f"  kunji {latest} is available — upgrade: kunji upgrade")
 
