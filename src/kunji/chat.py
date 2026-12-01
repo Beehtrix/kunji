@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import shutil
 import time
-from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
 import pyperclip
+from rich.cells import cell_len
 from rich.live import Live
 from rich.text import Text
 
@@ -53,6 +54,22 @@ def meta_line(result: TurnResult, cfg: Config) -> Text:
     return Text("  " + " · ".join(parts), style="k.dim")
 
 
+def answer_meta(result: TurnResult) -> dict:
+    """What is saved with an answer. Cost is in USD, as in the usage ledger."""
+    meta: dict = {
+        "model": result.ref,
+        "input_tokens": result.usage.input_tokens,
+        "output_tokens": result.usage.output_tokens,
+        "cost_usd": result.cost_usd,
+        "elapsed": round(result.elapsed, 2),
+    }
+    if result.usage.estimated:
+        meta["estimated"] = True
+    if result.interrupted:
+        meta["interrupted"] = True
+    return meta
+
+
 CONTEXT_WARN_AT = 0.75
 
 
@@ -94,6 +111,16 @@ def configured_refs(cfg: Config) -> list[str]:
     return list(dict.fromkeys(refs))
 
 
+def _shorten_middle(text: str, room: int) -> str:
+    """Fit text into `room` cells by replacing the middle with an ellipsis."""
+    if cell_len(text) <= room:
+        return text
+    room = max(room, 3)
+    head = room // 2
+    tail = room - 1 - head
+    return text[:head] + "…" + (text[len(text) - tail :] if tail else "")
+
+
 class ChatSession:
     def __init__(
         self,
@@ -114,7 +141,7 @@ class ChatSession:
         self.record = resume
         self.resumed = resume is not None
         self.messages: list[Message] = [
-            Message(m["role"], m["content"])
+            Message(m["role"], m["content"], m.get("meta"))
             for m in (resume.messages if resume else [])
             if m.get("role") in ("user", "assistant") and m.get("content")
         ]
@@ -142,13 +169,32 @@ class ChatSession:
     def ref(self) -> str:
         return f"{self.spec.id}:{self.model}"
 
-    def toolbar(self) -> str:
+    def toolbar(self, width: int | None = None) -> str:
         today = fmt_money(self.cfg, usage.spent_today_usd())
         status = usage.check_budget(self.cfg, self.spec.id)
         budget = ""
         if status.state != "none":
             budget = f" / {fmt_money(self.cfg, None, display_amount=status.limit)}"
-        return f" {self.ref}  ·  today {today}{budget}  ·  /help"
+        # Lowest priority first: /help goes, then today's spend. The model and pending files stay.
+        help_part, today_part = "/help", f"today {today}{budget}"
+        files = ""
+        if self.pending:
+            n = len(self.pending)
+            files = f"\U0001f4ce {n} file{'' if n == 1 else 's'}"
+        if width is None:
+            width = shutil.get_terminal_size().columns
+        ref = self.ref
+        for keep in ((today_part, help_part), (today_part,), ()):
+            parts = [ref, *keep, *([files] if files else [])]
+            if files and keep:
+                parts = [ref, *keep[:1], files, *keep[1:]]
+            line = " " + "  ·  ".join(parts)
+            if cell_len(line) <= width:
+                return line
+        # Still too wide with everything optional dropped: shorten the model name in the middle,
+        # keeping the provider prefix and the end of the model id.
+        room = width - (cell_len(line) - cell_len(ref))
+        return line.replace(ref, _shorten_middle(ref, room), 1)
 
     def header(self) -> None:
         _, source = key_for(self.spec)
@@ -348,7 +394,7 @@ class ChatSession:
                 title or (text if text.strip() else f"Files: {names}")
             )
         if result.text:
-            self.messages.append(Message("assistant", result.text))
+            self.messages.append(Message("assistant", result.text, answer_meta(result)))
             self.console.print(Capped(answer(result.text)))
             self.save()
         if result.usage.estimated or not result.usage.input_tokens:
@@ -405,7 +451,10 @@ class ChatSession:
             self.record = history.new_record(self.ref, self.system)
         self.record.model = self.ref
         self.record.system = self.system
-        self.record.messages = [asdict(m) for m in self.messages]
+        self.record.messages = [
+            {"role": m.role, "content": m.content, **({"meta": m.meta} if m.meta else {})}
+            for m in self.messages
+        ]
         try:
             history.save(self.record)
         except OSError as exc:
