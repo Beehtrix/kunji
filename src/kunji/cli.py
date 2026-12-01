@@ -616,10 +616,12 @@ def keys_add(
 @keys_app.command("list")
 def keys_list(
     show_all: bool = typer.Option(False, "--all", "-a", help="Include providers without keys."),
+    as_json: bool = typer.Option(False, "--json", help="Print JSON for scripts (keys masked)."),
 ) -> None:
     """Show which providers have keys (keys are masked)."""
     cfg = load_config()
     rows = []
+    providers = []
     default_pid = str(cfg.get("default_model") or "").split(":", 1)[0]
     selected = None
     for pid, spec in all_specs(cfg).items():
@@ -634,6 +636,17 @@ def keys_list(
             where = source.replace("env:", "") if source.startswith("env:") else "keychain"
         else:
             state, where = "MISSING", "—"
+        if as_json:
+            providers.append(
+                {
+                    "id": pid,
+                    "name": spec.name,
+                    "key_source": source if key and spec.needs_key else "none",
+                    "default_model": entry.get("default_model"),
+                    "key": mask(key) if key and spec.needs_key else None,
+                }
+            )
+            continue
         if pid == default_pid:
             selected = len(rows)
         rows.append(
@@ -646,6 +659,9 @@ def keys_list(
                 status_text(state),
             ]
         )
+    if as_json:
+        print(json.dumps({"providers": providers}, indent=2, allow_nan=False))
+        return
     console.print(
         ResponsiveTable(
             [

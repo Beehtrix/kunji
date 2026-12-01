@@ -99,6 +99,7 @@ Chats are stored only on your computer. Stop saving with
 | `kunji models openai --json` | Same list as JSON for scripts (prices in USD per 1M tokens, `null` when unknown) |
 | `kunji use anthropic:claude-sonnet-4-5` | Set your default model (`kunji use` on its own shows the current one) |
 | `kunji keys list` | Providers with keys (keys are always masked) |
+| `kunji keys list --json` | Same list as JSON for scripts: `id`, `name`, `key_source` (`keychain`, `env:NAME` or `none`), `default_model` and the masked `key` (`null` when there is none). The full key is never printed. Add `--all` to include providers without keys |
 | `kunji keys test` | Check every key still works |
 | `kunji keys remove groq` | Delete a key and its settings |
 | `kunji providers` | All supported providers |

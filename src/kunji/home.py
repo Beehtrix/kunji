@@ -398,7 +398,7 @@ class Home:
         if action == "add":
             self.run_safely(self._keys_add)
         elif action == "list":
-            self.run_safely(cli.keys_list, True)
+            self.run_safely(cli.keys_list, True, as_json=False)
         elif action == "test":
             self.run_safely(cli.keys_test, None)
         elif action == "remove":

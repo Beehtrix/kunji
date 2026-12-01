@@ -125,7 +125,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `kunji history` | Saved chats; `search`, `show`, `export`, `delete` |
 | `kunji compare "…" -m a -m b` | Same prompt to several models, side by side |
 | `kunji keys add [provider]` | Add or replace a key (verified, then saved to the keychain) |
-| `kunji keys list` / `test` / `remove` | Manage keys (always masked) |
+| `kunji keys list` / `test` / `remove` | Manage keys (always masked); `keys list --json` for scripts |
 | `kunji models [provider]` | Live model list with prices |
 | `kunji use provider:model` | Set your default model |
 | `kunji providers` | Supported providers; `providers add` for custom servers |
