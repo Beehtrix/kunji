@@ -101,6 +101,7 @@ Chats are stored only on your computer. Stop saving with
 | --- | --- |
 | `kunji usage` | Tokens and cost per model for the last 7 days (`-d 30` for a month) |
 | `kunji usage --json` | Same data as JSON for scripts; costs are numeric USD (`-d 30 --json` works too) |
+| `kunji usage --csv` | One row per request for spreadsheets: ISO 8601 local time, provider, model, tokens, `cost_usd`, cost in your display currency, `estimated`. Unknown prices leave the cost cells empty. Example: `kunji usage --csv -d 30 > ai-costs.csv` (not combinable with `--json`) |
 | `kunji budget set openai 2` | Daily limit for one provider (warns at 80%, stops at 100%) |
 | `kunji budget set all 5` | Daily limit across all providers |
 | `kunji budget show` | Today's spend against each limit |
