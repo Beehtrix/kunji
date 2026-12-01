@@ -328,6 +328,33 @@ def test_deleted_text_is_not_left_in_the_index():
 
 
 @needs_fts
+def test_text_dropped_by_a_save_is_not_left_in_the_index():
+    record = chat("Undo me", "a question", f"the {SECRET} phrase")
+    history.search("question")
+    assert _leftovers()
+    record.messages = record.messages[:1]  # what /undo or /edit does: a save with a message gone
+    history.save(record)
+    assert not _leftovers()
+    assert ids_of(history.search("question")) == {record.id}
+    assert not history.search(SECRET)
+
+
+@needs_fts
+def test_plain_append_does_not_rewrite_the_index(monkeypatch):
+    record = chat("Grow", "a question")
+    history.search("question")
+    erased = []
+    monkeypatch.setattr(history_index, "_erase", lambda conn: erased.append(1))
+    record.messages.append({"role": "assistant", "content": "an answer"})
+    history.save(record)
+    assert not erased
+    assert ids_of(history.search("answer")) == {record.id}
+    record.messages[-1]["content"] = "changed"
+    history.save(record)
+    assert erased
+
+
+@needs_fts
 def test_pruned_text_is_not_left_in_the_index():
     old = chat("Old", f"the {SECRET} phrase")
     chat("New", "ordinary words")

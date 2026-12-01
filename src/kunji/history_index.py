@@ -104,10 +104,19 @@ def _body(messages: list[dict]) -> str:
     return "\n".join(str(m.get("content", "")) for m in messages)
 
 
-def _put(conn: sqlite3.Connection, stem: str, stat: os.stat_result, record: Any) -> None:
+def _put(conn: sqlite3.Connection, stem: str, stat: os.stat_result, record: Any) -> bool:
+    """Index one chat. True if text that was indexed before is gone from the new version.
+
+    A save that only adds messages keeps every old term in the new row, so nothing is lost
+    and nothing needs erasing. A save that drops or changes text (/edit, /undo) does.
+    """
+    title, body = fold(record.title), fold(_body(record.messages))
+    removed = False
     row = conn.execute("SELECT rowid FROM files WHERE id = ?", (stem,)).fetchone()
     if row:
         rowid = row[0]
+        old = conn.execute("SELECT title, body FROM chats WHERE rowid = ?", (rowid,)).fetchone()
+        removed = old is not None and (old[0] != title or not body.startswith(old[1]))
         conn.execute("DELETE FROM chats WHERE rowid = ?", (rowid,))
         conn.execute(
             "UPDATE files SET mtime_ns = ?, size = ?, updated = ? WHERE rowid = ?",
@@ -121,8 +130,9 @@ def _put(conn: sqlite3.Connection, stem: str, stat: os.stat_result, record: Any)
         rowid = cur.lastrowid
     conn.execute(
         "INSERT INTO chats (rowid, title, body) VALUES (?, ?, ?)",
-        (rowid, fold(record.title), fold(_body(record.messages))),
+        (rowid, title, body),
     )
+    return removed
 
 
 def _forget(conn: sqlite3.Connection, stems: list[str]) -> bool:
@@ -176,8 +186,7 @@ def sync(conn: sqlite3.Connection, folder: Path, read: Callable[[Path], Any]) ->
             if record is None:
                 erase = _forget(conn, [stem]) or erase  # unreadable: same as the plain scan
             else:
-                erase = erase or stem in known
-                _put(conn, stem, on_disk[stem], record)
+                erase = _put(conn, stem, on_disk[stem], record) or erase
         if erase:
             _erase(conn)
         conn.execute("COMMIT")
@@ -195,9 +204,11 @@ def upsert(conn: sqlite3.Connection, path: Path, read: Callable[[Path], Any]) ->
     conn.execute("BEGIN IMMEDIATE")
     try:
         if record is None:
-            _forget(conn, [path.stem])
+            erase = _forget(conn, [path.stem])
         else:
-            _put(conn, path.stem, stat, record)
+            erase = _put(conn, path.stem, stat, record)
+        if erase:
+            _erase(conn)  # a full rewrite: only when text was removed, not on a plain append
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
