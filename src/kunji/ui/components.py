@@ -25,7 +25,7 @@ from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
 
-from kunji.ui.theme import get_console, get_err_console
+from kunji.ui.theme import get_console, get_err_console, palette
 
 DEFAULT_MAX_WIDTH = 100
 NARROW = 56
@@ -437,7 +437,7 @@ class StreamView:
 
 
 def answer(markdown_text: str) -> RenderableType:
-    return Padding(Markdown(markdown_text, code_theme="monokai"), (0, 0, 0, 2))
+    return Padding(Markdown(markdown_text, code_theme=palette().code_theme), (0, 0, 0, 2))
 
 
 # One-line messages ------------------------------------------------------------
