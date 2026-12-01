@@ -8,6 +8,7 @@ build/
 dist/
 *.spec.bak
 .pytest_cache/
+.hypothesis/
 .ruff_cache/
 .coverage
 htmlcov/

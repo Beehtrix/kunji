@@ -62,6 +62,8 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- Streamed answers no longer break when the text contains a Unicode line separator (such as U+2028
+  or U+0085). The stream reader cut the reply at that character and the rest was lost or garbled.
 - `kunji config set context_limits.openai:gpt-4.1 100000` now takes effect. The model name's
   dot split the setting into the wrong place, so the override was saved but ignored. Dotted
   model names also work with `config get` and `config unset`, and in

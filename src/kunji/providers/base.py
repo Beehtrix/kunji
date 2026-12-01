@@ -257,9 +257,35 @@ def _extract_error_message(body: str) -> str:
     return body.strip()[:300]
 
 
+def _iter_sse_lines(response: httpx.Response) -> Iterator[str]:
+    """Split a stream into lines on CRLF, LF or a bare CR only, as the SSE spec requires.
+
+    `httpx.Response.iter_lines()` also splits on U+2028, U+0085, form feed and similar
+    characters, which can legally appear inside a JSON payload and would cut it in two.
+    """
+    buf = ""
+    for text in response.iter_text():
+        buf += text
+        start = 0
+        n = len(buf)
+        while True:
+            i = start
+            while i < n and buf[i] not in "\r\n":
+                i += 1
+            if i >= n:
+                break
+            if buf[i] == "\r" and i + 1 == n:
+                break  # a following "\n" may arrive in the next chunk
+            yield buf[start:i]
+            start = i + 2 if buf[i] == "\r" and buf[i + 1] == "\n" else i + 1
+        buf = buf[start:]
+    if buf:
+        yield buf.removesuffix("\r")
+
+
 def iter_sse_data(response: httpx.Response) -> Iterator[str]:
     """Yield the payload of each `data:` line in a server-sent-events stream."""
-    for raw in response.iter_lines():
+    for raw in _iter_sse_lines(response):
         line = raw.strip()
         if not line or line.startswith(":"):
             continue
