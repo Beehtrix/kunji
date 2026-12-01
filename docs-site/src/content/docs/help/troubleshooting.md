@@ -107,10 +107,63 @@ The model name is wrong or not available to your account. List real names with
 Add one with `kunji keys add <provider>`, or set the provider's
 [environment variable](/docs/reference/environment-variables/).
 
-### `No secure OS keychain is available`
+### `No secure OS keychain is available` or `No OS keychain found`
 
-Common on Linux servers without a desktop. Install GNOME Keyring or KWallet, or use
-environment variables like `OPENAI_API_KEY`.
+kunji stores keys in your OS keychain. Headless Linux, servers, containers and often WSL
+have none. `kunji doctor` then shows:
+
+```text
+! No OS keychain found  use environment variables for keys
+```
+
+The simplest fix is to give kunji the key through an environment variable instead. On
+Linux with a desktop you can also install a keyring. Both are below.
+
+**Use an environment variable.** kunji reads these names, first match wins:
+
+- The provider's own variable: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`,
+  `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`,
+  `TOGETHER_API_KEY`, `DEEPINFRA_API_KEY`. Gemini accepts `GEMINI_API_KEY` or
+  `GOOGLE_API_KEY`.
+- `KUNJI_<PROVIDER>_API_KEY` for any provider: the provider id in capitals, with `-` turned
+  into `_`. Examples: `KUNJI_GROQ_API_KEY`, `KUNJI_LAB_API_KEY`. A custom server added with
+  `kunji providers add` has no variable of its own, so this is the one to use for it.
+
+Environment variables win over the keychain. Try one for a single run:
+
+```bash
+GROQ_API_KEY=your-key kunji doctor
+```
+
+`kunji doctor` still prints `No OS keychain found`, but the provider now shows up, and
+`kunji keys list` shows the variable name under Source. To make it permanent, add the line
+to your shell's startup file, then open a new terminal:
+
+```bash
+echo 'export GROQ_API_KEY=your-key' >> ~/.bashrc
+```
+
+The file is plain text, so keep it private (`chmod 600 ~/.bashrc` if others can read your
+home folder). Never commit it. If you log in through a login shell (for example over SSH)
+and the key is missing, make sure `~/.bash_profile` loads `~/.bashrc`. It does if it
+contains `source ~/.bashrc`. Other shells use their own file, such as `~/.zshrc`.
+
+`kunji keys add` can't save a key without a keychain, so you don't need it on such a
+system.
+
+**Check the result.** Run `kunji doctor`. Under providers you should see the one you set.
+`kunji keys test` sends a small request to confirm the key is accepted.
+
+**Install a keyring (Linux with a desktop).** Install a Secret Service provider such as
+GNOME Keyring or KWallet, log in to the desktop so it is unlocked, then run `kunji doctor`.
+When the `Keychain:` line shows a ✓ (for example `✓ Keychain: <backend>`), `kunji keys add <provider>`
+works. A ✗ after the backend name means the keychain was found but saving a key failed.
+This route and WSL are not covered by the tests below.
+
+*Tested on:* Amazon Linux 2023 in a container, as root, with Python 3.11 and kunji 0.1.4.
+There was no keychain. The environment variable steps above, including `~/.bashrc` with
+`bash -ic` and `bash -lc`, behaved as described. A keyring could not be installed there
+(no package access), so that part is untested.
 
 ### `Could not reach Ollama`
 
