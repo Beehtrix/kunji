@@ -171,3 +171,67 @@ def test_usage_json_clamps_days_and_skips_non_finite_costs():
     assert data["days"] == 1
     assert data["models"][0]["cost_usd"] is None
     assert data["totals"]["cost_usd"] is None
+
+
+def test_models_json_applies_search_limit_and_prices(monkeypatch):
+    import json
+
+    import kunji.cli as cli_module
+    from kunji.config import Config
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"id": "gpt-a"}, {"id": "gpt-b"}, {"id": "o1"}]})
+
+    real = cli_module.make_provider
+    monkeypatch.setattr(
+        cli_module,
+        "make_provider",
+        lambda spec, **kw: real(
+            spec, api_key="sk-test-123456789", transport=httpx.MockTransport(handler)
+        ),
+    )
+    cfg = Config.load()
+    cfg.set("pricing", {"openai:gpt-a": {"input": 1.5, "output": 6}})
+    cfg.save()
+
+    result = runner.invoke(app, ["models", "openai", "--json", "--search", "gpt"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == [
+        {
+            "id": "gpt-a",
+            "input_usd_per_1m": 1.5,
+            "output_usd_per_1m": 6.0,
+            "price_source": "your config",
+        },
+        {"id": "gpt-b", "input_usd_per_1m": None, "output_usd_per_1m": None, "price_source": None},
+    ]
+
+    limited = runner.invoke(app, ["models", "openai", "--json", "--limit", "1"])
+    assert [m["id"] for m in json.loads(limited.output)] == ["gpt-a"]
+
+
+def test_models_json_nulls_non_finite_prices(monkeypatch):
+    import json
+
+    import kunji.cli as cli_module
+    from kunji.config import Config
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"id": "gpt-a"}]})
+
+    real = cli_module.make_provider
+    monkeypatch.setattr(
+        cli_module,
+        "make_provider",
+        lambda spec, **kw: real(
+            spec, api_key="sk-test-123456789", transport=httpx.MockTransport(handler)
+        ),
+    )
+    cfg = Config.load()
+    cfg.set("pricing", {"openai:gpt-a": {"input": float("inf"), "output": 6}})
+    cfg.save()
+
+    result = runner.invoke(app, ["models", "openai", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)[0]["input_usd_per_1m"] is None

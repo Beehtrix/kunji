@@ -87,6 +87,7 @@ Chats are stored only on your computer. Stop saving with
 | --- | --- |
 | `kunji compare "Explain recursion" -m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile` | Same prompt, several models; shows the fastest and cheapest |
 | `kunji models openai` | List a provider's models with prices |
+| `kunji models openai --json` | Same list as JSON for scripts (prices in USD per 1M tokens, `null` when unknown) |
 | `kunji use anthropic:claude-sonnet-4-5` | Set your default model |
 | `kunji keys list` | Providers with keys (keys are always masked) |
 | `kunji keys test` | Check every key still works |
