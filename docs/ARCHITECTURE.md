@@ -7,7 +7,7 @@ src/kunji/
 ├── compare.py          Parallel multi-model compare
 ├── engine.py           One turn: stream → measure → price → record; fallback chain
 ├── providers/
-│   ├── base.py         ProviderSpec, Message, Usage, StreamEvent, ProviderError, SSE helper
+│   ├── base.py         ProviderSpec, Message (+ ImagePart), Usage, StreamEvent, ProviderError, SSE helper
 │   ├── openai_compat.py  Any OpenAI-compatible API (most providers, Ollama, custom)
 │   ├── anthropic.py    Anthropic Messages API
 │   └── registry.py     Built-in providers, custom servers, "provider:model" refs

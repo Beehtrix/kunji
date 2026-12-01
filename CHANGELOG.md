@@ -7,6 +7,16 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Image attachments for vision models.** `/file screenshot.png` in chat and
+  `kunji ask -f screenshot.png "what's wrong here?"` (also `kunji @review -f ...`) now send PNG,
+  JPEG, WebP and GIF images to models that can see them (OpenAI, Anthropic, Gemini and the other
+  OpenAI-compatible providers). The file type is read from the file itself, not its name. Images
+  can be up to 5 MB each (10 per message, 15 MB together); bigger ones are refused with their
+  size rather than resized. If the model is known not to accept images, kunji says so before
+  sending; if a provider refuses an image, you get a plain explanation with its message. Saved
+  chats keep only the image's name, type, size and a checksum, never the picture. When you
+  resume such a chat, the old images are not sent again (attach them again if the model needs
+  to see them). Image tokens are counted by the provider, so the cost line stays right.
 - **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
   `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
   save and close, the last question and its answer are replaced and the edited message is sent.

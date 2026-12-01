@@ -45,6 +45,13 @@ kunji history delete 3fa2c1
 kunji history delete --all             # asks before deleting everything
 ```
 
+## Chats with images
+
+A saved chat keeps the name, type, size and a SHA-256 checksum of each image you attached, never
+the picture itself. When you resume that chat, kunji shows a note and does **not** send the
+images again; the model is told an image was there but can't see it. Attach it again with
+`/file` if it needs to look at it.
+
 ## Turn history off
 
 ```bash

@@ -47,7 +47,7 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
   `@explain`, `@review`, `@fix`, `@summarize`, `@translate`, `@grammar`, `@tests`, `@docstring` — or make your own.
 - **Chat history.** Every chat is saved on your computer. Continue with `kunji chat -c`,
   search with `kunji history search`.
-- **Attach files.** `/file app.py` in chat, or `kunji ask -f app.py "what does this do?"`.
+- **Attach files and images.** `/file app.py` in chat, or `kunji ask -f app.py "what does this do?"`. Screenshots work too with vision models: `kunji ask -f error.png "what's wrong?"`.
 - **Menu or commands.** Run `kunji` for an arrow-key menu that stays open until you exit;
   every action is also a command for scripts.
 - **Looks professional.** Minimal monochrome design, responsive to any terminal size.
@@ -144,7 +144,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `/models [filter]` | List models of the current provider |
 | `/cost` | Session and today's cost |
 | `/tokens` | Size of the conversation and the next message's input cost |
-| `/file path` | Attach a text file to your next message (tab completes paths) |
+| `/file path` | Attach a text file or an image (PNG/JPEG/WebP/GIF) to your next message (tab completes paths) |
 | `@name text` | Use a saved prompt, e.g. `@explain this error` |
 | `/prompts` · `/history` | List saved prompts · recent chats |
 | `/system …` | Set the system prompt |
