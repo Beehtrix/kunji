@@ -40,8 +40,11 @@ def test_shimmer_uses_only_theme_greys_and_moves():
 
 
 def test_shimmer_is_a_pure_function_of_time():
-    assert shimmer_text("Thinking…", 0.4).spans == shimmer_text("Thinking…", 0.4).spans
-    assert shimmer_text("Thinking…", 0.4).spans == shimmer_text("Thinking…", 0.4 + 1.8).spans
+    first = shimmer_text("Thinking…", 0.4).spans
+    second = shimmer_text("Thinking…", 0.4).spans
+    assert first == second
+    later = shimmer_text("Thinking…", 0.4 + 1.8).spans
+    assert first == later
 
 
 def test_view_text_unchanged_and_styles_vary_in_a_terminal():
