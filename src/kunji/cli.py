@@ -1031,9 +1031,15 @@ def _usage_json(days: int, rows: list[ledger.Row], today_usd: float) -> dict:
 
 
 def _csv_text(value: object) -> str:
-    """Stop spreadsheets from running a cell that starts with =, +, - or @ as a formula."""
+    """Stop spreadsheets from running a cell as a formula.
+
+    Guards values starting with =, +, - or @, a tab or carriage return, or
+    leading whitespace followed by one of those (some importers trim first).
+    """
     text = str(value)
-    return "'" + text if text[:1] in ("=", "+", "-", "@") else text
+    if text[:1] in ("\t", "\r") or text.lstrip(" \t\r\n")[:1] in ("=", "+", "-", "@"):
+        return "'" + text
+    return text
 
 
 def _usage_csv(days: int, cfg: Config) -> bytes:

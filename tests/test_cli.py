@@ -366,7 +366,10 @@ def test_usage_csv_empty_has_header_only():
     assert len(rows) == 1
 
 
-@pytest.mark.parametrize("prefix", ["=", "+", "-", "@"])
+@pytest.mark.parametrize(
+    "prefix",
+    ["=", "+", "-", "@", "\t", "\r", "\t=", " =", "\r=", " \t+", "\n-", "  @"],
+)
 @pytest.mark.parametrize("field", ["provider", "model"])
 def test_usage_csv_blocks_formulas(field, prefix):
     from kunji import usage
