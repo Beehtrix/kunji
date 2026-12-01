@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- More currency symbols for `display.currency`: BRL (`R$`), CNY (`CN¥`), KRW (`₩`), IDR (`Rp`),
+  AUD (`A$`), CAD (`C$`), CHF, SGD (`S$`), AED, PKR (`Rs`), BDT (`৳`), NGN (`₦`), TRY (`₺`) and
+  RUB (`₽`). CHF, AED, `Rp` and `Rs` are followed by a space (`CHF 2.00`). Other codes still show
+  as `SEK 2.00`. JPY, KRW and IDR now show amounts of 1 or more without decimals (`¥300`).
 - `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
   `kunji --version` is unchanged. The bug report template asks for it.
 - **Proxy support.** `network.proxy` sends kunji's own requests (providers, price lists, update
