@@ -127,3 +127,24 @@ def test_editor_nonzero_exit(monkeypatch, editor_env):
     _fake_editor(monkeypatch, "x", returncode=1)
     with pytest.raises(editor.EditorError):
         editor.edit_text("hi")
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_editor_unmatched_quote_is_editor_error(monkeypatch, platform):
+    monkeypatch.setattr("kunji.editor.sys.platform", platform)
+    monkeypatch.delenv("VISUAL", raising=False)
+    monkeypatch.setenv("EDITOR", 'code "unclosed')
+    with pytest.raises(editor.EditorError):
+        editor.editor_command()
+
+
+def test_edit_failed_send_keeps_edited_draft(console_at, monkeypatch, editor_env):
+    console_at(120)
+    seen = _fake_editor(monkeypatch, "new q")
+    session = _session([])
+    session.send = lambda text, **kw: None  # the resend fails
+    session.command("/edit")
+    assert [m.content for m in session.messages] == ["old q", "old a"]
+    seen = _fake_editor(monkeypatch, None)
+    session.command("/edit")
+    assert seen["before"] == "new q"

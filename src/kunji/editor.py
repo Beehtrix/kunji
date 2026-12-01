@@ -25,14 +25,14 @@ def editor_command() -> list[str]:
         value = os.environ.get(var, "").strip()
         if not value:
             continue
-        if windows:
-            # Non-POSIX splitting keeps backslashes in paths; quotes are stripped by hand.
-            parts = [p.strip('"') for p in shlex.split(value, posix=False)]
-        else:
-            try:
+        try:
+            if windows:
+                # Non-POSIX splitting keeps backslashes in paths; quotes are stripped by hand.
+                parts = [p.strip('"') for p in shlex.split(value, posix=False)]
+            else:
                 parts = shlex.split(value)
-            except ValueError as exc:
-                raise EditorError(f"${var} is not valid: {exc}") from exc
+        except ValueError as exc:
+            raise EditorError(f"${var} is not valid: {exc}") from exc
         if parts:
             return parts
     if windows:

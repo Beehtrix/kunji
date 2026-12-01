@@ -126,6 +126,8 @@ class ChatSession:
         self.turns = 0
         self.warned_budget: set[str] = set()
         self.warned_context: set[str] = set()
+        # (original, edited) from a /edit whose resend failed, so the next /edit reopens the draft.
+        self.edit_draft: tuple[str, str] | None = None
         # Real size of the conversation after the last answer, and how many messages it covered.
         self.known_tokens: int | None = None
         self.known_messages = 0
@@ -571,19 +573,26 @@ class ChatSession:
             hint("  Nothing to edit yet.")
             return
         removed = self.messages[index:]
+        original = removed[0].content
+        base = original
+        if self.edit_draft and self.edit_draft[0] == original:
+            base = self.edit_draft[1]  # reopen the draft from the failed resend
         try:
-            edited = editor.edit_text(removed[0].content)
+            edited = editor.edit_text(base)
         except editor.EditorError as exc:
             error(str(exc), "Set $VISUAL or $EDITOR to your editor, e.g. export EDITOR=nano")
             return
         if edited is None:
             hint("  No changes, nothing sent.")
             return
+        self.edit_draft = None
         del self.messages[index:]
         self.forget_token_count()
         self.send(edited, title=edited)
         if len(self.messages) == index:  # the send failed and dropped the message
             self.messages.extend(removed)
+            self.edit_draft = (original, edited)
+            hint("  Your edit is kept. Run /edit to reopen it.")
 
     def cmd_copy(self, _: str) -> None:
         for message in reversed(self.messages):
