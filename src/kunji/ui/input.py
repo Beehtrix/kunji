@@ -9,6 +9,7 @@ import questionary
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion, PathCompleter
 from prompt_toolkit.document import Document
+from prompt_toolkit.filters import is_searching
 from prompt_toolkit.history import FileHistory, InMemoryHistory
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.styles import Style
@@ -105,7 +106,9 @@ class SlashCompleter(Completer):
 def _bindings() -> KeyBindings:
     kb = KeyBindings()
 
-    @kb.add("enter")
+    # While Ctrl+R search is active, Enter must reach prompt_toolkit's own search binding
+    # (it puts the match in the input instead of sending it), so this binding steps aside.
+    @kb.add("enter", filter=~is_searching)
     def _submit(event):
         buf = event.current_buffer
         state = buf.complete_state

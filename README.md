@@ -151,6 +151,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `/copy` | Copy the latest assistant response to the clipboard |
 | `/exit` · `/quit` · `/q` | Leave the chat |
 | `enter` · `alt+enter` / `ctrl+j` | Send · new line |
+| `ctrl+r` | Search earlier messages (Enter puts the match in the input) |
 | `ctrl+c` · `ctrl+d` | Stop the reply · quit |
 
 ## Providers

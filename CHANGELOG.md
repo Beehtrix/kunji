@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Ctrl+R searches your earlier messages.** Press `Ctrl+R` in a chat, type part of a message you
+  sent before and press Enter to put it back in the input (Enter again sends it). Multi-line
+  messages come back whole. Searching also works in a `--no-history` chat, over that chat's
+  messages only. Enter used to do nothing while a search was open; it now accepts the match.
 - **Pending files show in the chat toolbar.** After `/file app.py` the bottom toolbar reads
   `📎 1 file` (or `📎 2 files`) until the next message sends them. On narrow terminals `/help` and
   then today's spend are dropped first, so the model and the file count stay visible. A model name that still does not fit is shortened
