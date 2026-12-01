@@ -1045,3 +1045,14 @@ def test_compare_json_unknown_provider_is_an_error_entry(monkeypatch):
     assert result.exit_code == 0
     entry = json.loads(result.output)["models"][0]
     assert entry["ok"] is False and entry["error"]
+
+
+def test_keys_list_survives_naive_added_timestamp():
+    from kunji.config import config_path
+
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('[providers.ollama]\nadded = "2025-01-01T10:00:00"\n', encoding="utf-8")
+    result = runner.invoke(app, ["keys", "list"])
+    assert result.exit_code == 0, result.output
+    assert "ollama" in result.output
