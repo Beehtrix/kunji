@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`@grammar` saved prompt.** `kunji @grammar "their going to the market tomorow"` returns the
+  text with spelling and grammar fixed, keeping your meaning and tone, and nothing else. It is
+  listed by `kunji prompts`.
 - `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
   `kunji --version` is unchanged. The bug report template asks for it.
 - **Proxy support.** `network.proxy` sends kunji's own requests (providers, price lists, update
