@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
+  `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
+  save and close, the last question and its answer are replaced and the edited message is sent.
+  If you leave the file unchanged or empty, nothing happens.
 - **`@grammar` saved prompt.** `kunji @grammar "their going to the market tomorow"` returns the
   text with spelling and grammar fixed, keeping your meaning and tone, and nothing else. It is
   listed by `kunji prompts`.

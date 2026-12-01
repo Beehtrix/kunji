@@ -12,7 +12,7 @@ import pyperclip
 from rich.live import Live
 from rich.text import Text
 
-from kunji import attachments, checkin, history, prompts, upgrade, usage
+from kunji import attachments, checkin, editor, history, prompts, upgrade, usage
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
@@ -416,6 +416,7 @@ class ChatSession:
         "/system": "cmd_system",
         "/cost": "cmd_cost",
         "/retry": "cmd_retry",
+        "/edit": "cmd_edit",
         "/copy": "cmd_copy",
         "/clear": "cmd_clear",
         "/save": "cmd_save",
@@ -560,6 +561,29 @@ class ChatSession:
             self.forget_token_count()
         if self.messages and self.messages[-1].role == "user":
             self.send(self.messages[-1].content, already_added=True)
+
+    def cmd_edit(self, _: str) -> None:
+        index = next(
+            (i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].role == "user"),
+            None,
+        )
+        if index is None:
+            hint("  Nothing to edit yet.")
+            return
+        removed = self.messages[index:]
+        try:
+            edited = editor.edit_text(removed[0].content)
+        except editor.EditorError as exc:
+            error(str(exc), "Set $VISUAL or $EDITOR to your editor, e.g. export EDITOR=nano")
+            return
+        if edited is None:
+            hint("  No changes, nothing sent.")
+            return
+        del self.messages[index:]
+        self.forget_token_count()
+        self.send(edited, title=edited)
+        if len(self.messages) == index:  # the send failed and dropped the message
+            self.messages.extend(removed)
 
     def cmd_copy(self, _: str) -> None:
         for message in reversed(self.messages):

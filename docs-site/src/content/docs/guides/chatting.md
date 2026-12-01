@@ -43,6 +43,7 @@ Type `/` to see them all. The most useful ones:
 | `@explain …` | Use a saved prompt ([more](/docs/guides/saved-prompts/)) |
 | `/cost` | What this chat and today have cost |
 | `/retry` | Get a new answer to your last message |
+| `/edit` | Edit your last message in `$VISUAL` or `$EDITOR` and resend it |
 | `/new` | Start a fresh conversation |
 | `/save notes.md` | Export the chat as Markdown |
 
