@@ -1088,6 +1088,72 @@ def _usage_csv(days: int, cfg: Config) -> bytes:
     return buf.getvalue().encode("utf-8")
 
 
+BAR_WIDTH = 20
+
+
+def _usage_bar(value: float, peak: float) -> str:
+    """Bar of ▇ blocks scaled to the busiest day; any non-zero day gets at least one block."""
+    if value <= 0 or peak <= 0:
+        return ""
+    return "▇" * max(1, round(BAR_WIDTH * value / peak))
+
+
+def _usage_by_day(days: int) -> None:
+    cfg = load_config()
+    rows_data = ledger.daily(days)
+    costs = [r.cost_usd for r in rows_data]
+    # With no known prices at all, scale the bar by request count instead.
+    by_cost = any(c > 0 for c in costs)
+    peak = max(costs) if by_cost else max((r.requests for r in rows_data), default=0)
+
+    def bar(r) -> str:
+        if not by_cost:
+            return _usage_bar(r.requests, peak)
+        # Free or unpriced days still show one block so they differ from empty days.
+        return _usage_bar(r.cost_usd, peak) or ("▇" if r.requests > 0 else "")
+
+    rows = [
+        [
+            r.day.isoformat(),
+            f"{r.requests:,}",
+            f"{r.input_tokens + r.output_tokens:,}",
+            fmt_money(cfg, r.cost_usd) + (" +?" if r.unknown_cost else ""),
+            Text(bar(r), style="k.accent"),
+        ]
+        for r in rows_data
+    ]
+    get_console().print(
+        ResponsiveTable(
+            [
+                Column("Date", min_width=10),
+                Column("Requests", priority=2, min_width=8, justify="right"),
+                Column("Tokens", priority=3, min_width=8, justify="right"),
+                Column("Cost", min_width=8, justify="right"),
+                Column("Trend", priority=5, min_width=BAR_WIDTH),
+            ],
+            rows,
+            title=f"Usage by day · last {days} day{'s' if days != 1 else ''}",
+            empty="No usage yet.",
+        )
+    )
+    total = sum(costs)
+    get_console().print(
+        Strip(
+            [
+                ("Total", fmt_money(cfg, total), 0),
+                ("Today", fmt_money(cfg, ledger.spent_today_usd()), 1),
+                ("Requests", f"{sum(r.requests for r in rows_data):,}", 2),
+            ],
+            title="Totals",
+        )
+    )
+    if any(r.unknown_cost for r in rows_data):
+        hint(
+            "  +? = some requests had no known price. Set one: "
+            'kunji config set pricing."provider:model" ... (see docs/CONFIG.md)'
+        )
+
+
 @app.command("usage")
 def usage_cmd(
     days: int = typer.Option(7, "--days", "-d", help="How many days to include."),
@@ -1095,9 +1161,17 @@ def usage_cmd(
     as_csv: bool = typer.Option(
         False, "--csv", help="Print one CSV row per request for spreadsheets."
     ),
+    by: str = typer.Option("model", "--by", help="Group rows by 'model' or by 'day'."),
 ) -> None:
-    """Tokens and cost per model (tracked locally, never uploaded)."""
+    """Tokens and cost per model or per day (tracked locally, never uploaded)."""
     days = max(days, 1)
+    by = by.strip().lower()
+    if by not in ("model", "day"):
+        error(f"Unknown --by value '{by}'.", "Use --by model or --by day.")
+        raise typer.Exit(2)
+    if by == "day" and (as_json or as_csv):
+        error("--by day works with the table only, not --json or --csv.")
+        raise typer.Exit(2)
     if as_csv and as_json:
         error("Use either --csv or --json, not both.")
         raise typer.Exit(2)
@@ -1105,6 +1179,9 @@ def usage_cmd(
         sys.stdout.flush()
         sys.stdout.buffer.write(_usage_csv(days, load_config()))
         sys.stdout.buffer.flush()
+        return
+    if by == "day":
+        _usage_by_day(days)
         return
     rows_data = ledger.summary(days)
     if as_json:

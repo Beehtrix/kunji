@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections import defaultdict
 from dataclasses import dataclass
@@ -102,6 +103,39 @@ def summary(days: int = 7) -> list[Row]:
         else:
             row.cost_usd += float(item["cost"])
     return sorted(rows.values(), key=lambda r: (-r.cost_usd, r.provider, r.model))
+
+
+@dataclass
+class DayRow:
+    day: date
+    requests: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    unknown_cost: int = 0
+
+
+def daily(days: int = 7) -> list[DayRow]:
+    """One row per local calendar day in the window, oldest first, zero days included."""
+    today = date.today()
+    first = today - timedelta(days=max(days, 1) - 1)
+    rows = {
+        first + timedelta(days=i): DayRow(first + timedelta(days=i)) for i in range(max(days, 1))
+    }
+    for item in entries(start_of_day(first)):
+        row = rows.get(datetime.fromtimestamp(float(item.get("ts", 0))).date())
+        if row is None:
+            continue
+        row.requests += 1
+        row.input_tokens += int(item.get("in") or 0)
+        row.output_tokens += int(item.get("out") or 0)
+        cost = item.get("cost")
+        # A missing or non-finite cost counts as unknown, like a missing price.
+        if cost is None or not math.isfinite(float(cost)):
+            row.unknown_cost += 1
+        else:
+            row.cost_usd += float(cost)
+    return list(rows.values())
 
 
 @dataclass
