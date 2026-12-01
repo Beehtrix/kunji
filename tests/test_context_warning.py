@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from kunji import catalog
+from kunji import catalog, checkin
 from kunji.catalog import Catalog
 from kunji.chat import ChatSession, fmt_tokens
 from kunji.config import Config, cache_dir
@@ -26,6 +26,12 @@ OPENROUTER_DATA = {
         {"id": "x/zero-context", "context_length": 0, "pricing": {"prompt": "0"}},
     ]
 }
+
+
+@pytest.fixture(autouse=True)
+def _no_update_check(monkeypatch):
+    # ChatSession starts a PyPI update check in a background thread; keep it off the network.
+    monkeypatch.setattr(checkin, "check_updates_in_background", lambda cfg: None)
 
 
 def _write_openrouter(blob_extra, age=0):
