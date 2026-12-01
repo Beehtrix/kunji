@@ -110,23 +110,34 @@ class Hit:
     match: tuple[int, int] | None = None  # where the search text sits in `snippet`, to highlight
 
 
+def _find(text: str, needle: str) -> tuple[int, int] | None:
+    """Where lower-case `needle` sits in `text` (any case), as positions in `text` itself.
+
+    Lower-casing can change a text's length (`İ` becomes two characters), so positions found in
+    the lower-cased copy are mapped back to the original characters.
+    """
+    lowered = text.lower()
+    pos = lowered.find(needle)
+    if pos == -1:
+        return None
+    if len(lowered) == len(text):
+        return pos, pos + len(needle)
+    owner: list[int] = []  # for each lower-cased character, the original character it came from
+    for i, char in enumerate(text):
+        owner.extend([i] * len(char.lower()))
+    return owner[pos], owner[pos + len(needle) - 1] + 1
+
+
 def _match(record: ChatRecord, needle: str) -> Hit | None:
     """The first place `needle` (already lower case) occurs in a chat: its title, else a message."""
-    if needle in record.title.lower():
-        pos = record.title.lower().find(needle)
-        return Hit(record, record.title, (pos, pos + len(needle)))
+    if span := _find(record.title, needle):
+        return Hit(record, record.title, span)
     for m in record.messages:
         content = str(m.get("content", ""))
-        pos = content.lower().find(needle)
-        if pos != -1:
-            start = max(0, pos - 30)
-            snippet = (
-                ("…" if start else "")
-                + " ".join(content[start : pos + len(needle) + 40].split())
-                + "…"
-            )
-            at = snippet.lower().find(needle)
-            return Hit(record, snippet, (at, at + len(needle)) if at != -1 else None)
+        if span := _find(content, needle):
+            start = max(0, span[0] - 30)
+            snippet = ("…" if start else "") + " ".join(content[start : span[1] + 40].split()) + "…"
+            return Hit(record, snippet, _find(snippet, needle))
     return None
 
 
@@ -186,7 +197,7 @@ def _index_update(path: Path, record: ChatRecord) -> None:
         return
     try:
         with closing(history_index.connect()) as conn:
-            history_index.upsert(conn, path, record)
+            history_index.upsert(conn, path, _read)
     except (sqlite3.Error, OSError) as exc:
         if isinstance(exc, sqlite3.Error):
             _index_failed(exc)

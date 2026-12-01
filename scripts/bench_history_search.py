@@ -78,9 +78,10 @@ def main() -> None:
                 history.drop_index()
             for label, q in queries.items():
                 times = []
-                for _ in range(1):
-                    secs, found = timed(lambda q=q: history.search(q))
-                    times.append(secs)
+                if indexed:
+                    history.drop_index()  # every cold search builds the index from scratch
+                secs, found = timed(lambda q=q: history.search(q))
+                times.append(secs)
                 tag = "cold" if indexed else "scan"
                 line.append(f"{label} {tag} {times[0] * 1000:8.1f} ms ({found} hits)")
             if indexed:

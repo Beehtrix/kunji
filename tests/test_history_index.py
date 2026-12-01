@@ -34,6 +34,8 @@ def corpus() -> dict[str, history.ChatRecord]:
         "quote": chat("Quotes", 'He said "hello" to the *world* - NEAR AND OR NOT done'),
         "uni": chat("Café notes", "Visit the café on Rue Cler. ÉCOLE too."),
         "multi": chat("Spaces", "double  space and\nnew line"),
+        "turk": chat("İstanbul trip", "Flying to İstanbul and İZMİR soon"),
+        "nul": chat("Nul", "before\x00after the break"),
     }
 
 
@@ -64,6 +66,14 @@ QUERIES = [
     "col:python",
     "title:python",
     "^python",
+    "İstan",
+    "istanbul",
+    "i̇stan",
+    "izmir",
+    "mir soon",
+    "after",
+    "before after",
+    "re\x00af",
 ]
 
 
@@ -269,7 +279,7 @@ def test_blank_search():
 
 
 def test_match_expression_quotes_everything():
-    assert history_index.match_expression('a "b" NEAR') == '"a ""b"" NEAR"'
+    assert history_index.match_expression('a "b" NEAR') == '"a ""b"" near"'
 
 
 def test_cli_search_prints_the_match():
@@ -277,3 +287,75 @@ def test_cli_search_prints_the_match():
     result = runner.invoke(app, ["history", "search", "brown"])
     assert result.exit_code == 0
     assert "brown" in result.output
+
+
+@needs_fts
+def test_upsert_indexes_the_file_content_not_the_callers_copy():
+    stale = chat("One", "alpha")
+    history.search("alpha")
+    path = history.chats_dir() / f"{stale.id}.json"
+    newer = history.ChatRecord(
+        **{**stale.__dict__, "messages": [{"role": "user", "content": "gamma"}]}
+    )
+    path.write_text(json.dumps(newer.__dict__), encoding="utf-8")
+    with closing(history_index.connect()) as conn:
+        history_index.upsert(conn, path, history._read)
+    assert ids_of(history.search("gamma")) == {stale.id}
+    assert not history.search("alpha")
+
+
+SECRET = "qjxkvwzb"
+SECRET_PIECES = [SECRET[i : i + 3].encode() for i in range(len(SECRET) - 2)]
+
+
+def _leftovers() -> list[bytes]:
+    """Pieces of the secret still in the index file, found by reading its raw bytes."""
+    with closing(sqlite3.connect(history_index.index_path())) as conn:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    raw = history_index.index_path().read_bytes()
+    return [piece for piece in SECRET_PIECES if piece in raw]
+
+
+@needs_fts
+def test_deleted_text_is_not_left_in_the_index():
+    keep = chat("Keep", "ordinary words")
+    gone = chat("Gone", f"the {SECRET} phrase")
+    history.search("ordinary")
+    assert _leftovers()
+    history.delete(gone.id)
+    assert not _leftovers()
+    assert ids_of(history.search("ordinary")) == {keep.id}
+
+
+@needs_fts
+def test_pruned_text_is_not_left_in_the_index():
+    old = chat("Old", f"the {SECRET} phrase")
+    chat("New", "ordinary words")
+    history.search("ordinary")
+    path = history.chats_dir() / f"{old.id}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["updated"] = 1.0
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert history.prune(history.older_than(86400.0)).deleted == 1
+    assert not _leftovers()
+
+
+@pytest.mark.parametrize(
+    ("text", "needle", "shown"),
+    [
+        ("İABC", "abc", "ABC"),
+        ("xİİabc", "abc", "abc"),
+        ("ÉCOLE", "école", "ÉCOLE"),
+        ("plain Text", "text", "Text"),
+    ],
+)
+def test_highlight_lands_on_the_matching_letters(text, needle, shown):
+    span = history._find(text, needle)
+    assert span and text[slice(*span)] == shown
+    hit = history._match(
+        history.ChatRecord(
+            id="a", model="m", title="t", messages=[{"role": "user", "content": text}]
+        ),
+        needle,
+    )
+    assert hit and hit.match and hit.snippet[slice(*hit.match)] == shown

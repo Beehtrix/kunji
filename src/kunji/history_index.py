@@ -92,6 +92,14 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+def fold(text: str) -> str:
+    """Text as it is indexed and searched: lower case (as the plain scan does), no NULs.
+
+    The trigram tokenizer stops reading at a NUL, so each NUL becomes a space.
+    """
+    return text.lower().replace("\x00", " ")
+
+
 def _body(messages: list[dict]) -> str:
     return "\n".join(str(m.get("content", "")) for m in messages)
 
@@ -113,16 +121,29 @@ def _put(conn: sqlite3.Connection, stem: str, stat: os.stat_result, record: Any)
         rowid = cur.lastrowid
     conn.execute(
         "INSERT INTO chats (rowid, title, body) VALUES (?, ?, ?)",
-        (rowid, record.title, _body(record.messages)),
+        (rowid, fold(record.title), fold(_body(record.messages))),
     )
 
 
-def _forget(conn: sqlite3.Connection, stems: list[str]) -> None:
+def _forget(conn: sqlite3.Connection, stems: list[str]) -> bool:
+    """Remove chats from the index. True if anything was removed."""
+    removed = False
     for stem in stems:
         row = conn.execute("SELECT rowid FROM files WHERE id = ?", (stem,)).fetchone()
         if row:
             conn.execute("DELETE FROM chats WHERE rowid = ?", (row[0],))
             conn.execute("DELETE FROM files WHERE rowid = ?", (row[0],))
+            removed = True
+    return removed
+
+
+def _erase(conn: sqlite3.Connection) -> None:
+    """Make FTS5 rewrite its segments so deleted chat text is not left in old blocks.
+
+    `secure_delete` only wipes pages SQLite frees. FTS5 keeps deleted terms in old segments until
+    they are merged, and 'optimize' merges them all (the pages it frees are then wiped).
+    """
+    conn.execute("INSERT INTO chats(chats) VALUES ('optimize')")
 
 
 def sync(conn: sqlite3.Connection, folder: Path, read: Callable[[Path], Any]) -> int:
@@ -149,13 +170,16 @@ def sync(conn: sqlite3.Connection, folder: Path, read: Callable[[Path], Any]) ->
         return 0
     conn.execute("BEGIN IMMEDIATE")
     try:
-        _forget(conn, gone)
+        erase = _forget(conn, gone)
         for stem in todo:
             record = read(folder / f"{stem}.json")
             if record is None:
-                _forget(conn, [stem])  # unreadable: not searchable, same as the plain scan
+                erase = _forget(conn, [stem]) or erase  # unreadable: same as the plain scan
             else:
+                erase = erase or stem in known
                 _put(conn, stem, on_disk[stem], record)
+        if erase:
+            _erase(conn)
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -163,10 +187,17 @@ def sync(conn: sqlite3.Connection, folder: Path, read: Callable[[Path], Any]) ->
     return len(gone) + len(todo)
 
 
-def upsert(conn: sqlite3.Connection, path: Path, record: Any) -> None:
+def upsert(conn: sqlite3.Connection, path: Path, read: Callable[[Path], Any]) -> None:
+    """Index what is in the file now. The stats are taken before reading, so if the file changes
+    in between, the stored stats are older than the text and the next sync indexes it again."""
+    stat = path.stat()
+    record = read(path)
     conn.execute("BEGIN IMMEDIATE")
     try:
-        _put(conn, path.stem, path.stat(), record)
+        if record is None:
+            _forget(conn, [path.stem])
+        else:
+            _put(conn, path.stem, stat, record)
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -176,7 +207,8 @@ def upsert(conn: sqlite3.Connection, path: Path, record: Any) -> None:
 def forget(conn: sqlite3.Connection, stems: list[str]) -> None:
     conn.execute("BEGIN IMMEDIATE")
     try:
-        _forget(conn, stems)
+        if _forget(conn, stems):
+            _erase(conn)
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -185,7 +217,7 @@ def forget(conn: sqlite3.Connection, stems: list[str]) -> None:
 
 def match_expression(needle: str) -> str:
     """The text as one quoted FTS5 phrase, so `"`, `*`, `-`, NEAR, AND... are plain characters."""
-    return '"' + needle.replace('"', '""') + '"'
+    return '"' + fold(needle).replace('"', '""') + '"'
 
 
 def candidates(conn: sqlite3.Connection, needle: str) -> Iterator[str]:
