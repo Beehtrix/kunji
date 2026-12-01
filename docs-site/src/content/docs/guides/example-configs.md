@@ -10,8 +10,10 @@ to the ones you use. Find the file with `kunji config path`. Every setting is ex
 [Configuration](/docs/reference/configuration/).
 
 API keys are never stored in `config.toml`. Add them with `kunji keys add <provider>`.
-After editing, run `kunji doctor` to check the setup. A missing key or an Ollama that is not
-running shows up there; that is expected until you finish setting them up.
+After editing, run `kunji doctor` for a general health check. It does not confirm that every
+model in your fallback chain has a key or that Ollama is running. Use `kunji keys list` to see
+which providers have keys, `kunji keys test` to check that the keys work, and a short test chat
+to check Ollama.
 
 ## Free only
 
@@ -65,7 +67,7 @@ catalog = false
 ```
 
 With the price list off, models that are not in kunji's built-in prices show an unknown cost.
-Turning off the update check only stops the notices; you can still run `kunji upgrade`.
+Turning off `updates.check` stops the daily check and the update notices.
 
 ## Power user
 
