@@ -19,6 +19,8 @@ CHIP_FG = "#0b0b0b"
 CHIP_BG = "#ececec"
 MUTED_BG = "#333333"
 MUTED_FG = "#f0f0f0"
+# Greys for the moving highlight on "Thinking…": resting text, then the band edge, then its core.
+SHIMMER = (DIM, "#b4b4b4", CHIP_BG)
 
 THEME = Theme(
     {

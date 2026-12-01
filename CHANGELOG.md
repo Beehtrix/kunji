@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **"Thinking…" shimmers while you wait.** A soft light band moves across the word using
+  three greys from the theme, about one pass every two seconds, drawn on the existing refresh.
+  It is off when `NO_COLOR` is set, when output is not a terminal, and with the new
+  `display.motion = false` setting (default `true`).
 - **Pending files show in the chat toolbar.** After `/file app.py` the bottom toolbar reads
   `📎 1 file` (or `📎 2 files`) until the next message sends them. On narrow terminals `/help` and
   then today's spend are dropped first, so the model and the file count stay visible. A model name that still does not fit is shortened

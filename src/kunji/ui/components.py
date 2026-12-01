@@ -25,7 +25,7 @@ from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
 
-from kunji.ui.theme import get_console, get_err_console
+from kunji.ui.theme import SHIMMER, get_console, get_err_console
 
 DEFAULT_MAX_WIDTH = 100
 NARROW = 56
@@ -405,15 +405,50 @@ class Tail:
             yield Segment.line()
 
 
+SHIMMER_PERIOD = 1.8  # seconds for the light band to cross the word and come back around
+
+
+def shimmer_text(text: str, now: float, period: float = SHIMMER_PERIOD) -> Text:
+    """`text` with a soft light band (about 3 letters wide) sliding left to right.
+
+    A pure function of `now`: the same time always gives the same styles, and the characters
+    never change. The band starts and ends just outside the word so it glides in and out.
+    """
+    out = Text()
+    reach = len(text) + 4  # 2 cells of lead-in and 2 of lead-out
+    centre = (now % period) / period * reach - 2
+    for i, char in enumerate(text):
+        distance = abs(i - centre)
+        grey = SHIMMER[2] if distance < 0.75 else SHIMMER[1] if distance < 1.75 else SHIMMER[0]
+        out.append(char, style=grey)
+    return out
+
+
 class StreamView:
     """What you see while a model is answering."""
 
-    def __init__(self, label: str = "Thinking"):
+    def __init__(
+        self,
+        label: str = "Thinking",
+        motion: bool = True,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.motion = motion  # display.motion; False keeps the label still
+        self.clock = clock
         self.text = ""
         self.label = label
         self.countdown: int | None = None  # seconds left while waiting out a rate limit
-        self.started = time.monotonic()
+        self.started = clock()
         self.spinner = Spinner("dots", style="k.accent")
+
+    def _shimmers(self, console: Console) -> bool:
+        """Off for display.motion = false, NO_COLOR, pipes and terminals without colour."""
+        return (
+            self.motion
+            and console.is_terminal
+            and not console.no_color
+            and console.color_system is not None
+        )
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
         if not self.text:
@@ -426,10 +461,14 @@ class StreamView:
                     style="k.warn",
                 )
             else:
-                line = Text.assemble(
-                    (f"{self.label}… {fmt_elapsed(time.monotonic() - self.started)}", "k.dim"),
-                    ("   ctrl+c to stop", "k.dim"),
-                )
+                now = self.clock()
+                elapsed = f" {fmt_elapsed(now - self.started)}"
+                if self._shimmers(console):
+                    word: Text = shimmer_text(f"{self.label}…", now)
+                    word.append(elapsed, style="k.dim")
+                else:
+                    word = Text(f"{self.label}…{elapsed}", style="k.dim")
+                line = Text.assemble(word, ("   ctrl+c to stop", "k.dim"))
             grid.add_row(self.spinner, line)
             yield grid
             return

@@ -415,7 +415,7 @@ class ChatSession:
     def _answer_with_fallback(self) -> TurnResult | None:
         chain = fallback_chain(self.cfg, self.spec, self.model)
         for index, (spec, model) in enumerate(chain):
-            view = StreamView()
+            view = StreamView(motion=self.cfg.motion)
             if index:  # the first model was checked in send(); fallbacks may have smaller windows
                 self.warn_context(spec, model)
             try:

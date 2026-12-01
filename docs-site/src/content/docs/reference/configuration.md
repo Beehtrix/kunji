@@ -32,6 +32,7 @@ kunji config unset chat.system_prompt      # back to the default
 | `display.currency` | `USD` | Currency for costs: `USD`, `INR`, `EUR`, `GBP`, `JPY`, `BRL`, `CNY`, `KRW`, `IDR`, `AUD`, `CAD`, `CHF`, `SGD`, `AED`, `PKR`, `BDT`, `NGN`, `TRY`, `RUB` (with symbols) or any code |
 | `display.usd_rate` | `1.0` | How many units of your currency per 1 US dollar |
 | `display.max_width` | `100` | Widest that kunji draws content, in columns |
+| `display.motion` | `true` | A soft light moves across "Thinking…" while you wait. `false` keeps it still. Also off when `NO_COLOR` is set or output is not a terminal |
 | `context_limits.<provider:model>` | — | Context window in tokens, for the chat warning at 75% |
 | `budget.daily.<provider>` | — | Daily limit for one provider, in your currency |
 | `budget.daily.all` | — | Daily limit for all providers together |
@@ -55,6 +56,7 @@ history = true
 currency = "INR"
 usd_rate = 84
 max_width = 100
+motion = true
 
 [budget.daily]
 all = 400
