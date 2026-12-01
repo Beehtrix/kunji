@@ -25,9 +25,10 @@ body:
   - type: textarea
     id: doctor
     attributes:
-      label: Output of `kunji doctor --json` and `kunji version`
+      label: Output of `kunji --version --verbose` and `kunji doctor --json`
       description: >-
-        Run `kunji doctor --json`. It hides API keys, replaces your home folder with `~` and
+        Run `kunji --version --verbose` (prints the kunji, Python and OS versions) and
+        `kunji doctor --json`. It hides API keys, replaces your home folder with `~` and
         removes IP addresses, so it is safe to paste.
       render: text
   - type: input

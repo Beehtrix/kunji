@@ -23,6 +23,73 @@ def test_version_flag():
     assert result.exit_code == 0 and __version__ in result.output
 
 
+def test_version_plain_is_one_line():
+    result = runner.invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert result.output == f"kunji {__version__}\n"
+
+
+@pytest.mark.parametrize("args", [["--version", "--verbose"], ["--verbose", "--version"]])
+def test_version_verbose_any_order(args, monkeypatch):
+    import platform
+
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr(platform, "release", lambda: "6.8.0")
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(platform, "python_version", lambda: "3.12.4")
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0
+    assert result.output == f"kunji {__version__}\nPython 3.12.4 · Linux 6.8.0 (x86_64)\n"
+
+
+def test_system_summary_windows_11(monkeypatch):
+    import platform
+
+    from kunji.cli import system_summary
+
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    monkeypatch.setattr(platform, "release", lambda: "10")
+    monkeypatch.setattr(platform, "version", lambda: "10.0.22631")
+    monkeypatch.setattr(platform, "win32_edition", lambda: "Professional")
+    monkeypatch.setattr(platform, "machine", lambda: "AMD64")
+    monkeypatch.setattr(platform, "python_version", lambda: "3.12.4")
+    assert system_summary() == "Python 3.12.4 · Windows 11 (AMD64)"
+
+
+def test_system_summary_windows_server_is_not_11(monkeypatch):
+    import platform
+
+    from kunji.cli import system_summary
+
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    monkeypatch.setattr(platform, "release", lambda: "2025Server")
+    monkeypatch.setattr(platform, "version", lambda: "10.0.26100")
+    monkeypatch.setattr(platform, "win32_edition", lambda: "ServerStandard")
+    monkeypatch.setattr(platform, "machine", lambda: "AMD64")
+    monkeypatch.setattr(platform, "python_version", lambda: "3.12.4")
+    assert system_summary() == "Python 3.12.4 · Windows 2025Server (AMD64)"
+
+
+def test_system_summary_windows_server_release_10(monkeypatch):
+    import platform
+
+    from kunji.cli import system_summary
+
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    monkeypatch.setattr(platform, "release", lambda: "10")
+    monkeypatch.setattr(platform, "version", lambda: "10.0.26100")
+    monkeypatch.setattr(platform, "win32_edition", lambda: "ServerDatacenter")
+    monkeypatch.setattr(platform, "machine", lambda: "AMD64")
+    monkeypatch.setattr(platform, "python_version", lambda: "3.12.4")
+    assert system_summary() == "Python 3.12.4 · Windows Server (AMD64)"
+
+
+def test_verbose_alone_is_harmless():
+    result = runner.invoke(app, ["--verbose"])
+    assert result.exit_code == 0
+    assert "Python 3" not in result.output
+
+
 def test_welcome_when_nothing_configured():
     result = runner.invoke(app, [])
     assert result.exit_code == 0

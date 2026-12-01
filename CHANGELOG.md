@@ -7,6 +7,8 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
+  `kunji --version` is unchanged. The bug report template asks for it.
 - **Proxy support.** `network.proxy` sends kunji's own requests (providers, price lists, update
   check) through an HTTP or HTTPS proxy, for example
   `kunji config set network.proxy http://proxy.example.com:8080`. It does not apply to
