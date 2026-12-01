@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import contextlib
+import csv
+import io
 import json
 import math
 import os
@@ -21,7 +23,7 @@ from rich.text import Text
 
 from kunji import __version__, checkin, keystore
 from kunji import usage as ledger
-from kunji.catalog import Catalog, fmt_money, refresh
+from kunji.catalog import Catalog, fmt_money, refresh, to_display
 from kunji.config import DEFAULTS, Config, ConfigError, coerce, config_path, data_dir
 from kunji.keystore import KeyStoreError, mask
 from kunji.providers import Message, ProviderError, make_provider, resolve_ref
@@ -1034,13 +1036,73 @@ def _usage_json(days: int, rows: list[ledger.Row], today_usd: float) -> dict:
     }
 
 
+def _csv_text(value: object) -> str:
+    """Stop spreadsheets from running a cell as a formula.
+
+    Guards values starting with =, +, - or @, a tab or carriage return, or
+    leading whitespace followed by one of those (some importers trim first).
+    """
+    text = str(value)
+    if text[:1] in ("\t", "\r") or text.lstrip()[:1] in ("=", "+", "-", "@"):
+        return "'" + text
+    return text
+
+
+def _usage_csv(days: int, cfg: Config) -> bytes:
+    currency = str(cfg.get("display.currency", "USD")).upper()
+    buf = io.StringIO(newline="")
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow(
+        [
+            "time",
+            "provider",
+            "model",
+            "input_tokens",
+            "output_tokens",
+            "cost_usd",
+            f"cost_{currency}",
+            "estimated",
+        ]
+    )
+    for item in sorted(
+        ledger.entries(ledger.window_start(days)), key=lambda i: float(i.get("ts", 0))
+    ):
+        ts = datetime.fromtimestamp(float(item.get("ts", 0))).astimezone()
+        cost = item.get("cost")
+        usd = None if cost is None or not math.isfinite(float(cost)) else float(cost)
+        writer.writerow(
+            [
+                ts.isoformat(timespec="seconds"),
+                _csv_text(item.get("provider", "")),
+                _csv_text(item.get("model", "")),
+                int(item.get("in") or 0),
+                int(item.get("out") or 0),
+                "" if usd is None else f"{usd:.8f}".rstrip("0").rstrip("."),
+                "" if usd is None else f"{to_display(cfg, usd):.6f}".rstrip("0").rstrip("."),
+                "true" if item.get("est") else "false",
+            ]
+        )
+    return buf.getvalue().encode("utf-8")
+
+
 @app.command("usage")
 def usage_cmd(
     days: int = typer.Option(7, "--days", "-d", help="How many days to include."),
     as_json: bool = typer.Option(False, "--json", help="Print JSON for scripts (costs in USD)."),
+    as_csv: bool = typer.Option(
+        False, "--csv", help="Print one CSV row per request for spreadsheets."
+    ),
 ) -> None:
     """Tokens and cost per model (tracked locally, never uploaded)."""
     days = max(days, 1)
+    if as_csv and as_json:
+        error("Use either --csv or --json, not both.")
+        raise typer.Exit(2)
+    if as_csv:
+        sys.stdout.flush()
+        sys.stdout.buffer.write(_usage_csv(days, load_config()))
+        sys.stdout.buffer.flush()
+        return
     rows_data = ledger.summary(days)
     if as_json:
         payload = _usage_json(days, rows_data, ledger.spent_today_usd())
