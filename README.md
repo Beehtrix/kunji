@@ -94,7 +94,7 @@ don't have it) in its own folder, and adds `kunji` to your PATH. Open a new term
 | uv | `uv tool install kunji` |
 | pipx | `pipx install kunji` |
 | pip (Python 3.11+) | `python -m pip install kunji` (Windows: `py -m pip install kunji`) |
-| Single file, no install | `kunji-windows-x64.exe`, `kunji-linux-x64` or `kunji-macos-arm64` (Apple silicon) from the [latest release](https://github.com/testwithsuraj/kunji/releases/latest) |
+| Single file, no install | `kunji-windows-x64.exe`, `kunji-linux-x64`, `kunji-linux-arm64` (Raspberry Pi 4/5, ARM servers; needs glibc 2.35+) or `kunji-macos-arm64` (Apple silicon) from the [latest release](https://github.com/testwithsuraj/kunji/releases/latest) |
 
 With pip, if `kunji` isn't found afterwards ("not recognized" / "command not found"), pip put
 it in a folder that isn't on your PATH. `python -m kunji` always works, or use the installer

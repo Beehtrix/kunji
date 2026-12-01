@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Installer | `install.sh` / `install.ps1` at the repo root; published on the website by `pages.yml` and attached to every GitHub Release | `curl -fsSL https://kunji.iamsuraj.me/install.sh \| sh` / `irm https://kunji.iamsuraj.me/install.ps1 \| iex` |
 | PyPI | Automatic: `.github/workflows/release.yml` on a `v*` tag | `pip install kunji` |
-| GitHub Releases | Automatic: Windows, Linux and macOS binaries + `SHA256SUMS.txt` | download |
+| GitHub Releases | Automatic: Windows, Linux x64, Linux ARM64 and macOS binaries + `SHA256SUMS.txt` | download |
 | winget | `wingetcreate` with the release `.exe` (see `winget/`) | `winget install testwithsuraj.kunji` |
 | Scoop | Copy `scoop/kunji.json` into a `scoop-bucket` repo | `scoop bucket add kunji https://github.com/testwithsuraj/scoop-bucket` then `scoop install kunji` |
 | Homebrew | Copy `homebrew/kunji.rb` into a `homebrew-tap` repo | `brew install testwithsuraj/tap/kunji` |

@@ -30,7 +30,9 @@ INSTALL = f"""## Install or upgrade
 | With pip | `pip install --upgrade kunji` |
 
 The installer needs no Python: it sets everything up and adds `kunji` to your PATH.
-Prefer a single file? Download **kunji-windows-x64.exe** or **kunji-linux-x64** below.
+Prefer a single file? Download **kunji-windows-x64.exe**, **kunji-linux-x64** or **kunji-linux-arm64** below.
+`kunji-linux-arm64` (Raspberry Pi 4/5, ARM servers) is built on Ubuntu 22.04 and needs glibc 2.35
+or newer; `kunji-linux-x64` is built on Ubuntu 24.04 and needs glibc 2.39 or newer.
 
 Then just run `kunji`: the menu walks you through adding a key and starting a chat."""
 
