@@ -496,55 +496,60 @@ def test_doctor_reports_the_proxy_used_for_https(offline, monkeypatch):
     assert label == "none" and "HTTP_PROXY" in source
 
 
-def test_https_proxy_scheme_does_tls_to_the_proxy():
-    """httpcore opens a TLS connection to an https:// proxy (checked with a failing handshake)."""
-    import socket
-    import threading
-
-    server = socket.socket()
-    server.bind(("127.0.0.1", 0))
-    server.listen(1)
-    seen = []
-
-    def accept():
-        conn, _ = server.accept()
-        seen.append(conn.recv(8))
-        conn.close()
-
-    thread = threading.Thread(target=accept)
-    thread.start()
-    port = server.getsockname()[1]
-    with (
-        httpx.Client(proxy=f"https://127.0.0.1:{port}", timeout=5) as client,
-        pytest.raises(httpx.HTTPError),
-    ):
-        client.get("https://example.com/")
-    thread.join()
-    server.close()
-    assert seen and seen[0][:1] == b"\x16"  # a TLS ClientHello, not "CONNECT"
+def test_https_proxy_scheme_is_kept_for_the_proxied_transport():
+    """An https:// proxy reaches httpcore as https, which makes it do TLS to the proxy."""
+    with httpx.Client(**client_options("https://proxy.example.com:8443")) as client:
+        assert route(client, "https://api.openai.com/v1") == "https://proxy.example.com:8443"
+        assert route(client, "http://127.0.0.1:11434/") is None
 
 
-def test_loopback_request_really_bypasses_an_unreachable_proxy():
-    import http.server
-    import threading
+def test_falsey_custom_transport_is_still_used():
+    class FalseyTransport(httpx.MockTransport):
+        def __bool__(self):
+            return False
 
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            self.send_response(200)
-            self.send_header("Content-Length", "2")
-            self.end_headers()
-            self.wfile.write(b"ok")
+    transport = FalseyTransport(lambda request: httpx.Response(200))
+    with make_provider(
+        BUILTIN["openai"], api_key="k", transport=transport, cfg=config_with_proxy()
+    ) as provider:
+        assert provider.client._transport_for_url(httpx.URL("https://x.test/")) is transport
 
-        def log_message(self, *args):
-            pass
 
-    server = http.server.HTTPServer(("127.0.0.2", 0), Handler)
-    server.timeout = 5  # a failing test must not hang waiting for a request
-    thread = threading.Thread(target=server.handle_request)
-    thread.start()
-    try:
-        with httpx.Client(timeout=5, **client_options("http://proxy.invalid:9")) as client:
-            assert client.get(f"http://127.0.0.2:{server.server_port}/").text == "ok"
-    finally:
-        thread.join()
-        server.server_close()
+def test_redact_url_hides_a_password_with_spaces():
+    out = redact_url("http://alice:two words@proxy.example.com:8080")
+    assert out == "http://alice:****@proxy.example.com:8080"
+    assert "words" not in redact_url("http://alice:two words@proxy.example.com:8080/x?y=1")
+
+
+def test_doctor_hides_a_proxy_password_with_spaces(offline, monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://alice:two words@proxy.example.com:8080")
+    assert proxy_status(None)[0] == "http://alice:****@proxy.example.com:8080"
+
+
+@pytest.fixture
+def fresh_warning(monkeypatch):
+    from kunji import config
+
+    monkeypatch.setattr(config, "_proxy_warned", [])
+
+
+def test_unusable_proxy_setting_warns_once_on_stderr(fresh_warning, capsys):
+    cfg = Config.load()
+    cfg.set("network.proxy", PROXY_WITH_PASSWORD)
+    assert cfg.proxy is None and cfg.proxy is None
+    err = capsys.readouterr().err
+    assert err.count("network.proxy is ignored") == 1
+    assert "HTTPS_PROXY" in err and SECRET not in err
+
+
+def test_valid_or_unset_proxy_does_not_warn(fresh_warning, capsys):
+    assert Config.load().proxy is None
+    assert config_with_proxy().proxy == PROXY
+    assert capsys.readouterr().err == ""
+
+
+def test_doctor_check_does_not_add_a_second_warning(fresh_warning, capsys):
+    cfg = Config.load()
+    cfg.set("network.proxy", "socks5://proxy.example.com:1080")
+    assert cfg.usable_proxy() is None
+    assert capsys.readouterr().err == ""

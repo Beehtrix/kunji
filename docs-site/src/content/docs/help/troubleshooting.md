@@ -130,7 +130,9 @@ about it in one of two ways:
 - Or set it only for kunji: `kunji config set network.proxy http://proxy.example.com:8080`.
   This wins over the environment variables. It has to be an `http://` or `https://` URL
   (SOCKS isn't supported) and cannot contain a password, because `config.toml` is plain text.
-  If your proxy needs a password, use the environment variable.
+  If your proxy needs a password, use the environment variable (`HTTPS_PROXY` for `https://`
+  addresses, `HTTP_PROXY` for `http://` ones, or `ALL_PROXY` for both). An unusable value is
+  ignored, with a warning on stderr.
 
 With `network.proxy`, requests to loopback addresses (`localhost`, `127.0.0.1`, `::1` and the rest
 of `127.0.0.0/8`) never go through the proxy, and neither do hosts in `NO_PROXY`. With only

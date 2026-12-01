@@ -6,6 +6,7 @@ import copy
 import json
 import math
 import os
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -120,6 +121,9 @@ def coerce(value: str) -> Any:
     return value
 
 
+_proxy_warned: list[bool] = []  # one warning per process about an unusable network.proxy
+
+
 class ConfigError(Exception):
     pass
 
@@ -216,9 +220,25 @@ class Config:
 
     @property
     def proxy(self) -> str | None:
-        """network.proxy; None if unset, empty or invalid (httpx's env-var proxies then apply)."""
+        """network.proxy; None if unset, empty or invalid (then a warning says it is ignored)."""
+        return self.usable_proxy(warn=True)
+
+    def usable_proxy(self, warn: bool = False) -> str | None:
+        """Like `proxy`; `warn` prints one stderr warning per process if the setting is unusable."""
         value = self._proxy_value()
-        return None if value is None or self.proxy_problem() else value.strip()
+        if value is None:
+            return None
+        if problem := self.proxy_problem():
+            if warn and not _proxy_warned:
+                _proxy_warned.append(True)
+                print(
+                    f"kunji: network.proxy is ignored, so requests do not use it. {problem} "
+                    "Fix it with: kunji config set network.proxy http://host:port "
+                    "(or remove it with: kunji config unset network.proxy)",
+                    file=sys.stderr,
+                )
+            return None
+        return value.strip()
 
     def _proxy_value(self) -> str | None:
         value = self.get("network.proxy")

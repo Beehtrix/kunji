@@ -16,7 +16,7 @@ import ipaddress
 import re
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 from urllib.request import getproxies
 
 import httpx
@@ -27,15 +27,25 @@ DEFAULT_PORTS = {"http": 80, "https": 443}
 _CREDENTIALS = re.compile(r"([^\s:/@]*):[^\s/]+@")
 CREDENTIALS_HELP = (
     "network.proxy must not contain a password, because config.toml is plain text. "
-    "Set the HTTPS_PROXY (and HTTP_PROXY) environment variable to the proxy URL instead."
+    "Put the proxy URL in the environment instead: HTTPS_PROXY for https:// addresses, "
+    "HTTP_PROXY for http:// ones, or ALL_PROXY for both."
 )
 
 
 def redact_url(url: str) -> str:
     """The text with any password replaced by ****, e.g. http://user:****@proxy:8080.
 
-    Works on text that is not a valid URL too (a mistyped `http//user:pw@host`).
+    A URL is parsed first, so a password with spaces is masked too. Other text (a mistyped
+    `http//user:pw@host`, or an error message holding a URL) goes through a pattern instead.
     """
+    try:
+        parts = urlsplit(url)
+        if parts.scheme and parts.netloc and parts.password is not None:
+            userinfo, _, hostinfo = parts.netloc.rpartition("@")
+            user = userinfo.partition(":")[0]
+            return urlunsplit(parts._replace(netloc=f"{user}:****@{hostinfo}"))
+    except ValueError:
+        pass
     return _CREDENTIALS.sub(r"\1:****@", url)
 
 

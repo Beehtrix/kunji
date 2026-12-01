@@ -1541,7 +1541,7 @@ def _doctor_checks(
                 mark="warn",
             )
         )
-    proxy_label, proxy_source = proxy_status(cfg.proxy)
+    proxy_label, proxy_source = proxy_status(cfg.usable_proxy())
     if proxy_source:
         add(
             DoctorCheck(

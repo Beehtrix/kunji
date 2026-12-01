@@ -124,7 +124,7 @@ class Provider(ABC):
             headers={"user-agent": f"kunji/{__version__}"},
             follow_redirects=False,
             # a test transport replaces the network, so a proxy would only get in its way
-            **({"transport": transport} if transport else client_options(proxy)),
+            **({"transport": transport} if transport is not None else client_options(proxy)),
         )
         self.proxy = proxy
 

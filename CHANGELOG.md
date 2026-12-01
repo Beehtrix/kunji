@@ -15,7 +15,9 @@ All notable changes are listed here. The format follows
   and tested. With the setting, loopback addresses (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`)
   and `NO_PROXY` hosts (names, IPs, CIDR ranges) go direct; with only environment variables, list
   them in `NO_PROXY` yourself. The setting cannot hold a password (config.toml is plain text): a
-  proxy that needs one goes in `HTTPS_PROXY`. `kunji doctor` shows the proxy used for HTTPS
+  proxy that needs one goes in `HTTPS_PROXY` (for `https://` addresses), `HTTP_PROXY` (for
+  `http://` ones) or `ALL_PROXY` (both). An unusable `network.proxy` now prints a warning once per
+  run. `kunji doctor` shows the proxy used for HTTPS
   requests and where it came from, with passwords hidden (`user:****@host`), as do
   `kunji config get/show` and error messages.
 - `kunji chat` warns once when a conversation reaches 75% of the model's context window, before

@@ -205,7 +205,7 @@ def checkin(
     try:
         with httpx.Client(
             timeout=5.0,
-            **({"transport": transport} if transport else client_options(cfg.proxy)),
+            **({"transport": transport} if transport is not None else client_options(cfg.proxy)),
         ) as client:
             response = client.post(f"{url}/v1/checkin", json=body)
             response.raise_for_status()
