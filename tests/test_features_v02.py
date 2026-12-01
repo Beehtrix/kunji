@@ -232,6 +232,34 @@ def test_history_export_is_private_to_the_user(tmp_path, monkeypatch, fmt):
     assert mode == 0o600
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+def test_history_export_leaves_the_folder_and_an_existing_file_mode_alone(tmp_path, monkeypatch):
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    folder.chmod(0o755)
+    target = folder / "chat.json"
+    target.write_text("old", encoding="utf-8")
+    target.chmod(0o644)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id, "-f", "json", "-o", str(target)])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(target.read_text(encoding="utf-8"))["id"] == rec.id
+    assert target.stat().st_mode & 0o777 == 0o600
+    assert folder.stat().st_mode & 0o777 == 0o755
+
+
+def test_history_export_does_not_create_missing_folders(tmp_path):
+    rec = _saved_chat()
+    target = tmp_path / "missing" / "chat.md"
+
+    result = runner.invoke(app, ["history", "export", rec.id, "-o", str(target)])
+
+    assert result.exit_code != 0
+    assert not target.parent.exists()
+
+
 def test_history_export_rejects_unknown_format(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     rec = _saved_chat()
