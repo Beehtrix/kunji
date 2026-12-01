@@ -361,15 +361,32 @@ def test_usage_csv_days_filter_and_clamp():
     assert [r[2] for r in _usage_csv_rows("-d", "0")[1][1:]] == ["new"]
 
 
-def test_usage_csv_empty_has_header_only_and_blocks_formulas():
-    from kunji import usage
-
+def test_usage_csv_empty_has_header_only():
     _, rows = _usage_csv_rows()
     assert len(rows) == 1
 
-    usage.record("openai", "=cmd()", 1, 1, 0.1)
+
+@pytest.mark.parametrize("prefix", ["=", "+", "-", "@"])
+@pytest.mark.parametrize("field", ["provider", "model"])
+def test_usage_csv_blocks_formulas(field, prefix):
+    from kunji import usage
+
+    bad = prefix + "cmd()"
+    provider, model = ("openai", bad) if field == "model" else (bad, "gpt-4o")
+    usage.record(provider, model, 1, 1, 0.1)
     _, rows = _usage_csv_rows()
-    assert rows[1][2] == "'=cmd()"
+    assert rows[1][1:3] == [
+        "'" + bad if field == "provider" else "openai",
+        "'" + bad if field == "model" else "gpt-4o",
+    ]
+
+
+def test_usage_csv_leaves_normal_values_unchanged():
+    from kunji import usage
+
+    usage.record("open-ai@x", "gpt-4o=1+2", 1, 1, 0.1)
+    _, rows = _usage_csv_rows()
+    assert rows[1][1:3] == ["open-ai@x", "gpt-4o=1+2"]
 
 
 def test_usage_csv_and_json_are_mutually_exclusive():

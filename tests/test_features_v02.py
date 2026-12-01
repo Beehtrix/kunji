@@ -295,6 +295,20 @@ def test_home_usage_menu_shows_table_not_json(monkeypatch, action, days):
     assert calls == [((days,), False)]
 
 
+@pytest.mark.parametrize("action", ["week", "month"])
+def test_home_usage_menu_prints_table_not_csv(monkeypatch, capsys, action):
+    from kunji import home as home_mod
+    from kunji import usage
+
+    usage.record("openai", "gpt-4o", 100, 50, 0.25)
+    monkeypatch.setattr(home_mod, "select", lambda *a, **k: action)
+    monkeypatch.setattr(home_mod.checkin, "check_updates_in_background", lambda cfg: None)
+    home_mod.Home().do_usage()
+    out = capsys.readouterr().out
+    assert "Usage" in out and "gpt-4o" in out
+    assert "input_tokens" not in out and "\r\n" not in out
+
+
 def test_plain_kunji_without_tty_shows_welcome():
     result = runner.invoke(app, [])
     assert result.exit_code == 0 and "kunji keys add" in result.output
