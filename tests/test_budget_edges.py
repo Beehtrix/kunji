@@ -1,6 +1,7 @@
 """Edge cases for daily budgets: thresholds, scopes, day boundaries and display currency."""
 
 import json
+import time
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -22,6 +23,19 @@ def frozen_today(monkeypatch):
     """Pin "today" so the local-midnight boundary never depends on the wall clock."""
     monkeypatch.setattr(usage, "date", _FrozenDate)
     usage.ledger_path().parent.mkdir(parents=True, exist_ok=True)
+
+
+needs_tzset = pytest.mark.skipif(not hasattr(time, "tzset"), reason="time.tzset unavailable")
+
+
+@pytest.fixture
+def new_york_tz(monkeypatch):
+    """Run under a non-UTC zone so a UTC-midnight regression would be caught."""
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
 
 
 def _ts(day: date, hour=12, minute=0, second=0) -> float:
@@ -133,6 +147,20 @@ def test_stricter_all_budget_wins_over_looser_provider_budget():
     assert status.scope == "all"
 
 
+def test_tied_provider_and_all_budgets_report_provider_scope_when_warning():
+    _write(8.5, provider="openai")
+    status = usage.check_budget(_cfg({"openai": 10, "all": 10}), "openai")
+    assert status.state == "warn"
+    assert status.scope == "openai"
+
+
+def test_tied_provider_and_all_budgets_report_provider_scope_when_blocking():
+    _write(10.0, provider="openai")
+    status = usage.check_budget(_cfg({"openai": 10, "all": 10}), "openai")
+    assert status.state == "block"
+    assert status.scope == "openai"
+
+
 def test_block_beats_warn_across_scopes():
     _write(8.5, provider="openai")
     status = usage.check_budget(_cfg({"openai": 10, "all": 8.5}), "openai")
@@ -140,6 +168,8 @@ def test_block_beats_warn_across_scopes():
     assert status.scope == "all"
 
 
+@needs_tzset
+@pytest.mark.usefixtures("new_york_tz")
 def test_yesterdays_spend_does_not_count_today():
     yesterday = TODAY - timedelta(days=1)
     _write(100.0, ts=_ts(yesterday, 12))
@@ -149,6 +179,8 @@ def test_yesterdays_spend_does_not_count_today():
     assert usage.check_budget(cfg, "openai").state == "ok"
 
 
+@needs_tzset
+@pytest.mark.usefixtures("new_york_tz")
 def test_local_midnight_starts_the_new_day():
     yesterday = TODAY - timedelta(days=1)
     _write(9.0, ts=_ts(yesterday, 23, 59, 59))
