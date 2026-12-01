@@ -173,6 +173,17 @@ def test_reference_definition_arriving_late_reaches_earlier_paragraphs():
     assert "example.com" in render(view, height=30)
 
 
+def test_fenced_reference_example_keeps_caching():
+    text = "Intro\n\n```md\n[ref]: https://example.com\n```\n\nSecond\n\nThird\n\nFourth"
+    view = StreamView()
+    view.text = text
+    assert render(view, height=30) == reference(text, height=30)
+    assert not view._answer._defs
+    assert view._answer._done  # the settled blocks are cached
+    for live, expected in streamed(split_randomly(text, 1), height=30):
+        assert live == expected
+
+
 def StreamView_with(text: str) -> StreamView:  # noqa: N802
     view = StreamView()
     view.text = text

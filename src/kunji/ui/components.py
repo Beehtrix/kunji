@@ -521,7 +521,7 @@ class _LiveAnswer:
         height = max(3, console.size.height)
         if width != self._width or not self.text.startswith(self._done):
             self._done, self._lines, self._width, self._defs = "", [], width, False
-        if not self._defs and _REF_DEF.search(self.text, len(self._done)):
+        if not self._defs and _has_ref_def(self.text, len(self._done)):
             self._defs = True
             self._done, self._lines = "", []
         cut = 0 if self._defs else self._cut()
@@ -544,7 +544,7 @@ def _is_blank(segment: Segment) -> bool:
     return not segment.text.strip() and not (segment.style and segment.style.bgcolor)
 
 
-_REF_DEF = re.compile(r"^ {0,3}\[[^\]]+\]:", re.MULTILINE)
+_REF_DEF = re.compile(r" {0,3}\[[^\]]+\]:")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
@@ -554,6 +554,22 @@ def _opens_fence(line: str) -> tuple[str, int] | None:
     if not match or (match[1][0] == "`" and "`" in match[2]):
         return None
     return match[1][0], len(match[1])
+
+
+def _has_ref_def(text: str, start: int) -> bool:
+    """True if a reference definition appears from `start` on, outside fenced code.
+
+    `start` is a block boundary, so it is outside any fence."""
+    fence: tuple[str, int] | None = None
+    for line in text[start:].split("\n"):
+        if fence:
+            if _closes_fence(line, fence):
+                fence = None
+        elif _REF_DEF.match(line):
+            return True
+        else:
+            fence = _opens_fence(line)
+    return False
 
 
 def _closes_fence(line: str, fence: tuple[str, int]) -> bool:
