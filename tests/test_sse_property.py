@@ -4,6 +4,8 @@ The parser yields the payload of every `data:` line (one item per line, not per 
 with surrounding whitespace removed. Comments, blank lines and other fields are skipped.
 """
 
+import time
+
 import httpx
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
@@ -97,3 +99,12 @@ def test_unicode_line_separators_stay_inside_payload():
     for ch in ("\u2028", "\u2029", "\x85", "\x0b", "\x0c", "\x1c"):
         data = f'data: {{"t": "a{ch}b"}}\n\n'.encode()
         assert parse([data]) == [f'{{"t": "a{ch}b"}}']
+
+
+def test_long_line_delivered_one_byte_at_a_time_is_linear():
+    body = b"data: " + b"x" * 200_000 + b"\r\n"
+    response = httpx.Response(200, content=(body[i : i + 1] for i in range(len(body))))
+    start = time.perf_counter()
+    assert list(iter_sse_data(response)) == ["x" * 200_000]
+    # Rescanning the pending line on every chunk took minutes; linear takes well under a second.
+    assert time.perf_counter() - start < 10
