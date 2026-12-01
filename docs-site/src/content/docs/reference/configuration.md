@@ -76,7 +76,12 @@ needs_key = false
 [pricing."groq:llama-3.3-70b-versatile"]   # your own price, USD per 1M tokens
 input = 0.59
 output = 0.79
+
+[context_limits]   # your own context window, in tokens; kunji warns at 75% in chat
+"groq:llama-3.3-70b-versatile" = 128000
 ```
+
+Window sizes otherwise come from OpenRouter's model list, cached with the prices. With no known size there is no warning.
 
 ## Values from the command line
 

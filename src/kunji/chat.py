@@ -17,6 +17,7 @@ from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.engine import TurnResult, fallback_chain, stream_turn
 from kunji.providers import Message, ProviderError, ProviderSpec, make_provider, resolve_ref
+from kunji.providers.base import estimate_tokens
 from kunji.providers.registry import all_specs, key_for
 from kunji.ui import (
     Capped,
@@ -49,6 +50,18 @@ def meta_line(result: TurnResult, cfg: Config) -> Text:
     if result.interrupted:
         parts.append("stopped")
     return Text("  " + " · ".join(parts), style="k.dim")
+
+
+CONTEXT_WARN_AT = 0.75
+
+
+def fmt_tokens(count: int) -> str:
+    """Rounded token count for messages: 110000 -> '110k', 1048576 -> '1M'."""
+    if count >= 950_000:
+        return f"{count / 1_000_000:.1f}".removesuffix(".0") + "M"
+    if count >= 1000:
+        return f"{round(count / 1000)}k"
+    return str(count)
 
 
 def cached_models(provider_id: str) -> list[str]:
@@ -108,6 +121,10 @@ class ChatSession:
         self.unpriced = 0
         self.turns = 0
         self.warned_budget: set[str] = set()
+        self.warned_context: set[str] = set()
+        # Real size of the conversation after the last answer, and how many messages it covered.
+        self.known_tokens: int | None = None
+        self.known_messages = 0
         refresh_in_background(cfg)
         checkin.check_updates_in_background(cfg)
         self.catalog = Catalog(cfg)
@@ -249,6 +266,34 @@ class ChatSession:
             warn(f"80% of today's budget used for {scope}: {spent} / {limit}")
         return True
 
+    def conversation_tokens(self) -> int:
+        """Tokens the next request will send: the last answer's real count plus what came after.
+
+        Without a real count (none yet, or the provider reported none) the whole history is
+        estimated instead.
+        """
+        if self.known_tokens is not None and 0 < self.known_messages <= len(self.messages):
+            fresh = self.messages[self.known_messages :]
+            return self.known_tokens + sum(estimate_tokens(m.content) for m in fresh)
+        return estimate_tokens(self.system) + sum(estimate_tokens(m.content) for m in self.messages)
+
+    def warn_context(self) -> None:
+        """Warn once per model and chat when the conversation nears the model's context window."""
+        if self.ref in self.warned_context:
+            return
+        limit = self.catalog.context_for(self.spec.id, self.model, self.spec.openrouter_prefix)
+        if limit is None:
+            return
+        tokens = self.conversation_tokens()
+        if tokens < limit * CONTEXT_WARN_AT:
+            return
+        self.warned_context.add(self.ref)
+        warn(
+            f"This chat is ~{fmt_tokens(tokens)} tokens; {self.model}'s limit is "
+            f"~{fmt_tokens(limit)}. /new starts fresh.",
+            "Or switch to a model with a bigger context window: /model provider:model",
+        )
+
     def run_prompt(self, line: str) -> None:
         name, _, rest = line[1:].partition(" ")
         try:
@@ -266,6 +311,7 @@ class ChatSession:
         attached = list(self.pending)
         if not already_added:
             self.messages.append(Message("user", attachments.with_files(text, attached)))
+        self.warn_context()
         result = self._answer_with_fallback()
         if result is None:
             self.messages.pop()
@@ -283,6 +329,13 @@ class ChatSession:
             self.messages.append(Message("assistant", result.text))
             self.console.print(Capped(answer(result.text)))
             self.save()
+        if result.usage.estimated or not result.usage.input_tokens:
+            self.known_tokens = None
+        else:
+            # Reasoning tokens are billed as output but are not kept in the history.
+            kept = result.usage.output_tokens - result.usage.reasoning_tokens
+            self.known_tokens = result.usage.input_tokens + (max(0, kept) if result.text else 0)
+            self.known_messages = len(self.messages)
         self.console.print(meta_line(result, self.cfg))
         self.console.print()
         self.turns += 1
@@ -498,6 +551,9 @@ class ChatSession:
     def cmd_clear(self, _: str) -> None:
         self.messages.clear()
         self.pending.clear()
+        self.warned_context.clear()
+        self.known_tokens = None
+        self.known_messages = 0
         self.record = None
         self.resumed = False
         success("Started a new conversation")
