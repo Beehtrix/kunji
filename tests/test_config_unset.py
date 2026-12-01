@@ -93,7 +93,10 @@ def test_unset_leaves_other_keys_intact():
 
 def test_unset_then_set_again():
     _run("set", "display.currency", "INR")
-    _run("unset", "display.currency")
+    result = _run("unset", "display.currency")
+    assert result.exit_code == 0
+    assert not _in_file("display.currency")
+    assert Config.load().get("display.currency") == _default("display.currency")
     _run("set", "display.currency", "GBP")
     assert Config.load().get("display.currency") == "GBP"
 
