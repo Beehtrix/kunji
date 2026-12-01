@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Cerebras provider.** Add it with `kunji keys add cerebras` (key from `CEREBRAS_API_KEY` or
+  the Cerebras Cloud console). It uses Cerebras's OpenAI-compatible API. Prices for Cerebras
+  models are not taken from OpenRouter's list, so costs show as unknown until you set them under
+  `[pricing."cerebras:<model>"]`.
 - `/tokens` in a chat shows roughly how many tokens the next message will send (conversation,
   system prompt and attached files), what that input costs at the model's price, and how much of
   the model's context window it uses when that is known.
