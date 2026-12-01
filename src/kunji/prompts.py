@@ -13,13 +13,18 @@ from __future__ import annotations
 
 import re
 import subprocess
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+
+import tomli_w
 
 from kunji.config import atomic_write, config_dir
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 MAX_DIFF_CHARS = 120_000
+MAX_IMPORT_BYTES = 1_000_000
+BUNDLE_KEYS = {"description", "template"}
 
 
 class PromptError(Exception):
@@ -190,6 +195,84 @@ def remove(name: str) -> bool:
 
 def template_file(prompt: Prompt) -> str:
     return f"---\ndescription: {prompt.description}\n---\n\n{prompt.template}\n"
+
+
+def export_toml(names: list[str]) -> str:
+    """TOML text for your own prompts. No names means all of them."""
+    mine = user_prompts()
+    wanted = [n.lstrip("@").lower() for n in names] or list(mine)
+    if not wanted:
+        raise PromptError(
+            "You have no prompts of your own to export.",
+            hint="Create one: kunji prompts add <name>",
+        )
+    missing = [n for n in wanted if n not in mine]
+    if missing:
+        listed = ", ".join(f"@{n}" for n in missing)
+        if all(n in BUILTIN for n in missing):
+            raise PromptError(
+                f"{listed} is built in, so there is nothing of yours to export.",
+                hint="Change it first with: kunji prompts edit <name>",
+            )
+        raise PromptError(
+            f"No prompt of yours named {listed}.", hint="See yours with: kunji prompts"
+        )
+    data = {
+        n: {"description": mine[n].description, "template": mine[n].template}
+        for n in dict.fromkeys(wanted)
+    }
+    return tomli_w.dumps(data)
+
+
+def parse_bundle(text: str) -> dict[str, Prompt]:
+    """Read and fully validate exported prompts. Raises one PromptError listing every problem."""
+    if len(text.encode("utf-8")) > MAX_IMPORT_BYTES:
+        raise PromptError("That file is too large to be a prompt list.")
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise PromptError(f"That is not valid TOML: {exc}") from exc
+    if not data:
+        raise PromptError("The file has no prompts in it.")
+    problems: list[str] = []
+    out: dict[str, Prompt] = {}
+    for name, entry in data.items():
+        if not NAME_RE.match(name):
+            problems.append(f"{name!r}: use lowercase letters, numbers and dashes (max 32)")
+        elif not isinstance(entry, dict):
+            problems.append(f"{name}: must be a [{name}] table")
+        elif extra := sorted(set(entry) - BUNDLE_KEYS):
+            problems.append(f"{name}: unknown key {', '.join(extra)}")
+        elif not isinstance(entry.get("template"), str) or not entry["template"].strip():
+            problems.append(f"{name}: needs a non-empty template")
+        elif not isinstance(entry.get("description", ""), str):
+            problems.append(f"{name}: description must be text")
+        elif "\n" in entry.get("description", "").strip() or "\r" in entry.get("description", ""):
+            problems.append(f"{name}: description must be one line")
+        else:
+            description = entry.get("description", "").strip() or "Your prompt"
+            out[name] = Prompt(name, description, entry["template"].strip())
+    if problems:
+        raise PromptError(
+            "Nothing imported. Fix these first:\n  " + "\n  ".join(problems),
+        )
+    return out
+
+
+def plan_import(incoming: dict[str, Prompt]) -> dict[str, list[str]]:
+    """Sort names into new / replace (yours) / builtin (overrides a built-in) / same."""
+    mine = user_prompts()
+    plan: dict[str, list[str]] = {"new": [], "replace": [], "builtin": [], "same": []}
+    for name, prompt in incoming.items():
+        old = mine.get(name)
+        if old is not None:
+            same = (old.description, old.template) == (prompt.description, prompt.template)
+            plan["same" if same else "replace"].append(name)
+        elif name in BUILTIN:
+            plan["builtin"].append(name)
+        else:
+            plan["new"].append(name)
+    return plan
 
 
 def git_diff(cwd: Path | None = None) -> str:

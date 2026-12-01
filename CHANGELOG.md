@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Share saved prompts.** `kunji prompts export standup review-pr > my-prompts.toml` writes
+  your prompts as TOML (no names: all of yours), and `kunji prompts import my-prompts.toml`
+  adds them on another machine. Import checks every prompt first and imports nothing if one is
+  invalid, shows what it will add or replace, and asks before replacing (`--yes` skips the
+  question). Files only, there is no import from a URL.
 - **`@grammar` saved prompt.** `kunji @grammar "their going to the market tomorow"` returns the
   text with spelling and grammar fixed, keeping your meaning and tone, and nothing else. It is
   listed by `kunji prompts`.
