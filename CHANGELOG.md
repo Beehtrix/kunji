@@ -25,6 +25,12 @@ All notable changes are listed here. The format follows
   run. `kunji doctor` shows the proxy used for HTTPS
   requests and where it came from, with passwords hidden (`user:****@host`), as do
   `kunji config get/show` and error messages.
+- **Perplexity provider.** Add it with `kunji keys add perplexity` (key from `PERPLEXITY_API_KEY`
+  or the Perplexity API console). It uses Perplexity's OpenAI-compatible Orchestrator API
+  (`https://api.perplexity.ai/orchestrator/v1`), and `kunji models perplexity` lists the models
+  your account can call. Model ids carry a vendor prefix, such as `perplexity/glm-5.3`. Prices for
+  Perplexity models are not taken from OpenRouter's list, so costs show as unknown until you set
+  them under `[pricing."perplexity:<model>"]`.
 - **DeepInfra provider.** Add it with `kunji keys add deepinfra` (key from `DEEPINFRA_API_KEY`
   or the DeepInfra dashboard). It uses DeepInfra's OpenAI-compatible API. Prices for DeepInfra models are not taken from
   OpenRouter's list, so costs show as unknown until you set them under
