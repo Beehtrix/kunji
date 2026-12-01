@@ -243,3 +243,26 @@ def test_edit_retained_draft_can_be_sent_unchanged(console_at, monkeypatch, edit
     _fake_editor(monkeypatch, None)  # save the retained draft without changes
     session.command("/edit")
     assert sent == ["new q"]
+
+
+def test_edit_stopped_resend_keeps_files_added_with_file(console_at, monkeypatch, editor_env):
+    from kunji.attachments import Attachment
+    from kunji.engine import TurnResult
+    from kunji.providers import Usage
+
+    console_at(120)
+    _fake_editor(monkeypatch, "new q")
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    session = ChatSession(cfg)
+    session.save_history = False
+    session.messages.extend([Message("user", "old q"), Message("assistant", "old a")])
+    note = Attachment(Path("notes.txt"), "some notes", 10)
+    session.pending.append(note)
+    session.budget_allows = lambda spec: True
+    session._answer_with_fallback = lambda: TurnResult(
+        session.spec, "llama", "", Usage(), None, 0.1, interrupted=True
+    )
+    session.command("/edit")
+    assert [m.content for m in session.messages] == ["old q", "old a"]
+    assert session.pending == [note]
