@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Model aliases.** Give a model a short name in `[aliases]` (for example
+  `fast = "groq:llama-3.3-70b-versatile"`) and use it anywhere a `provider:model` works:
+  `-m fast`, `/model smart`, `kunji use fast`, `kunji compare -m fast -m smart`, `default_model`
+  and `fallback`. Set one with `kunji config set aliases.fast groq:llama-3.3-70b-versatile`.
+  A provider id beats an alias of the same name, and an alias cannot point to another alias.
+  Chat tab completion lists your aliases. See `docs/CONFIG.md`.
 - **Pending files show in the chat toolbar.** After `/file app.py` the bottom toolbar reads
   `📎 1 file` (or `📎 2 files`) until the next message sends them. On narrow terminals `/help` and
   then today's spend are dropped first, so the model and the file count stay visible. A model name that still does not fit is shortened

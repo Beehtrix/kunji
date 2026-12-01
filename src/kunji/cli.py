@@ -38,7 +38,7 @@ from kunji.config import (
 )
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
-from kunji.providers import Message, ProviderError, make_provider, resolve_ref
+from kunji.providers import Message, ProviderError, expand_alias, make_provider, resolve_ref
 from kunji.providers.registry import ProviderSpec, all_specs, get_spec, key_for, valid_provider_id
 from kunji.ui import (
     Capped,
@@ -399,7 +399,11 @@ def compare(
     from kunji.compare import default_refs, run_compare
 
     cfg = load_config()
-    refs = list(model or []) or default_refs(cfg)
+    try:
+        refs = list(dict.fromkeys(expand_alias(cfg, m) for m in model or [])) or default_refs(cfg)
+    except ProviderError as exc:
+        error(exc.message, exc.hint)
+        raise typer.Exit(2) from exc
     if len(refs) < 1:
         error("No models to compare.", "Add providers with: kunji keys add   or pass -m a -m b")
         raise typer.Exit(2)
@@ -433,6 +437,9 @@ def use(
         get_console().print(
             Capped(Text.assemble(("Default model: ", "k.dim"), (current, "k.accent")))
         )
+        expanded = expand_alias(cfg, current)
+        if expanded != current:
+            hint(f"  Alias {current} is {expanded}")
         hint("  Change it: kunji use provider:model")
         return
     spec, model = resolve_ref(cfg, ref)
@@ -444,6 +451,15 @@ def use(
     cfg.set(f"providers.{spec.id}", entry)
     cfg.save()
     success(f"Default model is now {spec.id}:{model}")
+
+
+def _default_ref(cfg: Config) -> str:
+    """default_model with an alias expanded (a broken alias counts as the raw text)."""
+    raw = str(cfg.get("default_model") or "")
+    try:
+        return expand_alias(cfg, raw)
+    except ProviderError:
+        return raw
 
 
 def _json_number(value: float) -> float | None:
@@ -655,7 +671,7 @@ def keys_list(
     cfg = load_config()
     rows = []
     providers = []
-    default_pid = str(cfg.get("default_model") or "").split(":", 1)[0]
+    default_pid = _default_ref(cfg).split(":", 1)[0]
     selected = None
     for pid, spec in all_specs(cfg).items():
         entry = cfg.provider_entry(pid)
@@ -730,7 +746,7 @@ def keys_remove(
             raise typer.Exit(1)
     removed = keystore.delete_key(spec.id)
     cfg.unset(f"providers.{spec.id}")
-    if str(cfg.get("default_model") or "").startswith(f"{spec.id}:"):
+    if _default_ref(cfg).startswith(f"{spec.id}:"):
         cfg.set("default_model", "")
     cfg.save()
     success(f"Removed {spec.name}", "key deleted from keychain" if removed else "no stored key")
@@ -1559,6 +1575,12 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
     cfg.set(key, parsed)
     cfg.save()
     success(f"{key} = {cfg.get(key)!r}")
+    if key.startswith("aliases.") and key[len("aliases.") :] in all_specs(cfg):
+        warn(
+            f"'{key[len('aliases.') :]}' is also a provider id, so the provider wins "
+            "and this alias is never used.",
+            "Pick another alias name.",
+        )
 
 
 @config_app.command("unset")

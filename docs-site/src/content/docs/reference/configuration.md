@@ -32,6 +32,7 @@ kunji config unset chat.system_prompt      # back to the default
 | `display.currency` | `USD` | Currency for costs: `USD`, `INR`, `EUR`, `GBP`, `JPY`, `BRL`, `CNY`, `KRW`, `IDR`, `AUD`, `CAD`, `CHF`, `SGD`, `AED`, `PKR`, `BDT`, `NGN`, `TRY`, `RUB` (with symbols) or any code |
 | `display.usd_rate` | `1.0` | How many units of your currency per 1 US dollar |
 | `display.max_width` | `100` | Widest that kunji draws content, in columns |
+| `aliases.<name>` | — | Short name for a `provider:model`, usable in `-m`, `/model`, `kunji use`, `default_model` and `fallback`. The provider id wins on a name clash. |
 | `context_limits.<provider:model>` | — | Context window in tokens, for the chat warning at 75% |
 | `budget.daily.<provider>` | — | Daily limit for one provider, in your currency |
 | `budget.daily.all` | — | Daily limit for all providers together |
@@ -79,6 +80,9 @@ needs_key = false
 input = 0.59
 output = 0.79
 
+[aliases]   # short names: kunji chat -m fast
+fast = "groq:llama-3.3-70b-versatile"
+
 [context_limits]   # your own context window, in tokens; kunji warns at 75% in chat
 "groq:llama-3.3-70b-versatile" = 128000
 ```
@@ -93,4 +97,5 @@ Window sizes otherwise come from OpenRouter's model list, cached with the prices
 kunji config set chat.history false
 kunji config set chat.max_tokens 8192
 kunji config set fallback '["groq:llama-3.3-70b-versatile"]'
+kunji config set aliases.fast groq:llama-3.3-70b-versatile
 ```
