@@ -114,6 +114,9 @@ def ago(iso: str | None) -> str:
         then = datetime.fromisoformat(iso)
     except ValueError:
         return "—"
+    if then.tzinfo is None:
+        # kunji always writes timezone-aware stamps; a naive one was edited by hand.
+        return "—"
     seconds = (datetime.now(timezone.utc) - then).total_seconds()  # noqa: UP017
     for unit, size in (("week", 604800), ("day", 86400), ("h", 3600), ("min", 60)):
         if seconds >= size:
