@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Pending files show in the chat toolbar.** After `/file app.py` the bottom toolbar reads
+  `📎 1 file` (or `📎 2 files`) until the next message sends them. On narrow terminals `/help` and
+  then today's spend are dropped first, so the model and the file count stay visible. A model name that still does not fit is shortened
+  in the middle (`groq:llama-3…b-versatile`).
 - **Answer details in saved chats.** Each answer in a saved chat now keeps the model that wrote
   it, its input and output tokens, its cost and how long it took. `kunji history show` and
   `kunji history export` print them as a small line under the answer, so you can tell answers
