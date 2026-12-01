@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `/tokens` in a chat shows roughly how many tokens the next message will send (conversation,
+  system prompt and attached files), what that input costs at the model's price, and how much of
+  the model's context window it uses when that is known.
 - `kunji compare --json` prints one JSON object with each model's answer, time, tokens, cost
   and any error (`model` is the resolved `provider:model`, `requested` is what you passed),
   with no live screen, so compare works in benchmark and eval scripts. A model
