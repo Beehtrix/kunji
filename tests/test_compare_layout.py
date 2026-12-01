@@ -48,7 +48,9 @@ def test_stacked_below_wide_threshold(width):
     assert len(lines) == 3 and all(ln.count("ollama:model-") == 1 for ln in lines)
 
 
-@pytest.mark.parametrize("width", [WIDE_MIN, 200])
+# Rich's legacy Windows console reports one column less than requested, so WIDE_MIN itself
+# renders stacked there; WIDE_MIN + 1 is the narrowest width that is wide on every console.
+@pytest.mark.parametrize("width", [WIDE_MIN + 1, 200])
 @pytest.mark.parametrize("count", [2, 3])
 def test_side_by_side_when_wide(width, count):
     text = render(width, make_results(count))
