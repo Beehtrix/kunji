@@ -83,11 +83,19 @@ def sniff_image(head: bytes) -> str | None:
 
 
 _OTHER_BINARY = (  # recognised only to give a better message than "binary file"
-    (b"BM", "BMP"),
     (b"II*\x00", "TIFF"),
     (b"MM\x00*", "TIFF"),
     (b"%PDF", "PDF"),
 )
+
+
+def _is_bmp(head: bytes, size: int) -> bool:
+    """A real BMP header, not just text that starts with "BM" (e.g. `BMAX = 10`)."""
+    if len(head) < 18 or not head.startswith(b"BM"):
+        return False
+    declared = int.from_bytes(head[2:6], "little")
+    dib = int.from_bytes(head[14:18], "little")
+    return declared == size and head[6:10] == b"\0\0\0\0" and dib in (12, 40, 52, 56, 108, 124)
 
 
 @dataclass
@@ -121,12 +129,15 @@ def load(path_str: str) -> Attachment:
     path = path.resolve()
     size = path.stat().st_size
     with path.open("rb") as handle:
-        head = handle.read(16)
+        head = handle.read(32)
     media_type = sniff_image(head)
     if media_type:
         return _load_image(path, size, media_type)
-    for magic, kind in _OTHER_BINARY:
-        if head.startswith(magic):
+    kinds = [kind for magic, kind in _OTHER_BINARY if head.startswith(magic)]
+    if _is_bmp(head, size):
+        kinds.append("BMP")
+    for kind in kinds[:1]:
+        if kind:
             raise AttachmentError(
                 f"{path.name} is a {kind} file. Images must be {IMAGE_FORMATS}; "
                 "other files must be text."
@@ -164,16 +175,19 @@ def images_of(items: list[Attachment]) -> list[ImagePart]:
     return [a.image for a in items if a.image is not None]
 
 
-def check_total(items: list[Attachment]) -> None:
-    pics = [a for a in items if a.image is not None]
+def check_images(pics: list[ImagePart]) -> None:
     if len(pics) > MAX_IMAGES:
         raise AttachmentError(f"At most {MAX_IMAGES} images fit in one message.")
-    pic_total = sum(a.size for a in pics)
+    pic_total = sum(p.size for p in pics)
     if pic_total > MAX_IMAGES_TOTAL_BYTES:
         raise AttachmentError(
             f"Attached images add up to {pic_total // 1_000_000} MB; "
             f"the limit is {MAX_IMAGES_TOTAL_BYTES // 1_000_000} MB."
         )
+
+
+def check_total(items: list[Attachment]) -> None:
+    check_images(images_of(items))
     total = sum(a.size for a in items if a.image is None)
     if total > MAX_TOTAL_BYTES:
         raise AttachmentError(

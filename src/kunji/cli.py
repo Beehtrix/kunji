@@ -420,7 +420,7 @@ def run_prompt(
     cfg = load_config()
     prompt = prompts.get(name)
     user_input, images = combine_parts(" ".join(text or []).strip(), read_piped(), file)
-    content = prompts.render(prompt, user_input)
+    content = prompts.render(prompt, user_input, has_images=bool(images))
     if sys.stdout.isatty() and not raw:
         hint(f"  @{prompt.name}: {prompt.description}")
     one_shot(cfg, content, model, None, raw, images)

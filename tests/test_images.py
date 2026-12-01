@@ -75,7 +75,17 @@ def test_riff_that_is_not_webp_is_not_an_image(tmp_path):
         attachments.load(_file(tmp_path, "a.webp", b"RIFF\x00\x00\x00\x00WAVEfmt \x00\x00"))
 
 
-@pytest.mark.parametrize(("head", "kind"), [(b"BM" + b"\0" * 20, "BMP"), (b"%PDF-1.7\0\0", "PDF")])
+BMP = (
+    b"BM"
+    + (30).to_bytes(4, "little")
+    + b"\0\0\0\0"
+    + b"\x1a\0\0\0"
+    + (12).to_bytes(4, "little")
+    + b"\0" * 12
+)
+
+
+@pytest.mark.parametrize(("head", "kind"), [(BMP, "BMP"), (b"%PDF-1.7\0\0", "PDF")])
 def test_other_binary_formats_name_the_supported_ones(tmp_path, head, kind):
     with pytest.raises(AttachmentError) as info:
         attachments.load(_file(tmp_path, "x.bin", head))
@@ -99,7 +109,8 @@ def test_too_many_images_and_total_size(tmp_path):
     one = attachments.load(_file(tmp_path, "a.png", PNG))
     with pytest.raises(AttachmentError, match="At most 10 images"):
         attachments.check_total([one] * 11)
-    fat = attachments.Attachment(one.path, "", 8_000_000, one.image)
+    fat_image = ImagePart("a.png", "image/png", 8_000_000, "x", PNG)
+    fat = attachments.Attachment(one.path, "", 8_000_000, fat_image)
     with pytest.raises(AttachmentError, match="images add up to 16 MB"):
         attachments.check_total([fat, fat])
 
@@ -492,3 +503,58 @@ def test_system_file_rejects_image(tmp_path):
 
     with pytest.raises(AttachmentError, match="image"):
         resolve_system(None, _file(tmp_path, "s.png", PNG))
+
+
+def test_text_starting_with_bm_is_not_called_a_bmp(tmp_path):
+    item = attachments.load(_file(tmp_path, "c.py", b"BMAX = 10\nprint(BMAX)\n"))
+    assert item.text.startswith("BMAX") and item.image is None
+    padded = b"BM" + b"\0" * 40  # right start, wrong header fields
+    with pytest.raises(AttachmentError, match="binary"):
+        attachments.load(_file(tmp_path, "d.bin", padded))
+
+
+def test_image_only_saved_prompt_renders_and_runs(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from kunji import prompts
+    from kunji.cli import app
+
+    p = prompts.Prompt("review", "check it", "Review: {input}")
+    with pytest.raises(prompts.PromptError):
+        prompts.render(p, "")
+    assert prompts.render(p, "", has_images=True) == "Review:"
+    monkeypatch.setattr(prompts, "get", lambda name: p)
+    seen = {}
+    monkeypatch.setattr(
+        "kunji.cli.one_shot",
+        lambda cfg, content, model, system, raw, images=None: seen.update(c=content, i=images),
+    )
+    result = CliRunner().invoke(app, ["run-prompt", "review", "-f", _file(tmp_path, "s.png", PNG)])
+    assert result.exit_code == 0, result.output
+    assert seen["c"] == "Review:" and len(seen["i"]) == 1
+
+
+def test_edit_keeps_saved_image_references(monkeypatch):
+    session, sent = _chat(monkeypatch)
+    ref = ImagePart("shot.png", "image/png", len(PNG), hashlib.sha256(PNG).hexdigest(), None)
+    session.messages = [Message("user", "old", images=[ref]), Message("assistant", "a cat")]
+    monkeypatch.setattr("kunji.chat.editor.edit_text", lambda base: "new")
+    session.cmd_edit("")
+    assert session.messages[0].content == "new"
+    assert [i.name for i in session.messages[0].images] == ["shot.png"]
+    assert session.messages[0].wire_text().endswith("[Image attachment not re-sent: shot.png]")
+
+
+def test_edit_cannot_exceed_image_limits_with_pending_attachments(
+    tmp_path, console_at, monkeypatch
+):
+    console_at(100)
+    session, sent = _chat(monkeypatch)
+    pics = [_part(name=f"{n}.png") for n in range(attachments.MAX_IMAGES)]
+    session.messages = [Message("user", "old", images=pics), Message("assistant", "ok")]
+    session.command(f'/file "{_file(tmp_path, "extra.png", PNG)}"')
+    monkeypatch.setattr("kunji.chat.editor.edit_text", lambda base: "new")
+    session.cmd_edit("")
+    assert sent == []
+    assert session.messages[0].content == "old" and len(session.messages) == 2
+    assert len(session.pending) == 1

@@ -26,7 +26,7 @@ falls back to a plain-text file.
 | What | Where it goes | Turn off |
 | --- | --- | --- |
 | Your messages and the API key | Only to the provider you're chatting with | — |
-| Files and images you attach | Only to that provider | Images: name, type, size and checksum only, never the picture |
+| Files and images you attach | Only to that provider | — |
 | A version check (no data about you) | PyPI, at most once a day | `kunji config set updates.check false` |
 | Price list downloads (no data about you) | OpenRouter and GitHub, at most once a day | `kunji config set network.catalog false` |
 | All of the requests above, if you use a proxy (including the price list downloads) | Your proxy, only if you set `network.proxy` or the `HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY` environment variables (`NO_PROXY` lists exceptions; lower-case names work too) | `kunji config unset network.proxy`, unset the variables, or set `NO_PROXY=*` |
@@ -37,7 +37,8 @@ There are no analytics.
 ## What stays on your computer
 
 Settings, saved chats, saved prompts, usage history and caches; see
-[Files and folders](/docs/reference/files/). Delete them any time.
+[Files and folders](/docs/reference/files/). Delete them any time. Saved chats keep only a
+reference to each image you attached (name, type, size and checksum), never the picture itself.
 
 `@commit` runs `git diff` on your computer to read your changes. kunji runs no other
 programs, except `pip` when you choose `kunji upgrade`.

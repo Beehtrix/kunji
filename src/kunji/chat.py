@@ -410,6 +410,11 @@ class ChatSession:
         attached = list(self.pending)
         if not already_added:
             pics = [*(images or []), *attachments.images_of(attached)]
+            try:
+                attachments.check_images([i for i in pics if i.sendable])
+            except attachments.AttachmentError as exc:
+                error(str(exc))
+                return
             self.messages.append(
                 Message("user", attachments.with_files(text, attached), images=pics)
             )
@@ -700,7 +705,7 @@ class ChatSession:
         self.edit_draft = None
         del self.messages[index:]
         self.forget_token_count()
-        self.send(edited, title=edited, images=removed[0].sent_images())
+        self.send(edited, title=edited, images=list(removed[0].images))
         if len(self.messages) == index:  # the send failed and dropped the message
             self.messages.extend(removed)
             self.edit_draft = (removed[0], edited)
