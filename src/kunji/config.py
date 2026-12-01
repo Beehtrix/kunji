@@ -148,6 +148,25 @@ def validate_setting(key: str, value: Any) -> None:
         )
 
 
+PRICE_FIELDS = {"input", "output", "cache_read", "cache_write"}
+
+
+def _split_key(dotted: str) -> list[str]:
+    """Split a dotted key, keeping `provider:model` refs (which may contain dots) whole.
+
+    `context_limits.openai:gpt-4.1` is the table plus one key; `pricing.openai:gpt-4.1.input`
+    is the table, the ref and a price field.
+    """
+    table, _, rest = dotted.partition(".")
+    if not rest or table not in {"context_limits", "pricing"}:
+        return dotted.split(".")
+    if table == "pricing":
+        ref, _, field = rest.rpartition(".")
+        if field in PRICE_FIELDS and ref:
+            return [table, ref.strip('"'), field]
+    return [table, rest.strip('"')]
+
+
 class Config:
     def __init__(self, data: dict[str, Any], path: Path):
         self.data = data
@@ -169,14 +188,14 @@ class Config:
 
     def get(self, dotted: str, default: Any = None) -> Any:
         node: Any = self.data
-        for part in dotted.split("."):
+        for part in _split_key(dotted):
             if not isinstance(node, dict) or part not in node:
                 return default
             node = node[part]
         return node
 
     def set(self, dotted: str, value: Any) -> None:
-        parts = dotted.split(".")
+        parts = _split_key(dotted)
         node = self.data
         for part in parts[:-1]:
             child = node.get(part)
@@ -187,7 +206,7 @@ class Config:
         node[parts[-1]] = value
 
     def unset(self, dotted: str) -> bool:
-        parts = dotted.split(".")
+        parts = _split_key(dotted)
         node = self.data
         for part in parts[:-1]:
             node = node.get(part)

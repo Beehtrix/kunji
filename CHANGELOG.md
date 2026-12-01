@@ -39,6 +39,10 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- `kunji config set context_limits.openai:gpt-4.1 100000` now takes effect. The model name's
+  dot split the setting into the wrong place, so the override was saved but ignored. Dotted
+  model names also work with `config get` and `config unset`, and in
+  `kunji config set pricing.openai:gpt-4.1.input 2`.
 - **Installer: kunji failed to start with "Could not find platform independent libraries"
   on some Windows PCs.** The installer could build kunji on a Python already on the computer;
   if that Python was broken, kunji crashed. It now always uses uv's own Python 3.12.

@@ -81,6 +81,7 @@ kunji config set display.usd_rate 84
 kunji config set chat.max_tokens 8192
 kunji config set fallback '["groq:llama-3.3-70b-versatile"]'
 kunji config set updates.check false
+kunji config set context_limits.openai:gpt-4.1 100000
 kunji config unset chat.system_prompt
 ```
 
