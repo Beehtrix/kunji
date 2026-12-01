@@ -180,7 +180,9 @@ def test_configured_timeouts_reach_client():
     assert (t.connect, t.read, t.write, t.pool) == (2.5, 600.0, 30.0, 10.0)
 
 
-@pytest.mark.parametrize("bad", [-5, 0, "abc", True, float("inf"), float("nan"), [1]])
+@pytest.mark.parametrize(
+    "bad", [-5, 0, "abc", True, float("inf"), float("nan"), [1], 10**400, 1e12, 86401]
+)
 def test_invalid_timeouts_fall_back_to_default(bad):
     cfg = Config.load()
     cfg.set("network.timeout", bad)
@@ -207,6 +209,19 @@ def test_connect_timeout_error_names_setting():
         list(p.stream("gpt-4o", [Message("user", "hi")]))
     assert "network.connect_timeout" in info.value.hint
     assert "10 s" in info.value.message
+
+
+def test_ollama_hint_only_on_connect_failures():
+    read = _timeout_provider(exc=httpx.ReadTimeout, provider="ollama")
+    with pytest.raises(ProviderError) as info:
+        read.list_models()
+    assert "network.timeout" in info.value.hint
+    assert "Is Ollama running" not in info.value.hint
+    connect = _timeout_provider(exc=httpx.ConnectTimeout, provider="ollama")
+    with pytest.raises(ProviderError) as info:
+        connect.list_models()
+    assert "network.connect_timeout" in info.value.hint
+    assert "Is Ollama running" in info.value.hint
 
 
 def test_other_network_errors_keep_old_message():

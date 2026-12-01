@@ -125,16 +125,26 @@ class ConfigError(Exception):
 TIMEOUT_KEYS = {"network.timeout": 180.0, "network.connect_timeout": 10.0}
 
 
+MAX_TIMEOUT_SECONDS = 86400.0  # one day; larger values are rejected by the socket layer anyway
+
+
 def _positive_seconds(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value) if math.isfinite(value) and value > 0 else None
+    try:
+        seconds = float(value)
+    except (OverflowError, ValueError, TypeError):  # e.g. an int too large for a float
+        return None
+    return seconds if math.isfinite(seconds) and 0 < seconds <= MAX_TIMEOUT_SECONDS else None
 
 
 def validate_setting(key: str, value: Any) -> None:
     """Raise ConfigError if `value` is not acceptable for `key` (only checked for some keys)."""
     if key in TIMEOUT_KEYS and _positive_seconds(value) is None:
-        raise ConfigError(f"{key} must be a positive number of seconds (got {value!r}).")
+        raise ConfigError(
+            f"{key} must be a positive number of seconds, at most {MAX_TIMEOUT_SECONDS:g} "
+            f"(got {value!r})."
+        )
 
 
 class Config:

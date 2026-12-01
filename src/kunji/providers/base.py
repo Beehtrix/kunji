@@ -187,7 +187,7 @@ class Provider(ABC):
 
     def _network_error(self, exc: Exception) -> ProviderError:
         hint = ""
-        if self.spec.id == "ollama":
+        if self.spec.id == "ollama" and not isinstance(exc, httpx.ReadTimeout):
             hint = "Is Ollama running? Start it with: ollama serve"
         detail = redact(str(exc), self.api_key) or type(exc).__name__
         if isinstance(exc, httpx.ConnectTimeout):
