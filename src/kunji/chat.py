@@ -146,9 +146,27 @@ def _join_fragments(parts: list[list[tuple[str, str]]]) -> list[tuple[str, str]]
     return out
 
 
+def _budget_ratio(status: usage.BudgetStatus) -> float:
+    return status.spent / status.limit if status.limit > 0 else 0.0
+
+
+def _toolbar_budget(cfg: Config, provider: str) -> usage.BudgetStatus:
+    """The budget closest to its limit; on a tie of ratios the stricter state wins."""
+    order = {"ok": 1, "warn": 2, "block": 3}
+    statuses = usage.budget_statuses(cfg, provider)
+    if not statuses:
+        return usage.BudgetStatus("none")
+
+    def key(s: usage.BudgetStatus) -> tuple[float, int]:
+        r = _budget_ratio(s)
+        return (r if math.isfinite(r) else math.inf, order[s.state])
+
+    return max(statuses, key=key)
+
+
 def _budget_bar(status: usage.BudgetStatus, limit_text: str) -> list[tuple[str, str]]:
     """`▰▰▰▱▱▱▱▱▱▱ 19% of $2.00`: accent below 80%, warn from 80%, error at 100%."""
-    ratio = status.spent / status.limit if status.limit > 0 else 0.0
+    ratio = _budget_ratio(status)
     full = status.state == "block"
     # Any spend shows at least one cell; the bar is only full once the budget is used up.
     filled = BAR_CELLS if full else min(BAR_CELLS - 1, math.ceil(ratio * BAR_CELLS))
@@ -167,9 +185,13 @@ def _budget_bar(status: usage.BudgetStatus, limit_text: str) -> list[tuple[str, 
 
 def _budget_percent(status: usage.BudgetStatus) -> tuple[str, str]:
     """Style class and text of the percentage alone, e.g. `85%`."""
-    ratio = status.spent / status.limit if status.limit > 0 else 0.0
+    ratio = _budget_ratio(status)
+    cls = _BAR_CLASS.get(status.state, _BAR_CLASS["ok"])
+    ratio = _budget_ratio(status)
+    if not math.isfinite(ratio):
+        return cls, "?"
     percent = max(int(ratio * 100), 100) if status.state == "block" else int(ratio * 100)
-    return _BAR_CLASS.get(status.state, _BAR_CLASS["ok"]), f"{percent}%"
+    return cls, f"{percent}%"
 
 
 class ChatSession:
@@ -225,7 +247,7 @@ class ChatSession:
         Pending files outrank the budget because they are short and tell you what the next
         message will send. The model stays; if it still does not fit it is shortened in the middle.
         """
-        status = usage.check_budget(self.cfg, self.spec.id)
+        status = _toolbar_budget(self.cfg, self.spec.id)
         if status.state == "none":
             text = f"today {fmt_money(self.cfg, usage.spent_today_usd())}"
             bar: list[tuple[str, str]] = [(TOOLBAR_CLASS, text)]
@@ -234,7 +256,11 @@ class ChatSession:
             limit = fmt_money(self.cfg, None, display_amount=status.limit)
             spent = fmt_money(self.cfg, None, display_amount=status.spent)
             plain = [(TOOLBAR_CLASS, f"today {spent} / {limit}")]
-            bar = plain if _no_color() else _budget_bar(status, limit)
+            bar = (
+                plain
+                if _no_color() or not math.isfinite(_budget_ratio(status))
+                else _budget_bar(status, limit)
+            )
             cls, pct = _budget_percent(status)
             compact = [(TOOLBAR_CLASS if _no_color() else cls, pct)]
         files = ""

@@ -235,6 +235,22 @@ def test_toolbar_budget_picks_the_stricter_scope(monkeypatch):
     assert "90% of $10.00" in session.toolbar_text(width=120)
 
 
+def test_toolbar_budget_tie_on_state_shows_highest_ratio(monkeypatch):
+    session = _budget_session(monkeypatch, 7.5, {"all": 10, "ollama": 10}, provider_spent=1.0)
+    text = session.toolbar_text(width=120)
+    assert "▰" * 8 + "▱▱ 75% of $10.00" in text, text
+
+
+def test_toolbar_budget_non_finite_spend_falls_back_to_text(monkeypatch):
+    for bad in (float("inf"), float("nan")):
+        session = _budget_session(monkeypatch, bad)
+        assert "today" in session.toolbar_text(width=120)
+        assert "▰" not in session.toolbar_text(width=120)
+        assert "?" in session.toolbar_text(width=40) or "today" in session.toolbar_text(width=40)
+        for w in (120, 60, 40, 30, 20):
+            session.toolbar(width=w)
+
+
 def test_toolbar_without_budget_keeps_today_text(monkeypatch):
     session = _budget_session(monkeypatch, 0.38, {})
     text = session.toolbar_text(width=120)
