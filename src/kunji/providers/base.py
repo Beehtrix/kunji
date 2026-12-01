@@ -37,7 +37,7 @@ class Message:
     role: str  # "user" | "assistant"
     content: str
     # Saved with the chat but never sent: which model wrote this answer, tokens, cost, time.
-    meta: dict | None = field(default=None, compare=False, repr=False)
+    meta: dict[str, Any] | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass
