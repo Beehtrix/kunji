@@ -100,6 +100,8 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- A blank model (for example `kunji ask -m " "`) now uses your default model, like leaving `-m`
+  out. It used to fail with "No model selected yet." even when a default was set.
 - `kunji providers add` no longer accepts a provider id that ends in a newline, such as
   `"proxy\n"`. The check let it through, so the id could end up in your config.
 - Relative times in `kunji keys list` no longer crash on a timestamp without a time zone, such

@@ -512,6 +512,23 @@ def test_resolve_ref_empty_ref_uses_default_model():
     assert (spec.id, model) == ("ollama", "qwen2.5:7b")
 
 
+@pytest.mark.parametrize("ref", ["", " ", "\t\n"])
+def test_resolve_ref_blank_ref_uses_default_model(ref):
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:qwen2.5:7b")
+    spec, model = resolve_ref(cfg, ref)
+    assert (spec.id, model) == ("ollama", "qwen2.5:7b")
+
+
+@pytest.mark.parametrize("ref", [None, "", "  "])
+def test_resolve_ref_blank_default_model_is_unset(ref):
+    cfg = Config.load()
+    cfg.set("default_model", "  ")
+    with pytest.raises(ProviderError) as info:
+        resolve_ref(cfg, ref)
+    assert info.value.message == "No model selected yet."
+
+
 def test_resolve_ref_empty_ref_without_default_model():
     with pytest.raises(ProviderError) as info:
         resolve_ref(Config.load(), None)
