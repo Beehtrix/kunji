@@ -32,7 +32,7 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
 ## Why kunji
 
 - **One tool, every provider.** OpenAI, Anthropic, Google Gemini, Groq, OpenRouter,
-  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Fireworks AI, Ollama (local), plus any OpenAI-compatible
+  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Cerebras, Fireworks AI, Ollama (local), plus any OpenAI-compatible
   server.
 - **Switch models mid-conversation** with `/model` — the conversation carries over.
 - **Live cost meter.** Every reply shows tokens and cost. `/cost` and `kunji usage`
@@ -44,7 +44,7 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
   never in a plain-text file.
 - **Pipes.** `npm test 2>&1 | kunji ask "why is this failing?"`
 - **Saved prompts.** `kunji @commit` writes a commit message from your staged changes;
-  `@explain`, `@review`, `@fix`, `@summarize`, `@translate`, `@grammar`, `@tests` — or make your own.
+  `@explain`, `@review`, `@fix`, `@summarize`, `@translate`, `@grammar`, `@tests`, `@docstring` — or make your own.
 - **Chat history.** Every chat is saved on your computer. Continue with `kunji chat -c`,
   search with `kunji history search`.
 - **Attach files.** `/file app.py` in chat, or `kunji ask -f app.py "what does this do?"`.
@@ -143,6 +143,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `/model provider:model` | Switch model (tab completes) |
 | `/models [filter]` | List models of the current provider |
 | `/cost` | Session and today's cost |
+| `/tokens` | Size of the conversation and the next message's input cost |
 | `/file path` | Attach a text file to your next message (tab completes paths) |
 | `@name text` | Use a saved prompt, e.g. `@explain this error` |
 | `/prompts` · `/history` | List saved prompts · recent chats |
@@ -167,6 +168,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `xai` | xAI | `XAI_API_KEY` |
 | `together` | Together AI | `TOGETHER_API_KEY` |
 | `deepinfra` | DeepInfra | `DEEPINFRA_API_KEY` |
+| `cerebras` | Cerebras | `CEREBRAS_API_KEY` |
 | `fireworks` | Fireworks AI | `FIREWORKS_API_KEY` |
 | `perplexity` | Perplexity | `PERPLEXITY_API_KEY` |
 | `ollama` | Ollama (local) | none |

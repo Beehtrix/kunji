@@ -7,6 +7,21 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Cerebras provider.** Add it with `kunji keys add cerebras` (key from `CEREBRAS_API_KEY` or
+  the Cerebras Cloud console). It uses Cerebras's OpenAI-compatible API. Prices for Cerebras
+  models are not taken from OpenRouter's list, so costs show as unknown until you set them under
+  `[pricing."cerebras:<model>"]`.
+- `/tokens` in a chat shows roughly how many tokens the next message will send (conversation,
+  system prompt and attached files), what that input costs at the model's price, and how much of
+  the model's context window it uses when that is known.
+- `kunji compare --json` prints one JSON object with each model's answer, time, tokens, cost
+  and any error (`model` is the resolved `provider:model`, `requested` is what you passed),
+  with no live screen, so compare works in benchmark and eval scripts. A model
+  that fails shows `"ok": false` and an `error` (API keys are removed); the exit code stays 0.
+- `@docstring` saved prompt: `kunji @docstring -f utils.py` returns your code with docstrings and
+  comments added in the language's usual style, with the logic left untouched.
+- Website: added `apple-touch-icon.png` (180x180) and `favicon-32.png`, so saving the site to a phone
+  home screen shows the key logo instead of a blank tile.
 - **Light theme.** `display.theme = "light"` (or Settings, Colour theme) switches every colour to a
   palette that is readable on a white background: chat, toolbar, menus, tables, code blocks and
   `kunji config show`. `"auto"` reads `COLORFGBG` and falls back to dark. The default stays `"dark"`.
@@ -98,6 +113,8 @@ All notable changes are listed here. The format follows
 ### Fixed
 - Streamed answers no longer break when the text contains a Unicode line separator (such as U+2028
   or U+0085). The stream reader cut the reply at that character and the rest was lost or garbled.
+- A blank model (for example `kunji ask -m " "`) now uses your default model, like leaving `-m`
+  out. It used to fail with "No model selected yet." even when a default was set.
 - `kunji providers add` no longer accepts a provider id that ends in a newline, such as
   `"proxy\n"`. The check let it through, so the id could end up in your config.
 - Relative times in `kunji keys list` no longer crash on a timestamp without a time zone, such
