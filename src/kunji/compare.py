@@ -5,9 +5,10 @@ from __future__ import annotations
 import math
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from rich.console import Console, ConsoleOptions, RenderResult
+from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
 from rich.live import Live
 from rich.spinner import Spinner
 from rich.table import Table
@@ -36,30 +37,101 @@ class Lane:
         return self.result is not None or self.error is not None
 
 
+BAR_CELLS = 10
+NARROW_BAR_CELLS = 8
+WIDE_FROM = 64  # below this many columns each lane takes two lines
+STATUS_MIN = 24
+CHARS_PER_TOKEN = 4  # rough, only used for the count shown while streaming
+REASON_MAX = 60
+
+
+def _short_reason(text: str) -> str:
+    """One short line from an already redacted error message."""
+    line = " ".join(text.split())
+    return line if len(line) <= REASON_MAX else line[: REASON_MAX - 1] + "…"
+
+
+def _elapsed(lane: Lane) -> float:
+    return lane.result.elapsed if lane.result else math.inf
+
+
+def _bar(filled: int, cells: int) -> Text:
+    filled = max(0, min(cells, filled))
+    return Text.assemble(("▰" * filled, "k.accent"), ("▱" * (cells - filled), "k.border"))
+
+
 class LanesView:
-    def __init__(self, lanes: list[Lane]):
+    """One live row per model: waiting (spinner), streaming (growing bar), done or failed.
+
+    The bar of a streaming lane is relative to the longest answer so far. It never fills
+    completely until the lane is done. `clock` is injectable so tests can fix the time."""
+
+    def __init__(self, lanes: list[Lane], clock: Callable[[], float] = time.monotonic):
         self.lanes = lanes
+        self.clock = clock
         self.spinner = Spinner("dots", style="k.accent")
 
+    def _fastest(self) -> Lane | None:
+        if len(self.lanes) < 2:
+            return None
+        finished = [lane for lane in self.lanes if lane.result]
+        return min(finished, key=_elapsed, default=None)
+
+    def _mark(self, lane: Lane) -> RenderableType:
+        if lane.result:
+            return Text("✓", style="k.ok")
+        if lane.error:
+            return Text("✗", style="k.err")
+        return self.spinner.render(self.clock())
+
+    def _fill(self, lane: Lane, cells: int, longest: int) -> int:
+        if lane.result:
+            return cells
+        if lane.chars <= 0 or longest <= 0:
+            return 0
+        return max(1, min(cells - 1, round(lane.chars / longest * cells)))
+
+    def _status(self, lane: Lane, fastest: Lane | None) -> Text:
+        if lane.result:
+            text = Text(f"done {fmt_elapsed(lane.result.elapsed)}")
+            if lane is fastest:
+                text.append("  ⚡ fastest", style="bold k.ok")
+            return text
+        if lane.error:
+            return Text(f"failed: {_short_reason(lane.error)}", style="k.err")
+        if lane.chars > 0:
+            tokens = max(1, lane.chars // CHARS_PER_TOKEN)
+            return Text(f"streaming…  {tokens:,} tok", style="k.dim")
+        return Text(f"waiting {fmt_elapsed(self.clock() - lane.started)}", style="k.dim")
+
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        width = options.max_width
+        longest = max((lane.chars for lane in self.lanes), default=0)
+        fastest = self._fastest()
+        wide = width >= WIDE_FROM
+        cells = BAR_CELLS if wide else NARROW_BAR_CELLS
+        grid = Table.grid(padding=(0, 1))
+        grid.add_column(width=1, no_wrap=True)
+        if wide:
+            ref_width = min(
+                max(len(lane.ref) for lane in self.lanes), width - BAR_CELLS - 3 - 1 - STATUS_MIN
+            )
+            grid.add_column(width=ref_width, no_wrap=True, overflow="ellipsis")
+            grid.add_column(width=BAR_CELLS, no_wrap=True)
+            status_width = width - 1 - ref_width - BAR_CELLS - 3
+        else:
+            status_width = width - 2
+        # Fixed widths: a long reason is cut with "…" instead of squeezing the other columns.
+        grid.add_column(width=status_width, no_wrap=True, overflow="ellipsis")
         for lane in self.lanes:
-            grid = Table.grid(padding=(0, 1))
-            grid.add_column(width=1, no_wrap=True)
-            grid.add_column(overflow="ellipsis", no_wrap=True)
-            if lane.result:
-                r = lane.result
-                info = f"{fmt_elapsed(r.elapsed)} · {r.usage.output_tokens:,} tok"
-                grid.add_row(
-                    Text("✓", style="k.ok"), Text.assemble(lane.ref, ("  " + info, "k.dim"))
-                )
-            elif lane.error:
-                grid.add_row(
-                    Text("✗", style="k.err"), Text.assemble(lane.ref, ("  " + lane.error, "k.err"))
-                )
+            bar = _bar(self._fill(lane, cells, longest), cells)
+            status = self._status(lane, fastest)
+            if wide:
+                grid.add_row(self._mark(lane), Text(lane.ref), bar, status)
             else:
-                elapsed = fmt_elapsed(time.monotonic() - lane.started)
-                grid.add_row(self.spinner, Text.assemble(lane.ref, (f"  {elapsed}", "k.dim")))
-            yield grid
+                grid.add_row(self._mark(lane), Text(lane.ref))
+                grid.add_row("", Text.assemble(bar, " ", status))
+        yield grid
 
 
 def default_refs(cfg: Config, limit: int = 3) -> list[str]:

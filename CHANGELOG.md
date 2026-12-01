@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Live race lanes in `kunji compare`.** Each model gets one row: a spinner while waiting, a bar
+  and a growing token count while streaming (relative to the longest answer so far), then the
+  time with a "fastest" badge for the quickest model, or a short reason if it failed. Rows fit
+  from 40 to 200 columns (two lines per model below 64).
 - **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
   `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
   save and close, the last question and its answer are replaced and the edited message is sent.
