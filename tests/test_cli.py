@@ -123,6 +123,104 @@ def test_keys_add_from_stdin_without_verify_then_list_and_remove():
     assert Config.load().get("default_model") == ""
 
 
+def test_keys_list_json_masks_env_key(monkeypatch):
+    import json
+
+    raw = "gsk_abcdefghijklmnopqrstuvwx"
+    monkeypatch.setenv("GROQ_API_KEY", raw)
+
+    result = runner.invoke(app, ["keys", "list", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stderr == ""
+    assert raw not in result.output
+    assert raw[6:-4] not in result.output
+    data = json.loads(result.stdout)
+    assert data["providers"] == [
+        {
+            "id": "groq",
+            "name": "Groq",
+            "key_source": "env:GROQ_API_KEY",
+            "default_model": None,
+            "key": keystore.mask(raw),
+        }
+    ]
+
+
+def test_keys_list_json_keychain_key_and_default_model():
+    import json
+
+    raw = "sk-keychainabcdefghijklmnop"
+    keystore.set_key("openai", raw)
+    cfg = Config.load()
+    cfg.set("providers.openai", {"default_model": "gpt-x"})
+    cfg.save()
+
+    result = runner.invoke(app, ["keys", "list", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert raw not in result.output
+    (entry,) = json.loads(result.stdout)["providers"]
+    assert entry["id"] == "openai"
+    assert entry["key_source"] == "keychain"
+    assert entry["default_model"] == "gpt-x"
+    assert entry["key"] == keystore.mask(raw)
+    assert entry["key"].startswith("sk-key")
+    assert "•" in entry["key"]
+
+
+def test_keys_list_json_short_key_is_fully_masked(monkeypatch):
+    import json
+
+    monkeypatch.setenv("GROQ_API_KEY", "short-key")
+
+    result = runner.invoke(app, ["keys", "list", "--json"])
+
+    assert result.exit_code == 0
+    assert "short-key" not in result.output
+    assert json.loads(result.stdout)["providers"][0]["key"] == "•" * 8
+
+
+def test_keys_list_json_all_includes_providers_without_keys():
+    import json
+
+    result = runner.invoke(app, ["keys", "list", "--all", "--json"])
+
+    assert result.exit_code == 0
+    by_id = {p["id"]: p for p in json.loads(result.stdout)["providers"]}
+    assert {"openai", "groq", "ollama"} <= set(by_id)
+    assert by_id["openai"]["key_source"] == "none"
+    assert by_id["openai"]["key"] is None
+    assert by_id["ollama"]["key_source"] == "none"
+    assert by_id["ollama"]["key"] is None
+
+
+def test_keys_list_json_with_no_providers_is_empty():
+    import json
+
+    result = runner.invoke(app, ["keys", "list", "--json"])
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == {"providers": []}
+
+
+def test_providers_menu_list_shows_table_not_json(monkeypatch, capsys):
+    from kunji import home as home_mod
+
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_abcdefghijklmnopqrstuvwx")
+    monkeypatch.setattr(home_mod, "select", lambda *a, **k: "list")
+    monkeypatch.setattr(home_mod.checkin, "check_updates_in_background", lambda cfg: None)
+
+    home_mod.Home().do_providers()
+
+    text = capsys.readouterr().out
+    assert "Provider" in text
+    assert "groq" in text
+    assert "ENV" in text
+    assert "gsk_abcdefghijklmnopqrstuvwx" not in text
+    assert '"providers"' not in text
+
+
 def test_config_set_and_get():
     assert runner.invoke(app, ["config", "set", "display.currency", "INR"]).exit_code == 0
     assert "INR" in runner.invoke(app, ["config", "get", "display.currency"]).output
@@ -871,3 +969,14 @@ def test_config_price_with_dotted_model_name(tmp_path, monkeypatch):
     assert Catalog(cfg).price_for("openai", "gpt-4.1").input == 2
     assert runner.invoke(app, ["config", "unset", "pricing.openai:gpt-4.1.input"]).exit_code == 0
     assert Config.load().data["pricing"] == {"openai:gpt-4.1": {"output": 8}}
+
+
+def test_keys_list_survives_naive_added_timestamp():
+    from kunji.config import config_path
+
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('[providers.ollama]\nadded = "2025-01-01T10:00:00"\n', encoding="utf-8")
+    result = runner.invoke(app, ["keys", "list"])
+    assert result.exit_code == 0, result.output
+    assert "ollama" in result.output

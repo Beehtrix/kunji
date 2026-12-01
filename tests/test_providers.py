@@ -304,6 +304,125 @@ def test_deepinfra_models_and_stream_use_openai_path_and_bearer_auth():
     )
 
 
+def test_perplexity_builtin_listed_in_cli():
+    from typer.testing import CliRunner
+
+    from kunji.cli import app
+
+    spec = BUILTIN["perplexity"]
+    assert spec.kind == "openai"
+    assert spec.base_url == "https://api.perplexity.ai/orchestrator/v1"
+    assert spec.env_vars == ("PERPLEXITY_API_KEY",)
+    assert spec.key_url == "https://console.perplexity.ai/project/keys"
+    assert spec.openrouter_prefix is None
+    result = CliRunner().invoke(app, ["providers"])
+    assert result.exit_code == 0 and "Perplexity" in result.output
+
+
+def test_perplexity_models_and_stream_use_orchestrator_path_and_bearer_auth():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, str(request.url), request.headers["authorization"]))
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={
+                    "object": "list",
+                    "data": [{"id": "perplexity/kimi-k3"}, {"id": "perplexity/glm-5.3"}],
+                },
+            )
+        body = sse(
+            {"choices": [{"delta": {"content": "Hi"}}]},
+            {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 1}},
+            "[DONE]",
+        )
+        return httpx.Response(200, content=body)
+
+    p = make_provider(
+        BUILTIN["perplexity"], api_key="pplx-test-123456789", transport=httpx.MockTransport(handler)
+    )
+    assert p.list_models() == ["perplexity/glm-5.3", "perplexity/kimi-k3"]
+    events = list(p.stream("perplexity/glm-5.3", [Message("user", "hi")]))
+    assert "".join(e.text for e in events if e.text) == "Hi"
+    assert seen[0] == (
+        "GET",
+        "https://api.perplexity.ai/orchestrator/v1/models",
+        "Bearer pplx-test-123456789",
+    )
+    assert seen[1] == (
+        "POST",
+        "https://api.perplexity.ai/orchestrator/v1/chat/completions",
+        "Bearer pplx-test-123456789",
+    )
+
+
+def test_perplexity_models_404_gives_friendly_error():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": {"message": "no such route"}})
+
+    p = make_provider(
+        BUILTIN["perplexity"], api_key="pplx-test-123456789", transport=httpx.MockTransport(handler)
+    )
+    with pytest.raises(ProviderError) as info:
+        p.list_models()
+    assert info.value.status == 404
+    assert "Perplexity: not found" in info.value.message and info.value.hint
+
+
+def test_fireworks_builtin_listed_in_cli():
+    from typer.testing import CliRunner
+
+    from kunji.cli import app
+
+    spec = BUILTIN["fireworks"]
+    assert spec.kind == "openai"
+    assert spec.base_url == "https://api.fireworks.ai/inference/v1"
+    assert spec.env_vars == ("FIREWORKS_API_KEY",)
+    assert spec.key_url == "https://app.fireworks.ai/settings/users/api-keys"
+    result = CliRunner().invoke(app, ["providers"])
+    assert result.exit_code == 0 and "Fireworks AI" in result.output
+
+
+def test_fireworks_models_and_stream_use_openai_path_and_bearer_auth():
+    model = "accounts/fireworks/models/glm-5p3-flash"
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, str(request.url), request.headers["authorization"]))
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={
+                    "object": "list",
+                    "data": [{"id": model}, {"id": "accounts/fireworks/models/a"}],
+                },
+            )
+        body = sse(
+            {"choices": [{"delta": {"content": "Hi"}}]},
+            {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 1}},
+            "[DONE]",
+        )
+        return httpx.Response(200, content=body)
+
+    p = make_provider(
+        BUILTIN["fireworks"], api_key="fw-test-123456789", transport=httpx.MockTransport(handler)
+    )
+    assert p.list_models() == ["accounts/fireworks/models/a", model]
+    events = list(p.stream(model, [Message("user", "hi")]))
+    assert "".join(e.text for e in events if e.text) == "Hi"
+    assert seen[0] == (
+        "GET",
+        "https://api.fireworks.ai/inference/v1/models",
+        "Bearer fw-test-123456789",
+    )
+    assert seen[1] == (
+        "POST",
+        "https://api.fireworks.ai/inference/v1/chat/completions",
+        "Bearer fw-test-123456789",
+    )
+
+
 # --- provider:model parsing edge cases (parse_ref / resolve_ref) ---
 
 

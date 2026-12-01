@@ -398,7 +398,7 @@ class Home:
         if action == "add":
             self.run_safely(self._keys_add)
         elif action == "list":
-            self.run_safely(cli.keys_list, True)
+            self.run_safely(cli.keys_list, True, as_json=False)
         elif action == "test":
             self.run_safely(cli.keys_test, None)
         elif action == "remove":
@@ -444,9 +444,19 @@ class Home:
             ],
         )
         if action == "week":
-            self.run_safely(cli.usage_cmd, 7, as_json=False, as_csv=False, by="model")
+            self.run_safely(
+                cli.usage_cmd, 7, as_json=False, as_csv=False, by="model", provider=None, model=None
+            )
         elif action == "month":
-            self.run_safely(cli.usage_cmd, 30, as_json=False, as_csv=False, by="model")
+            self.run_safely(
+                cli.usage_cmd,
+                30,
+                as_json=False,
+                as_csv=False,
+                by="model",
+                provider=None,
+                model=None,
+            )
         elif action == "budgets":
             self.run_safely(cli.budget_show)
         elif action in ("set", "clear"):

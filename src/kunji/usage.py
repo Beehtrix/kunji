@@ -55,7 +55,10 @@ def record(
         fh.write(json.dumps(entry) + "\n")
 
 
-def entries(since: float = 0.0) -> list[dict]:
+def entries(
+    since: float = 0.0, provider: str | None = None, model: str | None = None
+) -> list[dict]:
+    """Ledger lines since a time, optionally only one provider and/or model (case-insensitive)."""
     path = ledger_path()
     if not path.exists():
         return []
@@ -66,8 +69,13 @@ def entries(since: float = 0.0) -> list[dict]:
                 item = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if float(item.get("ts", 0)) >= since:
-                out.append(item)
+            if float(item.get("ts", 0)) < since:
+                continue
+            if provider and str(item.get("provider", "")).lower() != provider.lower():
+                continue
+            if model and str(item.get("model", "")).lower() != model.lower():
+                continue
+            out.append(item)
     return out
 
 
@@ -76,11 +84,9 @@ def start_of_day(day: date | None = None) -> float:
     return datetime(day.year, day.month, day.day).timestamp()
 
 
-def spent_today_usd(provider: str | None = None) -> float:
+def spent_today_usd(provider: str | None = None, model: str | None = None) -> float:
     total = 0.0
-    for item in entries(start_of_day()):
-        if provider and item.get("provider") != provider:
-            continue
+    for item in entries(start_of_day(), provider, model):
         total += float(item.get("cost") or 0.0)
     return total
 
@@ -103,10 +109,10 @@ def window_start(days: int) -> float:
     return start_of_day(date.today() - timedelta(days=max(days, 1) - 1))
 
 
-def summary(days: int = 7) -> list[Row]:
+def summary(days: int = 7, provider: str | None = None, model: str | None = None) -> list[Row]:
     since = window_start(days)
     rows: dict[tuple[str, str], Row] = defaultdict(lambda: Row("", ""))
-    for item in entries(since):
+    for item in entries(since, provider, model):
         key = (item.get("provider", "?"), item.get("model", "?"))
         row = rows[key]
         row.provider, row.model = key
@@ -133,14 +139,14 @@ class DayRow:
     unknown_cost: int = 0
 
 
-def daily(days: int = 7) -> list[DayRow]:
+def daily(days: int = 7, provider: str | None = None, model: str | None = None) -> list[DayRow]:
     """One row per local calendar day in the window, oldest first, zero days included."""
     today = date.today()
     first = today - timedelta(days=max(days, 1) - 1)
     rows = {
         first + timedelta(days=i): DayRow(first + timedelta(days=i)) for i in range(max(days, 1))
     }
-    for item in entries(start_of_day(first)):
+    for item in entries(start_of_day(first), provider, model):
         row = rows.get(datetime.fromtimestamp(float(item.get("ts", 0))).date())
         if row is None:
             continue
