@@ -20,6 +20,10 @@ All notable changes are listed here. The format follows
   run. `kunji doctor` shows the proxy used for HTTPS
   requests and where it came from, with passwords hidden (`user:****@host`), as do
   `kunji config get/show` and error messages.
+- **`kunji history prune --older-than 30d`** deletes saved chats with no new messages for that
+  long (units `d`, `w`, `m` = 30 days, `y` = 365 days). It shows how many chats match and asks
+  first; `--yes` skips the question. The optional setting `chat.keep_days` (off by default)
+  does the same without prompting when a chat or the menu starts.
 - `kunji chat` warns once when a conversation reaches 75% of the model's context window, before
   the provider returns an error: `! This chat is ~150k tokens; claude-sonnet-4-5's limit is
   ~200k. /new starts fresh.` It uses the last answer's real input size and falls back to an

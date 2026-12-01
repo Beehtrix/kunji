@@ -209,7 +209,20 @@ def chat(
         welcome(cfg)
         raise typer.Exit()
     require_interactive("Chat", 'For scripts use: kunji ask "your question"')
+    _auto_prune(cfg, keep=[record.id] if record else [])
     ChatSession(cfg, model, system, resume=record, no_history=no_history).run()
+
+
+def _auto_prune(cfg: Config, keep: list[str] | None = None) -> None:
+    """Apply chat.keep_days at startup: quiet, never asks, never stops kunji from starting."""
+    from kunji import history
+
+    removed = history.auto_prune(cfg.keep_days, keep or [])
+    if removed:
+        hint(
+            f"  Removed {removed} saved chat{'s' if removed != 1 else ''} older than "
+            f"{cfg.keep_days} days (chat.keep_days)."
+        )
 
 
 def read_piped() -> str:
@@ -1019,6 +1032,51 @@ def history_delete(
         raise typer.Exit(2)
     record = history.delete(chat_id)
     success(f"Deleted chat {record.id}", record.title)
+
+
+@history_app.command("prune")
+def history_prune(
+    older_than: str = typer.Option(
+        ..., "--older-than", help="Delete chats not used for this long: 7d, 4w, 6m (30 days), 1y."
+    ),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask for confirmation."),
+) -> None:
+    """Delete saved chats that have had no new messages for a while."""
+    from kunji import history
+
+    try:
+        seconds = history.parse_duration(older_than)
+    except history.HistoryError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(2) from exc
+    old = history.older_than(seconds)  # only these are deleted, even if asked later
+    if not old:
+        console.print(f"No chats older than {older_than}.")
+        return
+    count = f"{len(old)} saved chat{'s' if len(old) != 1 else ''}"
+    first = time.strftime("%d %b %Y", time.localtime(old[0].record.updated))
+    last = time.strftime("%d %b %Y", time.localtime(old[-1].record.updated))
+    span = first if first == last else f"{first} to {last}"
+    console.print(f"{count} with no activity for {older_than} (last used {span}).")
+    if not yes:
+        require_interactive(
+            "Confirmation", f"Use: kunji history prune --older-than {older_than} --yes"
+        )
+        from kunji.ui.input import confirm
+
+        if not confirm(f"Delete {count}? This can't be undone.", default=False):
+            raise typer.Exit(1)
+    result = history.prune(old)
+    success(f"Deleted {result.deleted} chat{'s' if result.deleted != 1 else ''}")
+    if result.skipped:
+        hint(f"  Kept {result.skipped} that changed while pruning.")
+    if result.failed:
+        why = "; ".join(sorted({reason for _, reason in result.failed}))
+        error(
+            f"Couldn't delete {len(result.failed)} chat{'s' if len(result.failed) != 1 else ''}.",
+            why,
+        )
+        raise typer.Exit(1)
 
 
 # Usage & budget -----------------------------------------------------------------

@@ -29,7 +29,8 @@ server.
 - Settings, usage ledger, chat input history, caches — in your user folders
   (`kunji config path`). Delete them any time.
 - Saved chats — in `data/chats/` (one file per chat). Delete with `kunji history delete`,
-  or stop saving with `kunji config set chat.history false`
+  remove old ones with `kunji history prune --older-than 30d` (or automatically with
+  `chat.keep_days`), or stop saving with `kunji config set chat.history false`
   (or for one chat: `kunji chat --no-history`, which also keeps prompts out of the saved
   ↑ input history; ↑ recalls them only until the chat ends).
 - Your saved prompts — Markdown files in the `prompts` folder (`kunji prompts path`).
