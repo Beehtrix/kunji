@@ -6,6 +6,7 @@ import copy
 import json
 import math
 import os
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -15,6 +16,7 @@ import tomli_w
 from platformdirs import user_cache_path, user_config_path, user_data_path
 
 from kunji.constants import APP_NAME
+from kunji.network import validate_proxy
 
 DEFAULTS: dict[str, Any] = {
     "default_model": "",
@@ -119,6 +121,9 @@ def coerce(value: str) -> Any:
     return value
 
 
+_proxy_warned: list[bool] = []  # one warning per process about an unusable network.proxy
+
+
 class ConfigError(Exception):
     pass
 
@@ -157,6 +162,11 @@ def validate_setting(key: str, value: Any) -> None:
             f"{key} must be a positive number of seconds, at most {MAX_TIMEOUT_SECONDS:g} "
             f"(got {value!r})."
         )
+    if key == "network.proxy" and value != "":
+        try:
+            validate_proxy(value)
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from exc
     if key.startswith("pricing."):
         ref, _, field = key[len("pricing.") :].rpartition(".")
         if not ref.strip('"') or field not in PRICE_FIELDS:
@@ -249,6 +259,43 @@ class Config:
         """A network timeout in seconds; an invalid value in config.toml means the default."""
         parsed = _positive_seconds(self.get(key))
         return parsed if parsed is not None else TIMEOUT_KEYS[key]
+
+    @property
+    def proxy(self) -> str | None:
+        """network.proxy; None if unset, empty or invalid (then a warning says it is ignored)."""
+        return self.usable_proxy(warn=True)
+
+    def usable_proxy(self, warn: bool = False) -> str | None:
+        """Like `proxy`; `warn` prints one stderr warning per process if the setting is unusable."""
+        value = self._proxy_value()
+        if value is None:
+            return None
+        if problem := self.proxy_problem():
+            if warn and not _proxy_warned:
+                _proxy_warned.append(True)
+                print(
+                    f"kunji: network.proxy is ignored, so requests do not use it. {problem} "
+                    "Fix it with: kunji config set network.proxy http://host:port "
+                    "(or remove it with: kunji config unset network.proxy)",
+                    file=sys.stderr,
+                )
+            return None
+        return value.strip()
+
+    def _proxy_value(self) -> str | None:
+        value = self.get("network.proxy")
+        return None if value is None or value == "" else value
+
+    def proxy_problem(self) -> str | None:
+        """Why network.proxy in config.toml cannot be used (it is then ignored), or None."""
+        value = self._proxy_value()
+        if value is None:
+            return None
+        try:
+            validate_proxy(value)
+        except ValueError as exc:
+            return str(exc)
+        return None
 
     def provider_entry(self, provider_id: str) -> dict[str, Any]:
         entry = self.data.setdefault("providers", {}).get(provider_id)

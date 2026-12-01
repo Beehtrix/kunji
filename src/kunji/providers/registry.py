@@ -212,4 +212,5 @@ def make_provider(
             )
     cls = AnthropicProvider if spec.kind == "anthropic" else OpenAICompatProvider
     timeout = timeout_from_config(cfg) if cfg is not None else None
-    return cls(spec, api_key, transport=transport, timeout=timeout)
+    proxy = cfg.proxy if cfg is not None else None
+    return cls(spec, api_key, transport=transport, timeout=timeout, proxy=proxy)

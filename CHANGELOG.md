@@ -7,6 +7,19 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Proxy support.** `network.proxy` sends kunji's own requests (providers, price lists, update
+  check) through an HTTP or HTTPS proxy, for example
+  `kunji config set network.proxy http://proxy.example.com:8080`. It does not apply to
+  `kunji upgrade`, whose installer reads the environment variables. Without the setting, the
+  standard `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` variables work, now documented
+  and tested. With the setting, loopback addresses (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`)
+  and `NO_PROXY` hosts (names, IPs, CIDR ranges) go direct; with only environment variables, list
+  them in `NO_PROXY` yourself. The setting cannot hold a password (config.toml is plain text): a
+  proxy that needs one goes in `HTTPS_PROXY` (for `https://` addresses), `HTTP_PROXY` (for
+  `http://` ones) or `ALL_PROXY` (both). An unusable `network.proxy` now prints a warning once per
+  run. `kunji doctor` shows the proxy used for HTTPS
+  requests and where it came from, with passwords hidden (`user:****@host`), as do
+  `kunji config get/show` and error messages.
 - **DeepInfra provider.** Add it with `kunji keys add deepinfra` (key from `DEEPINFRA_API_KEY`
   or the DeepInfra dashboard). It uses DeepInfra's OpenAI-compatible API. Prices for DeepInfra models are not taken from
   OpenRouter's list, so costs show as unknown until you set them under
