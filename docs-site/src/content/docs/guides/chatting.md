@@ -45,6 +45,8 @@ Type `/` to see them all. The most useful ones:
 | `/tokens` | Roughly how many tokens the next message sends, and what that input costs |
 | `/retry` | Get a new answer to your last message |
 | `/edit` | Edit your last message in `$VISUAL` or `$EDITOR` and resend it |
+| `/undo` | Remove your last question and its answer (repeat to go further back). Cost already spent is not refunded |
+| `/branch` | Save this chat and continue in a new copy, keeping the original. Needs saved chats (not `--no-history`) |
 | `/new` | Start a fresh conversation |
 | `/save notes.md` | Export the chat as Markdown |
 

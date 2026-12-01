@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import shutil
 import time
@@ -445,7 +446,8 @@ class ChatSession:
         return None
 
     def save(self) -> None:
-        if not self.save_history or not self.messages:
+        # An emptied chat (every question undone) is still saved, so the file matches the screen.
+        if not self.save_history or (not self.messages and self.record is None):
             return
         if self.record is None:
             self.record = history.new_record(self.ref, self.system)
@@ -470,6 +472,8 @@ class ChatSession:
         "/tokens": "cmd_tokens",
         "/retry": "cmd_retry",
         "/edit": "cmd_edit",
+        "/undo": "cmd_undo",
+        "/branch": "cmd_branch",
         "/copy": "cmd_copy",
         "/clear": "cmd_clear",
         "/save": "cmd_save",
@@ -665,6 +669,64 @@ class ChatSession:
             self.messages.extend(removed)
             self.edit_draft = (removed[0], edited)
             hint("  Your edit is kept. Run /edit to reopen it.")
+
+    def cmd_undo(self, _: str) -> None:
+        index = next(
+            (i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].role == "user"),
+            None,
+        )
+        if index is None:
+            hint("  Nothing to undo yet.")
+            return
+        removed = self.messages[index:]
+        del self.messages[index:]
+        # Anything tied to the removed messages goes too: the token count covered them, and an
+        # unsent /edit draft belonged to the question. Pending /file attachments are for the next
+        # message, not for these, so they stay.
+        self.forget_token_count()
+        if self.edit_draft and any(self.edit_draft[0] is m for m in removed):
+            self.edit_draft = None
+        if self.record is not None and self.record.branch_at is not None:
+            self.record.branch_at = min(self.record.branch_at, len(self.messages))
+        self.save()
+        success(
+            "Removed your last question and its answer",
+            "Tokens and cost already spent stay in /cost and your usage history (not refunded)",
+        )
+
+    def cmd_branch(self, _: str) -> None:
+        if not self.save_history:
+            if self.no_history:
+                error(
+                    "Can't branch a private chat.",
+                    "Nothing is saved with --no-history, so there is no original to keep. "
+                    "Start without --no-history to use /branch.",
+                )
+            else:
+                error(
+                    "Can't branch while saving chats is turned off.",
+                    "Turn it on: kunji config set chat.history true",
+                )
+            return
+        if not self.messages:
+            hint("  Nothing to branch yet.")
+            return
+        self.save()  # the original, exactly as it is now
+        parent = self.record
+        if parent is None:  # the save failed before a record existed
+            return
+        branch = history.new_record(self.ref, self.system)
+        branch.title = parent.title
+        branch.messages = copy.deepcopy(parent.messages)
+        branch.parent_id = parent.id
+        branch.branch_at = len(branch.messages)
+        self.record = branch
+        self.resumed = False
+        self.save()
+        success(
+            f"Branched into a new chat: {branch.id}",
+            f"The original stays as {parent.id}. See it with: kunji history show {branch.id}",
+        )
 
     def cmd_copy(self, _: str) -> None:
         for message in reversed(self.messages):

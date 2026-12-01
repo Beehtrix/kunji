@@ -1088,6 +1088,20 @@ def history_show(
             title=record.title,
         )
     )
+    if record.parent_id:
+        try:
+            history.find(record.parent_id)
+            parent_note = ""
+        except history.HistoryError:
+            parent_note = " (that chat has been deleted)"
+        at = record.branch_at
+        after = f" after message {at}" if isinstance(at, int) and not isinstance(at, bool) else ""
+        console.print(
+            Padding(
+                Text(f"Branched from chat {record.parent_id}{after}{parent_note}", style="k.dim"),
+                (0, 0, 1, 0),
+            )
+        )
     for m in record.messages:
         if m.get("role") == "user":
             console.print(Capped(Text.assemble(("› ", "k.accent"), str(m.get("content", "")))))

@@ -150,6 +150,8 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `/system …` | Set the system prompt |
 | `/retry` · `/new` / `/clear` · `/save [file]` | Regenerate · new conversation · export markdown |
 | `/edit` | Edit your last message in `$VISUAL` / `$EDITOR` and resend it |
+| `/undo` | Remove your last question and its answer (repeat to go back further); spent cost is not refunded |
+| `/branch` | Save this chat and continue in a new copy; `kunji history show <id>` shows where it came from |
 | `/copy` | Copy the latest assistant response to the clipboard |
 | `/exit` · `/quit` · `/q` | Leave the chat |
 | `enter` · `alt+enter` / `ctrl+j` | Send · new line |

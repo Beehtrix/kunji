@@ -47,6 +47,8 @@ all its options.
 | `/system You are concise.` | Set the system prompt (`/system off` clears it) |
 | `/retry` | Ask again for a new answer |
 | `/edit` | Edit your last message in your editor (`$VISUAL` or `$EDITOR`), then resend it |
+| `/undo` | Remove your last question and its answer, and update the saved chat. Repeat to go back further. Tokens and cost already spent are not refunded: `/cost` and your usage history stay as they were |
+| `/branch` | Save the conversation so far as a new chat and continue in it, so you can try another direction. The original stays as it was. Not available in `--no-history` chats or with `chat.history` off (nothing is saved to keep the original) |
 | `/new` | Start a fresh conversation |
 | `/save notes.md` | Export this chat as a Markdown file |
 | `/help` | All commands and shortcuts |
@@ -80,7 +82,7 @@ staged git changes.
 | --- | --- |
 | `kunji history` | List saved chats, newest first |
 | `kunji history search docker` | Find chats by words in the title or messages |
-| `kunji history show 3fa2c1` | Print a chat |
+| `kunji history show 3fa2c1` | Print a chat (and, for a chat made with `/branch`, which chat and message it branched from) |
 | `kunji history export 3fa2c1` | Save a chat as a Markdown file |
 | `kunji history delete 3fa2c1` | Delete one chat (`--all` deletes every chat) |
 | `kunji history prune --older-than 30d` | Delete chats with no new messages for 30 days. Shows how many and asks first; add `--yes` to skip the question (required in scripts and cron, where kunji can't ask) |
