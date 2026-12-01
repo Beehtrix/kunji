@@ -70,6 +70,7 @@ export default defineConfig({
             { label: "Fallback models", slug: "guides/fallback" },
             { label: "Example config files", slug: "guides/example-configs" },
             { label: "Upgrade kunji", slug: "guides/upgrading" },
+            { label: "Shell completion", slug: "guides/shell-completion" },
           ],
         },
         {
