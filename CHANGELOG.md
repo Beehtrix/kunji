@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `kunji chat --no-history` starts a chat that is not saved, without changing `chat.history`.
+  The chat header says so.
+
 ### Fixed
 - **Installer: kunji failed to start with "Could not find platform independent libraries"
   on some Windows PCs.** The installer could build kunji on a Python already on the computer;

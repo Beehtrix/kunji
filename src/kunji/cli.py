@@ -128,7 +128,7 @@ def root(
     """Run [bold]kunji[/] with no command to open the interactive menu."""
     if ctx.invoked_subcommand is None:
         if model:
-            chat(model=model, system=None, resume=None, last=False)
+            chat(model=model, system=None, resume=None, last=False, no_history=False)
         elif sys.stdin.isatty() and sys.stdout.isatty():
             from kunji.home import run_home
 
@@ -171,6 +171,9 @@ def chat(
     system: str = typer.Option(None, "--system", "-s", help="System prompt for this session."),
     resume: str = typer.Option(None, "--resume", "-r", help="Continue a saved chat by its id."),
     last: bool = typer.Option(False, "--continue", "-c", help="Continue your most recent chat."),
+    no_history: bool = typer.Option(
+        False, "--no-history", help="Don't save this chat (overrides chat.history)."
+    ),
 ) -> None:
     """Interactive chat with streaming answers, /commands and a live cost meter."""
     from kunji import history
@@ -188,7 +191,7 @@ def chat(
         welcome(cfg)
         raise typer.Exit()
     require_interactive("Chat", 'For scripts use: kunji ask "your question"')
-    ChatSession(cfg, model, system, resume=record).run()
+    ChatSession(cfg, model, system, resume=record, no_history=no_history).run()
 
 
 def read_piped() -> str:
