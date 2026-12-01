@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from typing import Any
 
 import httpx
 
@@ -36,7 +38,7 @@ class Message:
     role: str  # "user" | "assistant"
     content: str
     # Saved with the chat but never sent: which model wrote this answer, tokens, cost, time.
-    meta: dict | None = field(default=None, compare=False, repr=False)
+    meta: dict[str, Any] | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass
@@ -73,7 +75,7 @@ class ProviderError(Exception):
     status: int | None = None
     retryable: bool = False
     hint: str = ""
-    extra: dict = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
     retry_after: float | None = None  # seconds the server asked us to wait (429)
 
     def __str__(self) -> str:
@@ -196,13 +198,15 @@ class Provider(ABC):
         if self.spec.id == "ollama" and not isinstance(exc, httpx.ReadTimeout):
             hint = "Is Ollama running? Start it with: ollama serve"
         detail = redact_proxy(redact(str(exc), self.api_key), self.proxy) or type(exc).__name__
+        key: str | None
+        seconds: float | None
         if isinstance(exc, httpx.ConnectTimeout):
             key, seconds = "network.connect_timeout", self.client.timeout.connect
         elif isinstance(exc, httpx.ReadTimeout):
             key, seconds = "network.timeout", self.client.timeout.read
         else:
             key = seconds = None
-        if key:
+        if key is not None and seconds is not None:
             return ProviderError(
                 f"{self.spec.name} did not answer within {seconds:g} s ({detail})",
                 retryable=True,
@@ -259,9 +263,39 @@ def _extract_error_message(body: str) -> str:
     return body.strip()[:300]
 
 
+_SSE_LINE_BREAK = re.compile(r"\r\n|\r|\n")
+
+
+def _iter_sse_lines(response: httpx.Response) -> Iterator[str]:
+    """Split a stream into lines on CRLF, LF or a bare CR only, as the SSE spec requires.
+
+    `httpx.Response.iter_lines()` also splits on U+2028, U+0085, form feed and similar
+    characters, which can legally appear inside a JSON payload and would cut it in two.
+    """
+    parts: list[str] = []  # pieces of the unfinished line, joined only once it ends
+    skip_lf = False  # the previous chunk ended in "\r", so a leading "\n" belongs to it
+    for text in response.iter_text():
+        if skip_lf and text.startswith("\n"):
+            text = text[1:]
+        if not text:
+            continue
+        skip_lf = text.endswith("\r")
+        *lines, rest = _SSE_LINE_BREAK.split(text)
+        for k, piece in enumerate(lines):
+            if k == 0:
+                parts.append(piece)
+                piece = "".join(parts)
+                parts = []
+            yield piece
+        if rest:
+            parts.append(rest)
+    if parts:
+        yield "".join(parts)
+
+
 def iter_sse_data(response: httpx.Response) -> Iterator[str]:
     """Yield the payload of each `data:` line in a server-sent-events stream."""
-    for raw in response.iter_lines():
+    for raw in _iter_sse_lines(response):
         line = raw.strip()
         if not line or line.startswith(":"):
             continue
