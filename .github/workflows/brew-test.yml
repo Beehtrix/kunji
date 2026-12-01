@@ -1,0 +1,69 @@
+# Throwaway workflow for a fork branch. Not for the upstream PR.
+name: brew-test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [brew-test]
+
+permissions:
+  contents: read
+
+jobs:
+  brew:
+    name: brew (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            optional: false
+          - os: ubuntu-latest
+            optional: true
+    runs-on: ${{ matrix.os }}
+    # Linuxbrew is best effort; macOS is required.
+    continue-on-error: ${{ matrix.optional }}
+    timeout-minutes: 60
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Homebrew (Linux)
+        if: runner.os == 'Linux'
+        uses: Homebrew/actions/setup-homebrew@master
+      - name: brew config
+        run: brew config
+      - name: Create a local tap and copy the formula in
+        run: |
+          brew tap-new local/kunji
+          mkdir -p "$(brew --repository local/kunji)/Formula"
+          cp packaging/homebrew/kunji.rb "$(brew --repository local/kunji)/Formula/kunji.rb"
+      - name: Install from source
+        run: brew install --build-from-source --verbose local/kunji/kunji
+      - name: brew test
+        run: brew test local/kunji/kunji
+      - name: kunji --version
+        run: kunji --version
+      - name: brew audit (informational, --new flags things only homebrew-core cares about)
+        continue-on-error: true
+        run: brew audit --strict --new local/kunji/kunji
+      - name: Print brew config and logs on failure
+        if: failure()
+        run: |
+          brew config
+          for d in "$HOME/Library/Logs/Homebrew" "$HOME/.cache/Homebrew/Logs"; do
+            [ -d "$d" ] && find "$d" -type f -exec sh -c 'echo "=== $1"; cat "$1"' _ {} \;
+          done
+          true
+      - name: Upload Homebrew logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: homebrew-logs-${{ matrix.os }}
+          path: |
+            ~/Library/Logs/Homebrew
+            ~/.cache/Homebrew/Logs
+          if-no-files-found: ignore
