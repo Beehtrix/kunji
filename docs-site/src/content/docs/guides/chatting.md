@@ -56,6 +56,14 @@ A system prompt sets how the model should behave for the whole chat.
 kunji chat -s "You are a senior Python developer. Be concise."
 ```
 
+For a long prompt, keep it in a text file and read it with `--system-file`. It works with
+`kunji ask` too, and can't be combined with `-s`.
+
+```bash
+kunji chat --system-file reviewer.md
+kunji ask --system-file persona.txt "hello"
+```
+
 Inside a chat: `/system Answer in Hindi.` and `/system off` to clear it. To use one for every
 new chat, set it in **Settings → Default system prompt** or:
 
