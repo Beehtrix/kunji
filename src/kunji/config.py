@@ -19,7 +19,7 @@ from kunji.constants import APP_NAME
 DEFAULTS: dict[str, Any] = {
     "default_model": "",
     "fallback": [],
-    "chat": {"system_prompt": "", "max_tokens": 4096, "history": True},
+    "chat": {"system_prompt": "", "max_tokens": 4096, "history": True, "keep_days": 0},
     "display": {"currency": "USD", "usd_rate": 1.0, "max_width": 100},
     "budget": {"daily": {}},
     "updates": {"check": True},
@@ -139,8 +139,19 @@ def _positive_seconds(value: Any) -> float | None:
     return seconds if math.isfinite(seconds) and 0 < seconds <= MAX_TIMEOUT_SECONDS else None
 
 
+def _keep_days(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
 def validate_setting(key: str, value: Any) -> None:
     """Raise ConfigError if `value` is not acceptable for `key` (only checked for some keys)."""
+    if key == "chat.keep_days" and _keep_days(value) is None:
+        raise ConfigError(
+            f"chat.keep_days must be a whole number of days, 0 or more (got {value!r}). "
+            "Use 0 to turn automatic pruning off."
+        )
     if key in TIMEOUT_KEYS and _positive_seconds(value) is None:
         raise ConfigError(
             f"{key} must be a positive number of seconds, at most {MAX_TIMEOUT_SECONDS:g} "
@@ -228,6 +239,11 @@ class Config:
             return max(40, int(self.get("display.max_width", 100)))
         except (TypeError, ValueError):
             return 100
+
+    @property
+    def keep_days(self) -> int:
+        """Days to keep saved chats; 0 (also for an invalid value) means keep forever."""
+        return _keep_days(self.get("chat.keep_days")) or 0
 
     def timeout_seconds(self, key: str) -> float:
         """A network timeout in seconds; an invalid value in config.toml means the default."""

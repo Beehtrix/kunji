@@ -251,3 +251,145 @@ def test_stream_turn_applies_configured_timeout():
             record=False,
         )
     assert "7 s" in info.value.message and "network.timeout" in info.value.hint
+
+
+# --- provider:model parsing edge cases (parse_ref / resolve_ref) ---
+
+
+@pytest.mark.parametrize(
+    ("ref", "expected"),
+    [
+        ("ollama:qwen2.5:7b", ("ollama", "qwen2.5:7b")),
+        ("ollama:llama3.1:8b-instruct-q4_K_M", ("ollama", "llama3.1:8b-instruct-q4_K_M")),
+        ("groq:openai/gpt-oss-20b", ("groq", "openai/gpt-oss-20b")),
+        (
+            "openrouter:meta-llama/llama-3.3-70b:free",
+            ("openrouter", "meta-llama/llama-3.3-70b:free"),
+        ),
+        ("groq : gpt-x", ("groq", "gpt-x")),
+        ("  groq:gpt-x  ", ("groq", "gpt-x")),
+        ("groq:  gpt-x", ("groq", "gpt-x")),
+        ("groq:", ("groq", "")),
+        ("groq: ", ("groq", "")),
+        ("groq", ("groq", "")),
+        ("  groq  ", ("groq", "")),
+        ("", ("", "")),
+        (":model", ("", "model")),
+        ("::", ("", ":")),
+    ],
+)
+def test_parse_ref_edge_cases(ref, expected):
+    assert parse_ref(ref) == expected
+
+
+def test_resolve_ref_model_with_colons_and_slashes():
+    spec, model = resolve_ref(Config.load(), "ollama:qwen2.5:7b")
+    assert (spec.id, model) == ("ollama", "qwen2.5:7b")
+    spec, model = resolve_ref(Config.load(), "groq:openai/gpt-oss-20b")
+    assert (spec.id, model) == ("groq", "openai/gpt-oss-20b")
+
+
+def test_resolve_ref_strips_spaces_around_parts():
+    spec, model = resolve_ref(Config.load(), "  groq : llama-3.3-70b  ")
+    assert (spec.id, model) == ("groq", "llama-3.3-70b")
+
+
+@pytest.mark.parametrize("ref", ["groq:", "groq", "groq: "])
+def test_resolve_ref_without_model_asks_for_one(ref):
+    with pytest.raises(ProviderError) as info:
+        resolve_ref(Config.load(), ref)
+    assert "Groq" in info.value.message
+    assert "kunji use groq:<model>" in info.value.hint
+    assert "kunji models groq" in info.value.hint
+
+
+@pytest.mark.parametrize("ref", ["groq:", "groq"])
+def test_resolve_ref_without_model_uses_provider_default(ref):
+    cfg = Config.load()
+    cfg.set("providers.groq.default_model", "llama-3.3-70b")
+    spec, model = resolve_ref(cfg, ref)
+    assert (spec.id, model) == ("groq", "llama-3.3-70b")
+
+
+def test_resolve_ref_explicit_model_beats_provider_default():
+    cfg = Config.load()
+    cfg.set("providers.groq.default_model", "llama-3.3-70b")
+    assert resolve_ref(cfg, "groq:other")[1] == "other"
+
+
+def test_resolve_ref_unknown_provider_has_friendly_error():
+    with pytest.raises(ProviderError) as info:
+        resolve_ref(Config.load(), "nope:some-model")
+    assert info.value.message == "Unknown provider 'nope'."
+    assert info.value.hint.startswith("Known providers: ")
+    for pid in BUILTIN:
+        assert pid in info.value.hint
+
+
+def test_resolve_ref_unknown_provider_lists_custom_providers():
+    cfg = Config.load()
+    cfg.set("custom_providers.lmstudio", {"base_url": "http://localhost:1234/v1"})
+    with pytest.raises(ProviderError) as info:
+        resolve_ref(cfg, "nope:m")
+    assert "lmstudio" in info.value.hint
+
+
+def test_resolve_ref_empty_ref_uses_default_model():
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:qwen2.5:7b")
+    spec, model = resolve_ref(cfg, None)
+    assert (spec.id, model) == ("ollama", "qwen2.5:7b")
+
+
+def test_resolve_ref_empty_ref_without_default_model():
+    with pytest.raises(ProviderError) as info:
+        resolve_ref(Config.load(), None)
+    assert info.value.message == "No model selected yet."
+    assert "kunji keys add" in info.value.hint
+
+
+@pytest.mark.parametrize("ref", [":model", ":"])
+def test_resolve_ref_empty_provider_is_unknown(ref):
+    with pytest.raises(ProviderError) as info:
+        resolve_ref(Config.load(), ref)
+    assert info.value.message == "Unknown provider ''."
+
+
+def test_resolve_ref_custom_provider_from_config():
+    cfg = Config.load()
+    cfg.set(
+        "custom_providers.lmstudio",
+        {"name": "LM Studio", "base_url": "http://localhost:1234/v1", "needs_key": False},
+    )
+    cfg.save()
+    cfg = Config.load()  # round-trip through config.toml like `kunji providers add`
+    spec, model = resolve_ref(cfg, "lmstudio:qwen/qwen3-8b:q4")
+    assert (spec.id, spec.name, spec.custom) == ("lmstudio", "LM Studio", True)
+    assert spec.base_url == "http://localhost:1234/v1"
+    assert spec.needs_key is False
+    assert model == "qwen/qwen3-8b:q4"
+
+
+def test_resolve_ref_custom_provider_without_model():
+    cfg = Config.load()
+    cfg.set("custom_providers.lmstudio", {"name": "LM Studio", "base_url": "http://x/v1"})
+    with pytest.raises(ProviderError) as info:
+        resolve_ref(cfg, "lmstudio:")
+    assert "LM Studio" in info.value.message
+    assert "kunji use lmstudio:<model>" in info.value.hint
+
+
+def test_resolve_ref_ignores_invalid_custom_providers():
+    cfg = Config.load()
+    cfg.set("custom_providers.nourl", {"name": "No URL"})
+    cfg.set("custom_providers.Bad_Id", {"base_url": "http://x/v1"})
+    for ref in ("nourl:m", "Bad_Id:m"):
+        with pytest.raises(ProviderError) as info:
+            resolve_ref(cfg, ref)
+        assert info.value.message.startswith("Unknown provider")
+
+
+def test_resolve_ref_provider_id_is_case_sensitive():
+    with pytest.raises(ProviderError) as info:
+        resolve_ref(Config.load(), "Groq:gpt-x")
+    assert info.value.message == "Unknown provider 'Groq'."
