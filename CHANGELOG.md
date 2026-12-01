@@ -7,6 +7,13 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Proxy support.** `network.proxy` sends every kunji request (providers, price lists, update
+  check) through an HTTP or HTTPS proxy, for example
+  `kunji config set network.proxy http://proxy.example.com:8080`. Without it, the standard
+  `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` variables work, now documented and
+  tested. `localhost` and `NO_PROXY` hosts never use the proxy. `kunji doctor` shows the proxy
+  in use and where it came from; passwords are always hidden (`user:****@host`), also in
+  `kunji config get/show/set` and error messages.
 - **Configurable request timeouts.** `network.timeout` (default 180 s) sets how long kunji waits
   for a provider's reply, so slow local models such as a big Ollama model can finish, or a short value
   can make kunji fail fast. `network.connect_timeout` (default 10 s) sets the connection wait.

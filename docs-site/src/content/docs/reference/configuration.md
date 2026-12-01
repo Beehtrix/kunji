@@ -36,6 +36,7 @@ kunji config unset chat.system_prompt      # back to the default
 | `budget.daily.all` | — | Daily limit for all providers together |
 | `updates.check` | `true` | Daily check for a new version |
 | `network.catalog` | `true` | Daily download of public price lists |
+| `network.proxy` | unset | Send all requests through this `http://` or `https://` proxy (otherwise `HTTPS_PROXY` etc. apply) |
 | `cloud.url` | `""` | Optional kunji cloud server (off when empty) |
 
 ## Example config.toml

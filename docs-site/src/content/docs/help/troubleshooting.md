@@ -118,8 +118,21 @@ Start Ollama (open the app or run `ollama serve`) and check `ollama list` shows 
 
 ### `Could not reach …` (any provider)
 
-Check your internet connection, VPN or proxy. If you're behind a company proxy, set
-`HTTPS_PROXY`.
+Check your internet connection, VPN or proxy. If you're behind a company proxy, tell kunji
+about it in one of two ways:
+
+- Set the environment variable before you run kunji, for example
+  `export HTTPS_PROXY=http://proxy.example.com:8080` (Windows PowerShell:
+  `$env:HTTPS_PROXY = "http://proxy.example.com:8080"`). This works for every provider, the price
+  lists and the update check.
+- Or set it only for kunji: `kunji config set network.proxy http://proxy.example.com:8080`.
+  This wins over the environment variables. It has to be an `http://` or `https://` URL
+  (SOCKS isn't supported). A login goes in the URL: `http://user:password@proxy.example.com:8080`.
+
+Requests to `localhost` (Ollama, LM Studio) never go through the proxy, and neither do hosts in
+`NO_PROXY`. Run `kunji doctor` to see which proxy kunji uses and where it comes from; passwords
+are shown as `****`. `kunji upgrade` uses the installer, which reads `HTTPS_PROXY` but not the
+kunji setting.
 
 ## Chatting
 

@@ -15,6 +15,7 @@ import tomli_w
 from platformdirs import user_cache_path, user_config_path, user_data_path
 
 from kunji.constants import APP_NAME
+from kunji.network import validate_proxy
 
 DEFAULTS: dict[str, Any] = {
     "default_model": "",
@@ -145,6 +146,11 @@ def validate_setting(key: str, value: Any) -> None:
             f"{key} must be a positive number of seconds, at most {MAX_TIMEOUT_SECONDS:g} "
             f"(got {value!r})."
         )
+    if key == "network.proxy" and value != "":
+        try:
+            validate_proxy(value)
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from exc
 
 
 class Config:
@@ -206,6 +212,17 @@ class Config:
         """A network timeout in seconds; an invalid value in config.toml means the default."""
         parsed = _positive_seconds(self.get(key))
         return parsed if parsed is not None else TIMEOUT_KEYS[key]
+
+    @property
+    def proxy(self) -> str | None:
+        """network.proxy; None if unset, empty or invalid (httpx's env-var proxies then apply)."""
+        value = self.get("network.proxy")
+        if not value:
+            return None
+        try:
+            return validate_proxy(value)
+        except ValueError:
+            return None
 
     def provider_entry(self, provider_id: str) -> dict[str, Any]:
         entry = self.data.setdefault("providers", {}).get(provider_id)

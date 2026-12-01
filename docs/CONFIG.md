@@ -29,6 +29,7 @@ catalog = true            # fetch public price lists (24h cache)
 max_retry_wait = 10       # on HTTP 429, wait up to this many seconds (Retry-After) and retry once; 0 = never wait/retry
 timeout = 180             # max seconds to wait for data from a provider (first token, and between chunks); raise for slow local models
 connect_timeout = 10      # seconds to wait for a connection to open
+# proxy = "http://proxy.example.com:8080"   # send all kunji requests through this HTTP(S) proxy (unset = use HTTPS_PROXY etc.)
 
 [cloud]
 url = ""                  # kunji cloud (empty = off)
@@ -57,6 +58,14 @@ When a provider answers 429 with a `Retry-After` header (whole seconds or an HTT
 
 ### Timeouts
 `network.timeout` is the longest kunji waits for a provider to send more data (default 180): the gap before the first token and between later chunks, not a total deadline, so a long answer that keeps streaming is never cut off. Big local models (Ollama on a laptop) can take longer than that before the first token: raise it, e.g. `kunji config set network.timeout 600`. A small value makes kunji give up quickly instead. `network.connect_timeout` (default 10) is how long kunji waits to open the connection. Both must be positive numbers of seconds, at most 86400 (one day); `kunji config set` rejects anything else, and a bad value written into `config.toml` by hand is ignored and the default is used. When a request times out, the error names the setting to raise. These apply to every provider request (for example chat, `kunji ask`, `kunji compare`, `kunji models`, `kunji test` and `kunji keys test`); price lists and update checks keep their own short limits.
+
+**Proxy.** Behind a company or college proxy, either set the usual environment variables or set a proxy only for kunji. kunji uses [httpx](https://www.python-httpx.org/), which reads `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` (and lower-case versions) automatically. That covers every provider, the price lists and the update check, with no setting needed. `kunji config set network.proxy http://proxy.example.com:8080` sends all of kunji's requests through that proxy instead, and it wins over the environment variables. Rules:
+
+- The value must be an `http://` or `https://` URL with a host, optionally `user:password@` and a port. SOCKS proxies are not supported. `kunji config set` rejects anything else; a bad value in `config.toml` is ignored, with a warning in `kunji doctor`. Remove the setting with `kunji config unset network.proxy`.
+- Requests to `localhost`, `127.0.0.1` and `::1` never use the proxy, so a local Ollama or LM Studio keeps working. Hosts listed in `NO_PROXY` also go direct, for example `NO_PROXY=internal.example.com,.corp.test,10.1.2.3`. `NO_PROXY=*` turns the proxy off.
+- `kunji doctor` shows `Proxy: none`, or the proxy in use and where it came from (the setting or an environment variable). Passwords are shown as `****`. `kunji config get`, `config show` and `config set` hide the password the same way; the `config.toml` file itself stores the value as you typed it, so prefer the environment variable if you don't want a password in a file.
+- `kunji upgrade` hands over to the installer (uv), which reads the environment variables but not `network.proxy`.
+
 
 ### How Prices are Found
 Kunji needs to know how much a model costs to track your budgets and display live costs. Because model prices change frequently, Kunji uses a three-tier fallback system to find the price. **The first match wins:**

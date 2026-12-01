@@ -30,6 +30,7 @@ import httpx
 from kunji import __version__
 from kunji.config import Config, atomic_write, cache_dir, data_dir
 from kunji.constants import CACHE_TTL_SECONDS, CHECKIN_PUBLIC_KEYS, PYPI_JSON_URL
+from kunji.network import client_options
 
 # Versions -----------------------------------------------------------------------
 
@@ -66,7 +67,7 @@ def check_updates(cfg: Config, force: bool = False) -> str | None:
     if not force and time.time() - float(blob.get("fetched_at", 0)) < CACHE_TTL_SECONDS:
         return blob.get("latest") if blob.get("latest") and is_newer(blob["latest"]) else None
     try:
-        with httpx.Client(timeout=4.0) as client:
+        with httpx.Client(timeout=4.0, **client_options(cfg.proxy)) as client:
             latest = client.get(PYPI_JSON_URL).json()["info"]["version"]
     except Exception:  # noqa: BLE001 - offline is fine
         return None
@@ -202,7 +203,9 @@ def checkin(
     if license_key:
         body["license_key"] = license_key
     try:
-        with httpx.Client(timeout=5.0, transport=transport) as client:
+        with httpx.Client(
+            timeout=5.0, transport=transport, **({} if transport else client_options(cfg.proxy))
+        ) as client:
             response = client.post(f"{url}/v1/checkin", json=body)
             response.raise_for_status()
             blob = response.json()
