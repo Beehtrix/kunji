@@ -32,20 +32,22 @@ cost = normal input × input price
 
 - **OpenAI-style answers** (OpenAI, OpenRouter and most compatible providers) report
   `prompt_tokens_details.cached_tokens`. These are already inside `prompt_tokens`, so kunji
-  charges `prompt_tokens − cached_tokens` at the normal rate. OpenAI also reports
-  `cache_write_tokens` for models that charge for cache writes; those are inside
-  `prompt_tokens` too.
+  charges `prompt_tokens − cached_tokens − cache_write_tokens` at the normal rate. Some
+  providers also report `cache_write_tokens` for models that charge for cache writes; those
+  are inside `prompt_tokens` too.
 - **Anthropic** reports `cache_read_input_tokens` and `cache_creation_input_tokens` separately
   from `input_tokens`. kunji adds the three together as the answer's input total, so the
   "in" count you see includes cached tokens.
-- **Reasoning tokens** (`completion_tokens_details.reasoning_tokens`) are already inside the
-  output count and billed as output. kunji records them in the usage log but never charges
-  them twice.
+- **Reasoning tokens** (`completion_tokens_details.reasoning_tokens`) come from OpenAI-style
+  answers only; Anthropic does not report them. They are already inside the output count and billed as output. kunji records them in the
+  usage log but never charges them twice.
 
-**When no cached price is known, kunji prices all input at the normal input rate.** The cost
-can then be higher than your bill (for cache reads), but it is never lower than what you owe
-for those tokens. A model's cached prices come from OpenRouter's list (`input_cache_read`,
-`input_cache_write`), from kunji's curated list, or from your own `[pricing."provider:model"]`
+**When no cached price is known, kunji prices that input at the normal input rate.** For
+cache reads this over-states the cost, because they are normally cheaper. A missing cache-write
+price can go the other way: some providers (Anthropic, for example) charge more than the normal
+rate for cache writes, so the estimate can be lower than your bill.
+
+A model's cached prices come from OpenRouter's list (`input_cache_read`, `input_cache_write`), from kunji's curated list, or from your own `[pricing."provider:model"]`
 entry (`cache_read`, `cache_write`, in USD per 1M tokens). If only the cached-read price is
 known, cache writes are still priced at the normal input rate.
 
