@@ -219,8 +219,14 @@ def prune(stale: list[Stale]) -> PruneResult:
             result.failed.append((path, "not inside the chats folder"))
             continue
         current = _read(path)
-        if current is None or current.updated >= item.cutoff:
-            result.skipped += 1  # gone, unreadable, or saved again since we looked
+        if current is None:
+            if path.exists():
+                result.failed.append((path, "could not read chat"))
+            else:
+                result.skipped += 1  # already deleted by someone else
+            continue
+        if current.updated >= item.cutoff:
+            result.skipped += 1  # saved again since we looked
             continue
         try:
             path.unlink()

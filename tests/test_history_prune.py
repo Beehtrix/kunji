@@ -291,6 +291,46 @@ def test_manual_prune_reports_failures_and_exits_nonzero(monkeypatch):
     assert other.id not in ids()
 
 
+def corrupt_after_listing(monkeypatch, chat):
+    real = history.older_than
+
+    def listed(*a, **k):
+        found = real(*a, **k)
+        for s in found:
+            if s.record.id == chat.id:
+                s.path.write_text("{not json", encoding="utf-8")
+        return found
+
+    monkeypatch.setattr(history, "older_than", listed)
+
+
+def test_manual_prune_reports_chat_that_became_unreadable(monkeypatch):
+    broken, other = make_chat(60), make_chat(61)
+    corrupt_after_listing(monkeypatch, broken)
+    result = runner.invoke(app, ["history", "prune", "--older-than", "30d", "--yes"])
+    assert result.exit_code == 1
+    assert "Couldn't delete 1 chat" in result.output
+    assert "could not read chat" in result.output
+    assert "changed while pruning" not in result.output
+    assert (history.chats_dir() / f"{broken.id}.json").exists()
+    assert other.id not in ids()
+
+
+def test_prune_ignores_chat_deleted_after_listing():
+    chat = make_chat(100)
+    listed = history.older_than(30 * DAY)
+    listed[0].path.unlink()
+    result = history.prune(listed)
+    assert (result.deleted, result.skipped, result.failed) == (0, 1, [])
+    assert chat.id not in ids()
+
+
+def test_auto_prune_is_silent_on_unreadable_chat(monkeypatch):
+    chat = make_chat(60)
+    corrupt_after_listing(monkeypatch, chat)
+    assert history.auto_prune(30) == 0
+
+
 def test_auto_prune_is_silent_on_unlink_errors(monkeypatch):
     from pathlib import Path
 
