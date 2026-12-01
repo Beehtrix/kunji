@@ -68,6 +68,7 @@ export default defineConfig({
             { label: "Free local models (Ollama)", slug: "guides/local-models-ollama" },
             { label: "Custom servers", slug: "guides/custom-servers" },
             { label: "Fallback models", slug: "guides/fallback" },
+            { label: "Example config files", slug: "guides/example-configs" },
             { label: "Upgrade kunji", slug: "guides/upgrading" },
           ],
         },
