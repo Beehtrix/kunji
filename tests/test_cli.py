@@ -917,6 +917,7 @@ def test_compare_json_two_models_one_fails(monkeypatch):
     assert data["prompt"] == "hi there"
     good, bad = data["models"]
     assert [good["model"], bad["model"]] == ["openai:good", "openai:bad"]
+    assert [good["requested"], bad["requested"]] == ["openai:good", "openai:bad"]
     assert good["ok"] is True and good["error"] is None
     assert good["answer"] == "Hello"
     assert (good["input_tokens"], good["output_tokens"]) == (7, 3)
@@ -924,6 +925,19 @@ def test_compare_json_two_models_one_fails(monkeypatch):
     assert bad["ok"] is False and bad["answer"] is None
     assert bad["error"] and "sk-secret-key-123456" not in result.output
     assert bad["elapsed_seconds"] is None and bad["cost_usd"] is None
+
+
+def test_compare_json_provider_only_ref_reports_resolved_model(monkeypatch):
+    import json
+
+    cfg = Config.load()
+    cfg.set("providers.openai.default_model", "good")
+    cfg.save()
+    result, calls = _compare_json_run(monkeypatch, extra=("-m", "openai"))
+    entries = json.loads(result.output)["models"]
+    assert calls.count("good") == 2
+    assert entries[2]["requested"] == "openai"
+    assert entries[2]["model"] == "openai:good"
 
 
 def test_compare_json_unknown_provider_is_an_error_entry(monkeypatch):

@@ -8,7 +8,8 @@ All notable changes are listed here. The format follows
 
 ### Added
 - `kunji compare --json` prints one JSON object with each model's answer, time, tokens, cost
-  and any error, with no live screen, so compare works in benchmark and eval scripts. A model
+  and any error (`model` is the resolved `provider:model`, `requested` is what you passed),
+  with no live screen, so compare works in benchmark and eval scripts. A model
   that fails shows `"ok": false` and an `error` (API keys are removed); the exit code stays 0.
 - `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
   `kunji --version` is unchanged. The bug report template asks for it.

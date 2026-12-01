@@ -127,6 +127,10 @@ def _json_number(value: float | None) -> float | None:
 def compare_json(prompt: str, lanes: list[Lane]) -> dict:
     """The --json payload: one entry per model, in the order they were asked for.
 
+    `model` is the `provider:model` that answered (a bare provider name resolves to its
+    saved default model); `requested` is what was asked for. If the model could not be
+    resolved or failed, `model` repeats `requested`.
+
     Costs are numeric USD (`null` when the price is unknown). A model that failed has
     `"ok": false`, an `error` (keys already removed), and `null` for the rest."""
     models = []
@@ -134,7 +138,8 @@ def compare_json(prompt: str, lanes: list[Lane]) -> dict:
         r = lane.result
         models.append(
             {
-                "model": lane.ref,
+                "model": lane.ref if r is None else r.ref,
+                "requested": lane.ref,
                 "ok": r is not None,
                 "answer": None if r is None else r.text,
                 "error": lane.error,
