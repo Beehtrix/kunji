@@ -686,10 +686,13 @@ def test_save_that_only_appends_is_quiet(monkeypatch):
 
 @needs_fts
 def test_chat_session_warns_after_text_dropping_save(console_at, monkeypatch):
+    from kunji import checkin
     from kunji.chat import ChatSession
     from kunji.config import Config
     from kunji.providers import Message
 
+    # ChatSession starts a PyPI update check in a background thread; keep it off the network.
+    monkeypatch.setattr(checkin, "check_updates_in_background", lambda cfg: None)
     console = console_at(120)
     cfg = Config.load()
     cfg.set("default_model", "ollama:llama")
