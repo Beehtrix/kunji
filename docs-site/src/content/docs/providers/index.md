@@ -20,6 +20,7 @@ Ollama, which runs on your computer.
 | xAI | `xai` | No | [Set up](/docs/providers/xai/) |
 | Together AI | `together` | No | [Set up](/docs/providers/together/) |
 | DeepInfra | `deepinfra` | No | [Set up](/docs/providers/deepinfra/) |
+| Perplexity | `perplexity` | No | [Set up](/docs/providers/perplexity/) |
 | Ollama (local) | `ollama` | Always free | [Set up](/docs/providers/ollama/) |
 
 Free tiers change over time; check each provider's site.

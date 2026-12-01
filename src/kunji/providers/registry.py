@@ -108,6 +108,14 @@ BUILTIN: dict[str, ProviderSpec] = {
             key_url="https://deepinfra.com/dash/keys",
         ),
         ProviderSpec(
+            "perplexity",
+            "Perplexity",
+            "openai",
+            "https://api.perplexity.ai/orchestrator/v1",
+            env_vars=("PERPLEXITY_API_KEY",),
+            key_url="https://console.perplexity.ai/project/keys",
+        ),
+        ProviderSpec(
             "ollama",
             "Ollama (local)",
             "openai",

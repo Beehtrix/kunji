@@ -130,3 +130,53 @@ def test_windows_uv_upgrade_runs_in_new_window(monkeypatch, tmp_path):
     compile(script, "<upgrade>", "exec")
     assert "uv.exe" in script and "'tool', 'upgrade', 'kunji'" in script
     assert "install.ps1" in upgrade.installer_command()
+
+
+def _fake_pypi(monkeypatch, latest: str) -> list:
+    import httpx
+
+    requests: list = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"info": {"version": latest}})
+
+    real = httpx.Client
+    monkeypatch.setattr(
+        checkin.httpx, "Client", lambda **kw: real(**kw, transport=httpx.MockTransport(handler))
+    )
+    return requests
+
+
+def test_upgrade_check_ignores_updates_check_setting(monkeypatch):
+    requests = _fake_pypi(monkeypatch, "99.0.0")
+    cfg = Config.load()
+    cfg.set("updates.check", False)
+    cfg.save()
+    result = runner.invoke(app, ["upgrade", "--check"])
+    assert len(requests) == 1
+    assert "99.0.0 available" in result.output and "latest version" not in result.output
+    assert result.exit_code == 0
+
+
+def test_background_check_respects_updates_check_setting(monkeypatch):
+    requests = _fake_pypi(monkeypatch, "99.0.0")
+    cfg = Config.load()
+    cfg.set("updates.check", False)
+    assert checkin.check_updates(cfg) is None
+    assert requests == []
+    assert upgrade.available(cfg) is None
+
+
+def test_goodbye_notice_respects_updates_check_setting(console_at):
+    from kunji.chat import ChatSession
+
+    console = console_at(120)
+    _cache_latest("99.0.0")
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    ChatSession(cfg).goodbye()
+    assert "99.0.0" in console.export_text(styles=False, clear=True)
+    cfg.set("updates.check", False)
+    ChatSession(cfg).goodbye()
+    assert "99.0.0" not in console.export_text(styles=False, clear=True)

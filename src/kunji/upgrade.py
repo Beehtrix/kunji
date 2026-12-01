@@ -2,6 +2,7 @@
 
 The notice uses the result of the daily background version check (cached), so showing it
 never slows startup. Turn it off with: kunji config set updates.check false
+(`kunji upgrade` still checks, because you asked it to).
 """
 
 from __future__ import annotations
