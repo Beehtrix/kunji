@@ -10,6 +10,8 @@ All notable changes are listed here. The format follows
 - **Chat waits out short rate limits.** On a 429 with a `Retry-After` of up to
   `network.max_retry_wait` seconds (default 10, 0 = never wait or retry), `kunji chat` shows a countdown
   and retries the same model once before using your fallback. A `Retry-After` of 0 retries at once. Ctrl+C skips the wait.
+- `kunji chat --no-history` starts a chat that is not saved, without changing `chat.history`.
+  It also keeps your typed prompts out of the saved ↑ input history: ↑ recalls them only until the chat ends. The chat header says so.
 - `kunji usage --csv` writes one row per request (time, provider, model, tokens, cost in USD and
   in your display currency, estimated) so you can open it in Excel or LibreOffice.
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.

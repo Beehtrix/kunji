@@ -24,6 +24,7 @@ all its options.
 | `kunji chat --resume 3fa2c1` | Continue a specific saved chat |
 | `kunji chat -m groq:llama-3.3-70b-versatile` | Chat with a specific model |
 | `kunji chat -s "Answer in Hindi"` | Chat with a system prompt |
+| `kunji chat --no-history` | Private chat: nothing is saved to your chats folder, and your typed prompts are not added to the saved ↑ input history (↑ recalls them only until the chat ends) |
 | `kunji ask "What is a closure?"` | One question, one answer, no chat |
 | `kunji ask -f app.py "What does this do?"` | Ask about a file |
 | `npm test 2>&1 \| kunji ask "Why does this fail?"` | Send any command's output |
@@ -80,7 +81,8 @@ staged git changes.
 | `kunji history delete 3fa2c1` | Delete one chat (`--all` deletes every chat) |
 
 Chats are stored only on your computer. Stop saving with
-`kunji config set chat.history false`.
+`kunji config set chat.history false`, or skip saving for one chat with
+`kunji chat --no-history`. `/save <file>` still writes the Markdown file you ask for.
 
 ## Models and providers
 
