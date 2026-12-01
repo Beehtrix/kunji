@@ -406,18 +406,26 @@ def compare(
     model: list[str] = typer.Option(
         None, "--model", "-m", help="Repeat for each model. Default: your configured ones."
     ),
+    as_json: bool = typer.Option(
+        False, "--json", help="Print one JSON object for scripts (costs in USD), no live screen."
+    ),
 ) -> None:
     """Same prompt, several models, side by side — with speed and cost."""
-    from kunji.compare import default_refs, run_compare
+    from kunji.compare import collect_lanes, compare_json, default_refs, run_compare
 
     cfg = load_config()
     refs = list(model or []) or default_refs(cfg)
     if len(refs) < 1:
         error("No models to compare.", "Add providers with: kunji keys add   or pass -m a -m b")
         raise typer.Exit(2)
+    text = " ".join(prompt)
+    if as_json:
+        lanes = collect_lanes(cfg, text, refs, live=False)
+        print(json.dumps(compare_json(text, lanes), indent=2, allow_nan=False))
+        return
     if len(refs) == 1:
         hint("  Tip: add more models with -m provider:model")
-    run_compare(cfg, " ".join(prompt), refs)
+    run_compare(cfg, text, refs)
 
 
 @app.command()

@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `kunji compare --json` prints one JSON object with each model's answer, time, tokens, cost
+  and any error (`model` is the resolved `provider:model`, `requested` is what you passed),
+  with no live screen, so compare works in benchmark and eval scripts. A model
+  that fails shows `"ok": false` and an `error` (API keys are removed); the exit code stays 0.
 - `@docstring` saved prompt: `kunji @docstring -f utils.py` returns your code with docstrings and
   comments added in the language's usual style, with the logic left untouched.
 - Website: added `apple-touch-icon.png` (180x180) and `favicon-32.png`, so saving the site to a phone
