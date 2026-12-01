@@ -85,6 +85,7 @@ class ChatSession:
         system: str | None = None,
         resume: history.ChatRecord | None = None,
         from_menu: bool = False,
+        no_history: bool = False,
     ):
         self.cfg = cfg
         self.from_menu = from_menu
@@ -101,7 +102,8 @@ class ChatSession:
             if m.get("role") in ("user", "assistant") and m.get("content")
         ]
         self.pending: list[attachments.Attachment] = []
-        self.save_history = bool(cfg.get("chat.history", True))
+        self.no_history = no_history
+        self.save_history = not no_history and bool(cfg.get("chat.history", True))
         self.session_cost = 0.0
         self.unpriced = 0
         self.turns = 0
@@ -156,6 +158,8 @@ class ChatSession:
             line = notice(self.cfg)
             if line:
                 self.console.print(Capped(line))
+        if self.no_history:
+            hint("  This chat won't be saved (--no-history).")
         if self.resumed and self.record:
             n = self.record.turns
             hint(
@@ -187,9 +191,10 @@ class ChatSession:
     # Main loop -----------------------------------------------------------------
     def run(self) -> None:
         self.header()
-        history = ensure_dir(data_dir()) / "history.txt"
+        # A private chat keeps typed prompts in memory only: no history.txt, nothing on ↑.
+        history = None if self.no_history else str(ensure_dir(data_dir()) / "history.txt")
         session = chat_prompt(
-            str(history),
+            history,
             lambda: configured_refs(self.cfg),
             self.toolbar,
             prompt_names=lambda: list(prompts.all_prompts()),
