@@ -62,6 +62,8 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- A blank model (for example `kunji ask -m " "`) now uses your default model, like leaving `-m`
+  out. It used to fail with "No model selected yet." even when a default was set.
 - `kunji config set context_limits.openai:gpt-4.1 100000` now takes effect. The model name's
   dot split the setting into the wrong place, so the override was saved but ignored. Dotted
   model names also work with `config get` and `config unset`, and in
