@@ -293,6 +293,63 @@ def test_budget_commands():
     assert runner.invoke(app, ["budget", "clear", "openai"]).exit_code == 0
 
 
+def test_budget_show_json_reports_scope_limit_spent_and_state():
+    import json
+
+    from kunji import usage
+
+    assert runner.invoke(app, ["config", "set", "display.currency", "INR"]).exit_code == 0
+    assert runner.invoke(app, ["config", "set", "display.usd_rate", "2"]).exit_code == 0
+    assert runner.invoke(app, ["budget", "set", "all", "200"]).exit_code == 0
+    assert runner.invoke(app, ["budget", "set", "openai", "10"]).exit_code == 0
+    assert runner.invoke(app, ["budget", "set", "groq", "1"]).exit_code == 0
+    usage.record("openai", "gpt-x", 10, 5, 4.0)
+    usage.record("groq", "llama-x", 10, 5, 0.75)
+
+    result = runner.invoke(app, ["budget", "show", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stderr == ""
+    data = json.loads(result.stdout)
+    assert data["currency"] == "INR"
+    by_scope = {b["scope"]: b for b in data["budgets"]}
+    assert by_scope["all"] == {"scope": "all", "limit": 200, "spent": 9.5, "state": "ok"}
+    assert by_scope["openai"] == {"scope": "openai", "limit": 10, "spent": 8.0, "state": "warn"}
+    assert by_scope["groq"] == {"scope": "groq", "limit": 1, "spent": 1.5, "state": "block"}
+
+
+def test_budget_show_json_without_budgets_is_empty():
+    import json
+
+    result = runner.invoke(app, ["budget", "show", "--json"])
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == {"currency": "USD", "budgets": []}
+
+
+def test_budget_show_table_is_unchanged_without_json():
+    assert runner.invoke(app, ["budget", "set", "openai", "2"]).exit_code == 0
+    shown = runner.invoke(app, ["budget", "show"])
+    assert shown.exit_code == 0
+    assert "OK" in shown.output
+    assert "{" not in shown.output
+
+
+def test_usage_menu_budgets_shows_table_not_json(monkeypatch, capsys):
+    from kunji import home as home_mod
+
+    assert runner.invoke(app, ["budget", "set", "openai", "2"]).exit_code == 0
+    monkeypatch.setattr(home_mod, "select", lambda *a, **k: "budgets")
+    monkeypatch.setattr(home_mod.checkin, "check_updates_in_background", lambda cfg: None)
+
+    home_mod.Home().do_usage()
+
+    out = capsys.readouterr().out
+    assert "Budgets" in out
+    assert "openai" in out
+    assert '"budgets"' not in out
+
+
 def test_custom_provider_validation():
     ok = runner.invoke(
         app, ["providers", "add", "lmstudio", "--base-url", "http://localhost:1234/v1", "--no-key"]
@@ -969,6 +1026,82 @@ def test_config_price_with_dotted_model_name(tmp_path, monkeypatch):
     assert Catalog(cfg).price_for("openai", "gpt-4.1").input == 2
     assert runner.invoke(app, ["config", "unset", "pricing.openai:gpt-4.1.input"]).exit_code == 0
     assert Config.load().data["pricing"] == {"openai:gpt-4.1": {"output": 8}}
+
+
+def _compare_json_run(monkeypatch, extra=()):
+    import json
+
+    from kunji import compare as compare_mod
+
+    calls = []
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret-key-123456")
+
+    def handler(request):
+        body = json.loads(request.content)
+        calls.append(body["model"])
+        if body["model"] == "bad":
+            return httpx.Response(401, json={"error": {"message": "bad key sk-secret-key-123456"}})
+        return httpx.Response(
+            200,
+            content=(
+                b'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n'
+                b'data: {"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":3}}\n\n'
+                b"data: [DONE]\n\n"
+            ),
+        )
+
+    real = compare_mod.stream_turn
+
+    def patched(*args, **kwargs):
+        return real(*args, transport=httpx.MockTransport(handler), record=False, **kwargs)
+
+    monkeypatch.setattr(compare_mod, "stream_turn", patched)
+    result = runner.invoke(
+        app, ["compare", "hi", "there", "-m", "openai:good", "-m", "openai:bad", "--json", *extra]
+    )
+    return result, calls
+
+
+def test_compare_json_two_models_one_fails(monkeypatch):
+    import json
+
+    result, calls = _compare_json_run(monkeypatch)
+    assert result.exit_code == 0
+    data = json.loads(result.output)  # the whole output is the JSON, nothing else
+    assert sorted(calls) == ["bad", "good"]
+    assert data["prompt"] == "hi there"
+    good, bad = data["models"]
+    assert [good["model"], bad["model"]] == ["openai:good", "openai:bad"]
+    assert [good["requested"], bad["requested"]] == ["openai:good", "openai:bad"]
+    assert good["ok"] is True and good["error"] is None
+    assert good["answer"] == "Hello"
+    assert (good["input_tokens"], good["output_tokens"]) == (7, 3)
+    assert good["elapsed_seconds"] >= 0 and good["cost_usd"] is None  # no price known
+    assert bad["ok"] is False and bad["answer"] is None
+    assert bad["error"] and "sk-secret-key-123456" not in result.output
+    assert bad["elapsed_seconds"] is None and bad["cost_usd"] is None
+
+
+def test_compare_json_provider_only_ref_reports_resolved_model(monkeypatch):
+    import json
+
+    cfg = Config.load()
+    cfg.set("providers.openai.default_model", "good")
+    cfg.save()
+    result, calls = _compare_json_run(monkeypatch, extra=("-m", "openai"))
+    entries = json.loads(result.output)["models"]
+    assert calls.count("good") == 2
+    assert entries[2]["requested"] == "openai"
+    assert entries[2]["model"] == "openai:good"
+
+
+def test_compare_json_unknown_provider_is_an_error_entry(monkeypatch):
+    import json
+
+    result = runner.invoke(app, ["compare", "hi", "-m", "nope:x", "--json"])
+    assert result.exit_code == 0
+    entry = json.loads(result.output)["models"][0]
+    assert entry["ok"] is False and entry["error"]
 
 
 def test_keys_list_survives_naive_added_timestamp():

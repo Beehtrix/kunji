@@ -11,6 +11,30 @@ All notable changes are listed here. The format follows
   the Cerebras Cloud console). It uses Cerebras's OpenAI-compatible API. Prices for Cerebras
   models are not taken from OpenRouter's list, so costs show as unknown until you set them under
   `[pricing."cerebras:<model>"]`.
+- `/tokens` in a chat shows roughly how many tokens the next message will send (conversation,
+  system prompt and attached files), what that input costs at the model's price, and how much of
+  the model's context window it uses when that is known.
+- `kunji compare --json` prints one JSON object with each model's answer, time, tokens, cost
+  and any error (`model` is the resolved `provider:model`, `requested` is what you passed),
+  with no live screen, so compare works in benchmark and eval scripts. A model
+  that fails shows `"ok": false` and an `error` (API keys are removed); the exit code stays 0.
+- `@docstring` saved prompt: `kunji @docstring -f utils.py` returns your code with docstrings and
+  comments added in the language's usual style, with the logic left untouched.
+- Website: added `apple-touch-icon.png` (180x180) and `favicon-32.png`, so saving the site to a phone
+  home screen shows the key logo instead of a blank tile.
+- **Light theme.** `display.theme = "light"` (or Settings, Colour theme) switches every colour to a
+  palette that is readable on a white background: chat, toolbar, menus, tables, code blocks and
+  `kunji config show`. `"auto"` reads `COLORFGBG` and falls back to dark. The default stays `"dark"`.
+- **Pending files show in the chat toolbar.** After `/file app.py` the bottom toolbar reads
+  `📎 1 file` (or `📎 2 files`) until the next message sends them. On narrow terminals `/help` and
+  then today's spend are dropped first, so the model and the file count stay visible. A model name that still does not fit is shortened
+  in the middle (`groq:llama-3…b-versatile`).
+- **Answer details in saved chats.** Each answer in a saved chat now keeps the model that wrote
+  it, its input and output tokens, its cost and how long it took. `kunji history show` and
+  `kunji history export` print them as a small line under the answer, so you can tell answers
+  apart after a `/model` switch. Cost follows `display.currency`, and shows "cost unknown" when
+  the price is not known. Chats saved by earlier versions still open and show no line. The
+  details stay on your computer and are never sent to a provider when you resume a chat.
 - More currency symbols for `display.currency`: BRL (`R$`), CNY (`CN¥`), KRW (`₩`), IDR (`Rp`),
   AUD (`A$`), CAD (`C$`), CHF, SGD (`S$`), AED, PKR (`Rs`), BDT (`৳`), NGN (`₦`), TRY (`₺`) and
   RUB (`₽`). CHF, AED, `Rp` and `Rs` are followed by a space (`CHF 2.00`). Other codes still show
@@ -87,6 +111,10 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- A blank model (for example `kunji ask -m " "`) now uses your default model, like leaving `-m`
+  out. It used to fail with "No model selected yet." even when a default was set.
+- `kunji providers add` no longer accepts a provider id that ends in a newline, such as
+  `"proxy\n"`. The check let it through, so the id could end up in your config.
 - Relative times in `kunji keys list` no longer crash on a timestamp without a time zone, such
   as an `added` setting in a hand-edited `config.toml`. They show `—`, like any other invalid timestamp.
 - `kunji upgrade` and `kunji upgrade --check` now look for a new version even when

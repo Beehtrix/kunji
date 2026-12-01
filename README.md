@@ -44,7 +44,7 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
   never in a plain-text file.
 - **Pipes.** `npm test 2>&1 | kunji ask "why is this failing?"`
 - **Saved prompts.** `kunji @commit` writes a commit message from your staged changes;
-  `@explain`, `@review`, `@fix`, `@summarize`, `@translate`, `@grammar`, `@tests` — or make your own.
+  `@explain`, `@review`, `@fix`, `@summarize`, `@translate`, `@grammar`, `@tests`, `@docstring` — or make your own.
 - **Chat history.** Every chat is saved on your computer. Continue with `kunji chat -c`,
   search with `kunji history search`.
 - **Attach files.** `/file app.py` in chat, or `kunji ask -f app.py "what does this do?"`.
@@ -131,7 +131,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `kunji use provider:model` | Set your default model |
 | `kunji providers` | Supported providers; `providers add` for custom servers |
 | `kunji usage` | Tokens and cost per model (stored locally only); `--by day` for a daily table with a bar chart (table only, no `--json` or `--csv`); `--provider` and `--model` to filter; `--json` or `--csv` for scripts and spreadsheets (per model and per request). If no cost is known, the bar shows request count |
-| `kunji budget set <provider\|all> <amount>` | Daily spending limit |
+| `kunji budget set <provider\|all> <amount>` | Daily spending limit (`kunji budget show --json` for scripts) |
 | `kunji config show` / `set` / `path` | Settings |
 | `kunji doctor` | Check Python, config, keychain and providers |
 
@@ -143,6 +143,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `/model provider:model` | Switch model (tab completes) |
 | `/models [filter]` | List models of the current provider |
 | `/cost` | Session and today's cost |
+| `/tokens` | Size of the conversation and the next message's input cost |
 | `/file path` | Attach a text file to your next message (tab completes paths) |
 | `@name text` | Use a saved prompt, e.g. `@explain this error` |
 | `/prompts` · `/history` | List saved prompts · recent chats |
