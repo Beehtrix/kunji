@@ -183,7 +183,8 @@ def test_history_export_defaults_to_markdown(tmp_path, monkeypatch):
 
     assert result.exit_code == 0, result.output
     text = (tmp_path / f"kunji-chat-{rec.id}.md").read_text(encoding="utf-8")
-    assert "## You" in text and "नमस्ते" in text
+    assert "## You" in text
+    assert "नमस्ते" in text
     assert not (tmp_path / f"kunji-chat-{rec.id}.json").exists()
 
 
@@ -224,8 +225,24 @@ def test_history_export_rejects_unknown_format(tmp_path, monkeypatch):
     result = runner.invoke(app, ["history", "export", rec.id, "--format", "xml"])
 
     assert result.exit_code == 2
-    assert "--format" in result.output and "json" in result.output
+    assert "--format" in result.output
+    assert "json" in result.output
     assert list(tmp_path.glob("kunji-chat-*")) == []
+
+
+def test_home_history_menu_exports_markdown(tmp_path, monkeypatch):
+    from kunji import home as home_mod
+
+    monkeypatch.chdir(tmp_path)
+    rec = _saved_chat()
+    answers = iter([rec.id, "export"])
+    monkeypatch.setattr(home_mod, "select", lambda *a, **k: next(answers))
+
+    home_mod.Home().do_history()
+
+    text = (tmp_path / f"kunji-chat-{rec.id}.md").read_text(encoding="utf-8")
+    assert "## You" in text
+    assert not (tmp_path / f"kunji-chat-{rec.id}.json").exists()
 
 
 def test_history_limit_rejects_zero_and_negative():
