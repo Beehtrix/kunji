@@ -84,6 +84,14 @@ BUILTIN: dict[str, Prompt] = {
             builtin=True,
         ),
         Prompt(
+            "grammar",
+            "Fix spelling and grammar, keeping the meaning and tone",
+            "Fix the spelling and grammar of the text below. Keep the meaning, tone and "
+            "wording as close to the original as possible. Reply with the corrected text "
+            "only, no explanations.\n\n{input}",
+            builtin=True,
+        ),
+        Prompt(
             "translate",
             "Translate text (start with 'to Hindi:' to choose the language)",
             "Translate the text below. If it starts with an instruction like 'to Hindi:', "

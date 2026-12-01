@@ -19,8 +19,21 @@ runner = CliRunner()
 
 def test_builtins_and_render():
     names = set(prompts.all_prompts())
-    expected = {"commit", "explain", "review", "fix", "summarize", "translate", "tests"}
-    assert expected | {"docstring"} <= names
+    assert {
+        "commit",
+        "explain",
+        "review",
+        "fix",
+        "summarize",
+        "translate",
+        "tests",
+        "grammar",
+        "docstring",
+    } <= names
+    grammar = prompts.render(prompts.get("@grammar"), "their going to the market tomorow")
+    assert "their going to the market tomorow" in grammar
+    assert "{input}" not in grammar
+    assert "corrected text only" in grammar
     text = prompts.render(prompts.get("@explain"), "def f(): return {1: 2}")
     assert "def f(): return {1: 2}" in text  # braces survive (no str.format)
     assert "{input}" not in text
