@@ -60,6 +60,7 @@ from kunji.ui import (
     warn,
 )
 from kunji.ui.components import _short
+from kunji.ui.theme import apply_theme, palette
 
 app = typer.Typer(
     name="kunji",
@@ -95,7 +96,17 @@ console = get_console()
 def load_config() -> Config:
     cfg = Config.load()
     set_max_width(cfg.max_width)
+    apply_theme(str(cfg.get("display.theme", "dark")))
     return cfg
+
+
+def apply_saved_theme() -> None:
+    """Apply display.theme without failing: a broken config falls back to the dark palette."""
+    try:
+        theme = str(Config.load().get("display.theme", "dark"))
+    except Exception:  # noqa: BLE001
+        theme = "dark"
+    apply_theme(theme)
 
 
 def require_interactive(what: str, alternative: str) -> None:
@@ -179,6 +190,7 @@ def root(
     ),
 ) -> None:
     """Run [bold]kunji[/] with no command to open the interactive menu."""
+    apply_saved_theme()  # every command, including ones that never call load_config()
     if version:  # handled here so --verbose works in either order
         print_version(verbose)
         raise typer.Exit()
@@ -1534,7 +1546,7 @@ def config_show() -> None:
             Syntax(
                 tomli_w.dumps(data),
                 "toml",
-                theme="ansi_dark",
+                theme=palette().syntax_theme,
                 background_color="default",
                 word_wrap=True,
             ),
@@ -1569,6 +1581,8 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
         raise typer.Exit(2) from exc
     cfg.set(key, parsed)
     cfg.save()
+    if key == "display.theme":
+        apply_theme(str(parsed))
     success(f"{key} = {cfg.get(key)!r}")
 
 
