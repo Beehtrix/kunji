@@ -60,6 +60,7 @@ from kunji.ui import (
     warn,
 )
 from kunji.ui.components import _short
+from kunji.ui.theme import apply_theme, palette
 
 app = typer.Typer(
     name="kunji",
@@ -95,7 +96,17 @@ console = get_console()
 def load_config() -> Config:
     cfg = Config.load()
     set_max_width(cfg.max_width)
+    apply_theme(str(cfg.get("display.theme", "dark")))
     return cfg
+
+
+def apply_saved_theme() -> None:
+    """Apply display.theme without failing: a broken config falls back to the dark palette."""
+    try:
+        theme = str(Config.load().get("display.theme", "dark"))
+    except Exception:  # noqa: BLE001
+        theme = "dark"
+    apply_theme(theme)
 
 
 def require_interactive(what: str, alternative: str) -> None:
@@ -179,6 +190,7 @@ def root(
     ),
 ) -> None:
     """Run [bold]kunji[/] with no command to open the interactive menu."""
+    apply_saved_theme()  # every command, including ones that never call load_config()
     if version:  # handled here so --verbose works in either order
         print_version(verbose)
         raise typer.Exit()
@@ -394,18 +406,26 @@ def compare(
     model: list[str] = typer.Option(
         None, "--model", "-m", help="Repeat for each model. Default: your configured ones."
     ),
+    as_json: bool = typer.Option(
+        False, "--json", help="Print one JSON object for scripts (costs in USD), no live screen."
+    ),
 ) -> None:
     """Same prompt, several models, side by side — with speed and cost."""
-    from kunji.compare import default_refs, run_compare
+    from kunji.compare import collect_lanes, compare_json, default_refs, run_compare
 
     cfg = load_config()
     refs = list(model or []) or default_refs(cfg)
     if len(refs) < 1:
         error("No models to compare.", "Add providers with: kunji keys add   or pass -m a -m b")
         raise typer.Exit(2)
+    text = " ".join(prompt)
+    if as_json:
+        lanes = collect_lanes(cfg, text, refs, live=False)
+        print(json.dumps(compare_json(text, lanes), indent=2, allow_nan=False))
+        return
     if len(refs) == 1:
         hint("  Tip: add more models with -m provider:model")
-    run_compare(cfg, " ".join(prompt), refs)
+    run_compare(cfg, text, refs)
 
 
 @app.command()
@@ -1440,30 +1460,41 @@ def budget_set(
 
 
 @budget_app.command("show")
-def budget_show() -> None:
+def budget_show(
+    as_json: bool = typer.Option(False, "--json", help="Print JSON for scripts."),
+) -> None:
     """Show today's spend against each limit."""
     from kunji.catalog import to_display
 
     cfg = load_config()
     rows = []
+    budgets = []
     for scope, limit in (cfg.get("budget.daily") or {}).items():
         spent = to_display(cfg, ledger.spent_today_usd(None if scope == "all" else scope))
         limit = float(limit)
-        state = (
-            "BLOCKED"
-            if spent >= limit
-            else "NEAR LIMIT"
-            if spent >= limit * ledger.WARN_AT
-            else "OK"
-        )
+        state = "block" if spent >= limit else "warn" if spent >= limit * ledger.WARN_AT else "ok"
+        if as_json:
+            budgets.append(
+                {
+                    "scope": scope,
+                    "limit": _json_number(limit),
+                    "spent": _json_number(spent),
+                    "state": state,
+                }
+            )
+            continue
         rows.append(
             [
                 scope,
                 fmt_money(cfg, None, display_amount=spent),
                 fmt_money(cfg, None, display_amount=limit),
-                status_text(state),
+                status_text({"block": "BLOCKED", "warn": "NEAR LIMIT", "ok": "OK"}[state]),
             ]
         )
+    if as_json:
+        currency = str(cfg.get("display.currency", "USD")).upper()
+        print(json.dumps({"currency": currency, "budgets": budgets}, indent=2, allow_nan=False))
+        return
     console.print(
         ResponsiveTable(
             [
@@ -1523,7 +1554,7 @@ def config_show() -> None:
             Syntax(
                 tomli_w.dumps(data),
                 "toml",
-                theme="ansi_dark",
+                theme=palette().syntax_theme,
                 background_color="default",
                 word_wrap=True,
             ),
@@ -1558,6 +1589,8 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
         raise typer.Exit(2) from exc
     cfg.set(key, parsed)
     cfg.save()
+    if key == "display.theme":
+        apply_theme(str(parsed))
     success(f"{key} = {cfg.get(key)!r}")
 
 

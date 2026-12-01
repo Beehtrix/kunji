@@ -12,10 +12,18 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from types import TracebackType
 from typing import Any
 
 from rich import box
-from rich.console import Console, ConsoleOptions, Group, RenderableType, RenderResult
+from rich.console import (
+    Console,
+    ConsoleOptions,
+    Group,
+    JustifyMethod,
+    RenderableType,
+    RenderResult,
+)
 from rich.live import Live
 from rich.markdown import Markdown
 from rich.padding import Padding
@@ -25,7 +33,7 @@ from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
 
-from kunji.ui.theme import SHIMMER, get_console, get_err_console
+from kunji.ui.theme import get_console, get_err_console, palette
 
 DEFAULT_MAX_WIDTH = 100
 NARROW = 56
@@ -154,7 +162,7 @@ class Column:
     header: str
     priority: int = 0  # 0 = always shown; higher numbers are hidden first on narrow screens
     min_width: int = 6
-    justify: str = "left"
+    justify: JustifyMethod = "left"
     ratio: int | None = None
     style: str | None = None
 
@@ -275,7 +283,9 @@ class Strip:
               title="kunji chat")
     """
 
-    def __init__(self, items: Sequence[tuple], title: str | None = None, cap: int | None = None):
+    def __init__(
+        self, items: Sequence[tuple[Any, ...]], title: str | None = None, cap: int | None = None
+    ):
         self.items = list(items)
         self.title = title
         self.cap = cap
@@ -331,11 +341,16 @@ class Steps:
         self.live.__enter__()
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         self.current = None
         if self.live:
             self.live.refresh()
-            self.live.__exit__(*exc)
+            self.live.__exit__(exc_type, exc, tb)
             if not self.console.is_terminal and self.lines:
                 self.console.print()  # non-terminal Live output ends without a newline
 
@@ -415,11 +430,12 @@ def shimmer_text(text: str, now: float, period: float = SHIMMER_PERIOD) -> Text:
     never change. The band starts and ends just outside the word so it glides in and out.
     """
     out = Text()
+    shades = palette().shimmer  # read now so a theme switch is picked up
     reach = len(text) + 4  # 2 cells of lead-in and 2 of lead-out
     centre = (now % period) / period * reach - 2
     for i, char in enumerate(text):
         distance = abs(i - centre)
-        grey = SHIMMER[2] if distance < 0.75 else SHIMMER[1] if distance < 1.75 else SHIMMER[0]
+        grey = shades[2] if distance < 0.75 else shades[1] if distance < 1.75 else shades[0]
         out.append(char, style=grey)
     return out
 
@@ -476,7 +492,7 @@ class StreamView:
 
 
 def answer(markdown_text: str) -> RenderableType:
-    return Padding(Markdown(markdown_text, code_theme="monokai"), (0, 0, 0, 2))
+    return Padding(Markdown(markdown_text, code_theme=palette().code_theme), (0, 0, 0, 2))
 
 
 # One-line messages ------------------------------------------------------------
@@ -531,6 +547,6 @@ def form(
         parts.append(Text.assemble(bar, label))
         parts.append(Text.assemble(bar.copy(), ("> ", "k.accent"), value))
         parts.append(Text(""))
-    if parts and parts[-1].plain == "":
+    if parts and isinstance(parts[-1], Text) and parts[-1].plain == "":
         parts.pop()
     return Frame(Group(*parts), title=title)

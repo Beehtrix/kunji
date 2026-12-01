@@ -6,7 +6,7 @@ from rich.console import Console
 from kunji.config import Config, ConfigError, validate_setting
 from kunji.ui import StreamView
 from kunji.ui.components import shimmer_text
-from kunji.ui.theme import SHIMMER, THEME
+from kunji.ui.theme import DARK, LIGHT, THEME, apply_theme
 
 TIMES = [0.0, 0.2, 0.5, 0.9, 1.3, 1.7]
 
@@ -33,9 +33,14 @@ def test_shimmer_text_content_never_changes():
         assert shimmer_text("Thinking…", now).plain == "Thinking…"
 
 
-def test_shimmer_uses_only_theme_greys_and_moves():
-    seen = [[span.style for span in shimmer_text("Thinking…", t).spans] for t in TIMES]
-    assert {s for row in seen for s in row} <= set(SHIMMER)
+@pytest.mark.parametrize("name, pal", [("dark", DARK), ("light", LIGHT)])
+def test_shimmer_uses_only_theme_greys_and_moves(name, pal):
+    apply_theme(name)
+    try:
+        seen = [[span.style for span in shimmer_text("Thinking…", t).spans] for t in TIMES]
+    finally:
+        apply_theme("dark")
+    assert {s for row in seen for s in row} <= set(pal.shimmer)
     assert len({tuple(row) for row in seen}) > 1
 
 
