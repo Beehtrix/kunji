@@ -126,13 +126,15 @@ def test_copy_handles_unavailable_clipboard(console_at, monkeypatch):
     assert "Copied the latest assistant response" not in output
 
 
-def _retry_session(monkeypatch, seen):
+def _retry_session(monkeypatch, seen, status=200):
     import httpx
 
     import kunji.engine as engine
 
     def handler(request):
         seen.append(str(request.url))
+        if status != 200:
+            return httpx.Response(status, json={"error": {"message": "model not found"}})
         return httpx.Response(
             200, content=b'data: {"choices":[{"delta":{"content":"again"}}]}\n\ndata: [DONE]\n\n'
         )
@@ -177,6 +179,43 @@ def test_retry_with_bad_model_changes_nothing(console_at, monkeypatch):
     assert [m.content for m in session.messages] == ["hi", "old"]
     assert seen == []
     assert "No API key" in console.export_text(styles=False, clear=False)
+
+
+def test_retry_rejected_model_keeps_question_and_answer(console_at, monkeypatch):
+    console = console_at(120)
+    seen = []
+    session = _retry_session(monkeypatch, seen, status=404)
+    session.known_tokens, session.known_messages, session.known_ref = 50, 2, "ollama:llama"
+    session.command("/retry groq:does-not-exist")
+    assert seen  # the provider was asked and refused
+    assert [(m.role, m.content) for m in session.messages] == [("user", "hi"), ("assistant", "old")]
+    assert (session.known_tokens, session.known_messages, session.known_ref) == (
+        50,
+        2,
+        "ollama:llama",
+    )
+    assert "Nothing was sent" in console.export_text(styles=False, clear=False)
+
+
+def test_plain_retry_failure_keeps_question_and_answer(console_at, monkeypatch):
+    console_at(120)
+    session = _retry_session(monkeypatch, [], status=404)
+    session.command("/retry")
+    assert [(m.role, m.content) for m in session.messages] == [("user", "hi"), ("assistant", "old")]
+
+
+def test_retry_blocked_by_budget_changes_nothing(console_at, monkeypatch):
+    from kunji import usage
+
+    console = console_at(120)
+    seen = []
+    session = _retry_session(monkeypatch, seen)
+    session.cfg.set("budget.daily", {"groq": 1})
+    monkeypatch.setattr(usage, "spent_today_usd", lambda provider=None: 5.0)
+    session.command("/retry groq:llama-3.3-70b-versatile")
+    assert seen == []
+    assert [(m.role, m.content) for m in session.messages] == [("user", "hi"), ("assistant", "old")]
+    assert "Daily budget reached" in console.export_text(styles=False, clear=False)
 
 
 def test_retry_completes_model_names():

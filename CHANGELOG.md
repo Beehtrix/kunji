@@ -88,6 +88,8 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- `/retry` no longer loses your question and the previous answer when the new request fails (a
+  rejected model, a network error) or is stopped by the daily budget. Your chat stays as it was.
 - Relative times in `kunji keys list` no longer crash on a timestamp without a time zone, such
   as an `added` setting in a hand-edited `config.toml`. They show `—`, like any other invalid timestamp.
 - `kunji upgrade` and `kunji upgrade --check` now look for a new version even when

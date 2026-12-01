@@ -330,20 +330,27 @@ class ChatSession:
         already_added: bool = False,
         title: str | None = None,
         using: tuple[ProviderSpec, str] | None = None,
-    ) -> None:
-        """Send a message. `using` answers this one turn with another model (no fallbacks)."""
+    ) -> bool:
+        """Send a message and return whether it was answered.
+
+        `using` answers this one turn with another model (no fallbacks). With `already_added`
+        the question is already in the history and stays there if the turn fails.
+        """
         spec, model = using or (self.spec, self.model)
         if not self.budget_allows(spec):
-            return
+            return False
         attached = list(self.pending)
         if not already_added:
             self.messages.append(Message("user", attachments.with_files(text, attached)))
         self.warn_context(spec, model)
         result = self._answer_with_fallback(using) if using else self._answer_with_fallback()
         if result is None:
+            if already_added:
+                hint("  Nothing was sent. Your chat is unchanged.")
+                return False
             self.messages.pop()
             hint("  Your message was not sent. Press ↑ to edit and try again.")
-            return
+            return False
         if attached:
             self.pending.clear()
         if self.record is None and self.save_history:
@@ -373,6 +380,7 @@ class ChatSession:
             self.unpriced += 1
         else:
             self.session_cost += result.cost_usd
+        return True
 
     def _answer_with_fallback(
         self, using: tuple[ProviderSpec, str] | None = None
@@ -576,11 +584,16 @@ class ChatSession:
             if using[0].needs_key and not key_for(using[0])[0]:
                 error(f"No API key for {using[0].name}", f"Add one: kunji keys add {using[0].id}")
                 return
+        old_answer = None
+        counts = (self.known_tokens, self.known_messages, self.known_ref)
         if self.messages[-1].role == "assistant":
-            self.messages.pop()
+            old_answer = self.messages.pop()
             self.forget_token_count()
         if self.messages and self.messages[-1].role == "user":
-            self.send(self.messages[-1].content, already_added=True, using=using)
+            sent = self.send(self.messages[-1].content, already_added=True, using=using)
+            if not sent and old_answer is not None:  # keep the old answer until a new one lands
+                self.messages.append(old_answer)
+                self.known_tokens, self.known_messages, self.known_ref = counts
 
     def cmd_copy(self, _: str) -> None:
         for message in reversed(self.messages):

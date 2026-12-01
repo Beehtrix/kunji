@@ -390,7 +390,7 @@ def test_clear_and_retry_drop_the_real_count(monkeypatch):
     _answer(session, 1000, 100)
     session.send("hello")
     assert session.known_tokens == 1100
-    monkeypatch.setattr(session, "send", lambda *a, **k: None)
+    monkeypatch.setattr(session, "send", lambda *a, **k: True)
     session.command("/retry")
     assert session.known_tokens is None
     session.known_tokens, session.known_messages = 5, 1
