@@ -32,7 +32,8 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
 ## Why kunji
 
 - **One tool, every provider.** OpenAI, Anthropic, Google Gemini, Groq, OpenRouter,
-  DeepSeek, Mistral, xAI, Together, DeepInfra, Ollama (local), plus any OpenAI-compatible server.
+  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Ollama (local), plus any OpenAI-compatible
+  server.
 - **Switch models mid-conversation** with `/model` — the conversation carries over.
 - **Live cost meter.** Every reply shows tokens and cost. `/cost` and `kunji usage`
   show totals, in your currency.
@@ -166,6 +167,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `xai` | xAI | `XAI_API_KEY` |
 | `together` | Together AI | `TOGETHER_API_KEY` |
 | `deepinfra` | DeepInfra | `DEEPINFRA_API_KEY` |
+| `perplexity` | Perplexity | `PERPLEXITY_API_KEY` |
 | `ollama` | Ollama (local) | none |
 
 Any OpenAI-compatible server (LM Studio, vLLM, LiteLLM proxy…):
