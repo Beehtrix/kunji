@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from typer.testing import CliRunner
 
+import kunji.cli as cli
 from kunji import usage
 from kunji.cli import app
 from kunji.providers import ProviderError
@@ -35,6 +36,20 @@ def ledger():
     _seed("groq", "llama-3.3-70b", 0.125)
     _seed("groq", "gpt-4o-mini", 0.0625)
     _seed("openai", "gpt-4o-mini", 4.0, days_ago=20)
+
+
+@pytest.fixture
+def render(console_at, monkeypatch):
+    """Run `kunji usage ...` on a 120-column console so the output doesn't depend on the OS."""
+
+    def run(*args):
+        console = console_at(120)
+        monkeypatch.setattr(cli, "console", console)
+        result = runner.invoke(app, ["usage", *args])
+        assert result.exit_code == 0, result.output
+        return _plain(console.export_text())
+
+    return run
 
 
 def _json(*args):
@@ -99,11 +114,9 @@ def test_no_filters_still_shows_everything(ledger):
     assert data["totals"]["requests"] == 5
 
 
-def test_table_shows_only_matching_rows_and_filtered_totals(ledger):
-    result = runner.invoke(app, ["usage", "--provider", "groq"])
+def test_table_shows_only_matching_rows_and_filtered_totals(ledger, render):
+    out = render("--provider", "groq")
 
-    assert result.exit_code == 0, result.output
-    out = _plain(result.output)
     assert "llama-3.3-70b" in out
     assert "gpt-4o-mini" in out
     assert "gpt-4.1" not in out
@@ -113,22 +126,19 @@ def test_table_shows_only_matching_rows_and_filtered_totals(ledger):
     assert "$2.94" not in out
 
 
-def test_table_model_filter_hides_other_models(ledger):
-    result = runner.invoke(app, ["usage", "--model", "gpt-4.1"])
+def test_table_model_filter_hides_other_models(ledger, render):
+    out = render("--model", "gpt-4.1")
 
-    out = _plain(result.output)
-    assert result.exit_code == 0, result.output
     assert "gpt-4.1" in out
     assert "gpt-4o-mini" not in out
     assert "llama" not in out
     assert "model gpt-4.1" in out
 
 
-def test_table_with_no_matching_rows_says_so(ledger):
-    result = runner.invoke(app, ["usage", "--provider", "groq", "--model", "gpt-4.1"])
+def test_table_with_no_matching_rows_says_so(ledger, render):
+    out = render("--provider", "groq", "--model", "gpt-4.1")
 
-    assert result.exit_code == 0, result.output
-    assert "No usage matches those filters." in _plain(result.output)
+    assert "No usage matches those filters." in out
 
 
 def test_unknown_provider_is_a_friendly_error(ledger):
@@ -149,11 +159,8 @@ def test_csv_is_filtered(ledger):
     assert sorted(r[2] for r in rows[1:]) == ["gpt-4o-mini", "llama-3.3-70b"]
 
 
-def test_by_day_is_filtered(ledger):
-    result = runner.invoke(app, ["usage", "--by", "day", "--model", "gpt-4.1"])
-
-    assert result.exit_code == 0, result.output
-    out = _plain(result.output)
+def test_by_day_is_filtered(ledger, render):
+    out = render("--by", "day", "--model", "gpt-4.1")
     today = next(ln for ln in out.splitlines() if date.today().isoformat() in ln)
     assert " 1 " in today
     assert "$2.00" in today
@@ -171,11 +178,8 @@ def test_by_day_with_no_matching_usage_says_so(ledger):
     assert date.today().isoformat() not in out
 
 
-def test_by_day_without_filters_still_lists_empty_days():
-    result = runner.invoke(app, ["usage", "--by", "day"])
-
-    assert result.exit_code == 0, result.output
-    assert date.today().isoformat() in _plain(result.output)
+def test_by_day_without_filters_still_lists_empty_days(render):
+    assert date.today().isoformat() in render("--by", "day")
 
 
 def test_ledger_filter_helpers_keep_budget_spend_per_provider(ledger):
