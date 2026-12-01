@@ -1,4 +1,7 @@
+import re
+
 import httpx
+import pytest
 from typer.testing import CliRunner
 
 from kunji import __version__, keystore
@@ -8,6 +11,10 @@ from kunji.engine import fallback_chain, stream_turn
 from kunji.providers import BUILTIN, Message
 
 runner = CliRunner()
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 
 def test_version_flag():
@@ -235,3 +242,51 @@ def test_models_json_nulls_non_finite_prices(monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)[0]["input_usd_per_1m"] is None
+
+
+def test_use_without_argument_shows_current_default():
+    empty = runner.invoke(app, ["use"])
+    assert empty.exit_code == 0
+    assert "No default model yet" in _plain(empty.output)
+    assert "kunji use provider:model" in _plain(empty.output)
+
+    assert runner.invoke(app, ["use", "anthropic:claude-sonnet-4-5"]).exit_code == 0
+    shown = runner.invoke(app, ["use"])
+    assert shown.exit_code == 0
+    assert "Default model: anthropic:claude-sonnet-4-5" in _plain(shown.output)
+    assert "Change it: kunji use provider:model" in _plain(shown.output)
+    assert Config.load().get("default_model") == "anthropic:claude-sonnet-4-5"
+
+
+def test_use_without_argument_rejects_unusable_defaults():
+    cfg = Config.load()
+    cfg.set("default_model", "openai:\x1b]0;pwned\x07")
+    cfg.save()
+    escaped = runner.invoke(app, ["use"])
+    assert escaped.exit_code == 0
+    assert "]0;pwned" not in escaped.output
+    assert "\x07" not in escaped.output
+    assert "Saved default model is invalid" in _plain(escaped.output)
+
+    cfg = Config.load()
+    cfg.set("default_model", "nosuchprovider:some-model")
+    cfg.save()
+    removed = runner.invoke(app, ["use"])
+    assert removed.exit_code == 0
+    assert "Default model:" not in _plain(removed.output)
+    assert "! " in _plain(removed.output)
+
+
+@pytest.mark.parametrize("width", [40, 200])
+def test_use_default_line_fits_terminal_width(console_at, width):
+    cfg = Config.load()
+    cfg.set("default_model", "anthropic:" + "m" * 120)
+    cfg.save()
+    console = console_at(width)
+
+    result = runner.invoke(app, ["use"])
+
+    assert result.exit_code == 0
+    lines = console.export_text(styles=False, clear=False).splitlines()
+    assert any("Default model:" in line for line in lines)
+    assert all(len(line) <= width for line in lines), lines
