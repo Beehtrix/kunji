@@ -295,3 +295,41 @@ def test_history_show_when_parent_was_deleted(fake_provider, console_at):
     console = console_at(100)
     result = runner.invoke(app, ["history", "show", session.record.id])
     assert "has been deleted" in " ".join((console.export_text() + result.output).split())
+
+
+def test_branch_stays_put_when_the_original_cannot_be_saved(fake_provider, console_at, monkeypatch):
+    console = console_at(100)
+    session = _session()
+    session.send("q1")
+    original = session.record
+    monkeypatch.setattr(history, "atomic_write", _full_disk)
+    session.command("/branch")
+    assert session.record is original
+    assert "Could not branch" in console.export_text()
+
+
+def test_branch_stays_in_original_when_the_branch_cannot_be_saved(
+    fake_provider, console_at, monkeypatch
+):
+    console = console_at(100)
+    session = _session()
+    session.send("q1")
+    original = session.record
+    real = history.atomic_write
+    calls = {"n": 0}
+
+    def second_write_fails(path, data):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise OSError("No space left on device")
+        real(path, data)
+
+    monkeypatch.setattr(history, "atomic_write", second_write_fails)
+    session.command("/branch")
+    assert session.record is original
+    assert "Could not branch" in console.export_text()
+    assert [r.id for r in history.list_all()] == [original.id]
+
+
+def _full_disk(path, data):
+    raise OSError("No space left on device")

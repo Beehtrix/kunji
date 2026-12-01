@@ -445,10 +445,11 @@ class ChatSession:
                 return None
         return None
 
-    def save(self) -> None:
+    def save(self) -> bool:
+        """Write the chat to disk. False means nothing was written (off, empty, or a disk error)."""
         # An emptied chat (every question undone) is still saved, so the file matches the screen.
         if not self.save_history or (not self.messages and self.record is None):
-            return
+            return False
         if self.record is None:
             self.record = history.new_record(self.ref, self.system)
         self.record.model = self.ref
@@ -461,6 +462,8 @@ class ChatSession:
             history.save(self.record)
         except OSError as exc:
             warn(f"Could not save this chat: {exc}")
+            return False
+        return True
 
     # Slash commands ------------------------------------------------------------
     COMMAND_HANDLERS: dict[str, str] = {
@@ -711,18 +714,26 @@ class ChatSession:
         if not self.messages:
             hint("  Nothing to branch yet.")
             return
-        self.save()  # the original, exactly as it is now
-        parent = self.record
-        if parent is None:  # the save failed before a record existed
+        if not self.save() or self.record is None:  # the original, exactly as it is now
+            error("Could not branch: the current chat could not be saved.", "Nothing changed.")
             return
+        parent = self.record
         branch = history.new_record(self.ref, self.system)
         branch.title = parent.title
         branch.messages = copy.deepcopy(parent.messages)
         branch.parent_id = parent.id
         branch.branch_at = len(branch.messages)
+        was_resumed = self.resumed
         self.record = branch
         self.resumed = False
-        self.save()
+        if not self.save():
+            self.record = parent
+            self.resumed = was_resumed
+            error(
+                "Could not branch: the new chat could not be saved.",
+                f"Staying in the original chat ({parent.id}).",
+            )
+            return
         success(
             f"Branched into a new chat: {branch.id}",
             f"The original stays as {parent.id}. See it with: kunji history show {branch.id}",
