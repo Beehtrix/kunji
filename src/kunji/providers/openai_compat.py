@@ -18,6 +18,7 @@ from kunji.providers.base import (
     StreamEvent,
     Usage,
     iter_sse_data,
+    token_count,
 )
 
 
@@ -114,8 +115,8 @@ class OpenAICompatProvider(Provider):
                     usage=Usage(
                         input_tokens=int(usage.get("prompt_tokens") or 0),
                         output_tokens=int(usage.get("completion_tokens") or 0),
-                        cached_tokens=int(prompt_details.get("cached_tokens") or 0),
-                        cache_write_tokens=int(prompt_details.get("cache_write_tokens") or 0),
-                        reasoning_tokens=int(completion_details.get("reasoning_tokens") or 0),
+                        cached_tokens=token_count(prompt_details.get("cached_tokens")),
+                        cache_write_tokens=token_count(prompt_details.get("cache_write_tokens")),
+                        reasoning_tokens=token_count(completion_details.get("reasoning_tokens")),
                     )
                 )

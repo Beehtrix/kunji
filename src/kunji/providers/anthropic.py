@@ -14,13 +14,14 @@ from kunji.providers.base import (
     StreamEvent,
     Usage,
     iter_sse_data,
+    token_count,
 )
 
 ANTHROPIC_VERSION = "2023-06-01"
 
 
 def _count(usage: dict, start: dict, name: str) -> int:
-    return int(usage.get(name) or start.get(name) or 0)
+    return token_count(usage.get(name) or start.get(name))
 
 
 class AnthropicProvider(Provider):

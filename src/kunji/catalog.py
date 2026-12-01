@@ -15,6 +15,7 @@ under-estimated.
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 import time
@@ -101,7 +102,7 @@ def _optional_price(pricing: dict, key: str) -> float | None:
         value = float(pricing[key]) * 1_000_000
     except (KeyError, TypeError, ValueError):
         return None
-    return round(value, 6) if value >= 0 else None
+    return round(value, 6) if math.isfinite(value) and value >= 0 else None
 
 
 def _parse_openrouter(data: Any) -> dict[str, list[float | None]]:
@@ -156,7 +157,7 @@ def _float_or_none(value: Any) -> float | None:
         number = float(value)
     except (TypeError, ValueError):
         return None
-    return number if number >= 0 else None
+    return number if math.isfinite(number) and number >= 0 else None
 
 
 def _price_from_list(values: Any, source: str) -> Price:

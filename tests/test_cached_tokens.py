@@ -326,3 +326,75 @@ def test_stream_turn_prices_cached_input_and_records_breakdown(monkeypatch):
     assert (entry["in"], entry["out"]) == (1_000_000, 100_000)
     assert (entry["cached_in"], entry["reasoning_out"]) == (800_000, 60_000)
     assert "cache_write_in" not in entry
+
+
+# Malformed provider values and non-finite prices -----------------------------------------
+
+BAD_COUNTS = ["1,920", "12.5", {"n": 1}, [3], -5, True, None, "nan", float("inf")]
+
+
+@pytest.mark.parametrize("bad", BAD_COUNTS, ids=repr)
+def test_openai_malformed_cache_fields_count_as_zero(bad):
+    usage = {
+        "prompt_tokens": 10,
+        "completion_tokens": 4,
+        "prompt_tokens_details": {"cached_tokens": bad, "cache_write_tokens": bad},
+        "completion_tokens_details": {"reasoning_tokens": bad},
+    }
+    body = sse(
+        {"choices": [{"delta": {"content": "Hi"}}]}, {"choices": [], "usage": usage}, "[DONE]"
+    )
+    u = _last_usage("groq", body.replace(b"Infinity", b"1e999"), "gsk_abcdefghijkl")
+    assert (u.input_tokens, u.output_tokens) == (10, 4)
+    assert (u.cached_tokens, u.cache_write_tokens, u.reasoning_tokens) == (0, 0, 0)
+
+
+def test_openai_accepts_digit_strings_and_integral_floats():
+    usage = {
+        "prompt_tokens": 10,
+        "completion_tokens": 4,
+        "prompt_tokens_details": {"cached_tokens": "6", "cache_write_tokens": 2.0},
+    }
+    u = _last_usage("groq", sse({"choices": [], "usage": usage}, "[DONE]"), "gsk_abcdefghijkl")
+    assert (u.cached_tokens, u.cache_write_tokens) == (6, 2)
+
+
+@pytest.mark.parametrize("bad", ["1,920", "12.5", {"n": 1}, -5, True], ids=repr)
+def test_anthropic_malformed_cache_fields_count_as_zero(bad):
+    start = {
+        "type": "message_start",
+        "message": {
+            "usage": {
+                "input_tokens": 50,
+                "cache_read_input_tokens": bad,
+                "cache_creation_input_tokens": bad,
+                "output_tokens": 1,
+            }
+        },
+    }
+    delta = {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hi"}}
+    end = {"type": "message_delta", "usage": {"output_tokens": 7}}
+    lines = [f"data: {json.dumps(o)}\n" for o in (start, delta, end, {"type": "message_stop"})]
+    u = _last_usage("anthropic", "\n".join(lines).encode(), "sk-ant-abcdefghijkl")
+    assert (u.input_tokens, u.cached_tokens, u.cache_write_tokens) == (50, 0, 0)
+
+
+@pytest.mark.parametrize("bad", ["inf", "nan", "-Infinity", "1e999"])
+def test_non_finite_cache_prices_are_ignored(bad):
+    data = {
+        "data": [
+            {
+                "id": "x/m",
+                "pricing": {
+                    "prompt": "0.000001",
+                    "completion": "0.000002",
+                    "input_cache_read": bad,
+                    "input_cache_write": bad,
+                },
+            }
+        ]
+    }
+    assert catalog._parse_openrouter(data)["x/m"] == [1.0, 2.0]
+    price = catalog._price_from_list([1.0, 2.0, float(bad), float(bad)], "kunji catalog")
+    assert (price.cache_read, price.cache_write) == (None, None)
+    assert price.cost(1000, 0, cached_tokens=500) == pytest.approx(0.001)
