@@ -79,6 +79,12 @@ staged git changes.
 | `kunji history show 3fa2c1` | Print a chat |
 | `kunji history export 3fa2c1` | Save a chat as a Markdown file |
 | `kunji history delete 3fa2c1` | Delete one chat (`--all` deletes every chat) |
+| `kunji history prune --older-than 30d` | Delete chats with no new messages for 30 days. Shows how many and asks first; add `--yes` to skip the question (required in scripts and cron, where kunji can't ask) |
+
+`--older-than` takes a whole number and a unit: `d` days, `w` weeks, `m` months (30 days),
+`y` years (365 days), e.g. `7d`, `4w`, `6m`, `1y`. A chat's age is the time of its last message,
+so an old chat you continued yesterday is kept. To prune automatically when you start a chat or open the
+interactive menu (not on every command), set `kunji config set chat.keep_days 90` (0 = off, the default).
 
 Chats are stored only on your computer. Stop saving with
 `kunji config set chat.history false`, or skip saving for one chat with

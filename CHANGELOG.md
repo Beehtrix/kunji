@@ -9,6 +9,10 @@ All notable changes are listed here. The format follows
 ### Added
 - `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
   `kunji --version` is unchanged. The bug report template asks for it.
+- **`kunji history prune --older-than 30d`** deletes saved chats with no new messages for that
+  long (units `d`, `w`, `m` = 30 days, `y` = 365 days). It shows how many chats match and asks
+  first; `--yes` skips the question. The optional setting `chat.keep_days` (off by default)
+  does the same without prompting when a chat or the menu starts.
 - `kunji chat` warns once when a conversation reaches 75% of the model's context window, before
   the provider returns an error: `! This chat is ~150k tokens; claude-sonnet-4-5's limit is
   ~200k. /new starts fresh.` It uses the last answer's real input size and falls back to an
