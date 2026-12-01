@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from typing import Any
 
 import httpx
 
@@ -20,7 +21,7 @@ from kunji.providers.base import (
 ANTHROPIC_VERSION = "2023-06-01"
 
 
-def _count(usage: dict, start: dict, name: str) -> int:
+def _count(usage: dict[str, Any], start: dict[str, Any], name: str) -> int:
     return token_count(usage.get(name) or start.get(name))
 
 
@@ -50,7 +51,7 @@ class AnthropicProvider(Provider):
         system: str = "",
         max_tokens: int = 4096,
     ) -> Iterator[StreamEvent]:
-        body: dict = {
+        body: dict[str, Any] = {
             "model": model,
             "max_tokens": max_tokens,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
@@ -69,7 +70,7 @@ class AnthropicProvider(Provider):
             raise self._network_error(exc) from exc
 
     def _parse(self, response: httpx.Response) -> Iterator[StreamEvent]:
-        start: dict = {}
+        start: dict[str, Any] = {}
         for data in iter_sse_data(response):
             try:
                 obj = json.loads(data)

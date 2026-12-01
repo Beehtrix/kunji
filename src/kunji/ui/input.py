@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from typing import Any
 
 import questionary
 from prompt_toolkit import PromptSession
-from prompt_toolkit.completion import Completer, Completion, PathCompleter
+from prompt_toolkit.completion import CompleteEvent, Completer, Completion, PathCompleter
 from prompt_toolkit.document import Document
 from prompt_toolkit.history import FileHistory, InMemoryHistory
-from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 from prompt_toolkit.styles import Style
 
 from kunji.ui.theme import palette
@@ -82,7 +83,9 @@ class SlashCompleter(Completer):
         self.prompt_names = prompt_names or (lambda: [])
         self.paths = PathCompleter(expanduser=True)
 
-    def get_completions(self, document, complete_event):
+    def get_completions(
+        self, document: Document, complete_event: CompleteEvent
+    ) -> Iterator[Completion]:
         text = document.text_before_cursor
         if "\n" in text:
             return
@@ -113,7 +116,7 @@ def _bindings() -> KeyBindings:
     kb = KeyBindings()
 
     @kb.add("enter")
-    def _submit(event):
+    def _submit(event: KeyPressEvent) -> None:
         buf = event.current_buffer
         state = buf.complete_state
         if state and state.current_completion:
@@ -122,11 +125,11 @@ def _bindings() -> KeyBindings:
         buf.validate_and_handle()
 
     @kb.add("escape", "enter")  # alt+enter / option+enter
-    def _newline(event):
+    def _newline(event: KeyPressEvent) -> None:
         event.current_buffer.insert_text("\n")
 
     @kb.add("c-j")  # ctrl+j also inserts a newline (works in every terminal)
-    def _newline2(event):
+    def _newline2(event: KeyPressEvent) -> None:
         event.current_buffer.insert_text("\n")
 
     return kb
@@ -137,7 +140,7 @@ def chat_prompt(
     model_refs: Callable[[], Iterable[str]],
     toolbar: Callable[[], str],
     prompt_names: Callable[[], Iterable[str]] | None = None,
-) -> PromptSession:
+) -> PromptSession[str]:
     try:
         history = FileHistory(history_file) if history_file else InMemoryHistory()
     except OSError:
@@ -162,7 +165,7 @@ def interactive() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty()
 
 
-def pick(message: str, choices: list, default=None):
+def pick(message: str, choices: list[Any], default: Any = None) -> Any:
     return questionary.select(
         message,
         choices=choices,
@@ -176,8 +179,11 @@ def pick(message: str, choices: list, default=None):
 
 def pick_or_type(message: str, choices: list[str], default: str = "") -> str | None:
     if not choices:
-        return questionary.text(message, default=default, style=picker_style(), qmark="◆").ask()
-    return questionary.autocomplete(
+        text: str | None = questionary.text(
+            message, default=default, style=picker_style(), qmark="◆"
+        ).ask()
+        return text
+    answer: str | None = questionary.autocomplete(
         message,
         choices=choices,
         default=default,
@@ -186,10 +192,12 @@ def pick_or_type(message: str, choices: list[str], default: str = "") -> str | N
         match_middle=True,
         validate=lambda v: bool(v.strip()) or "Type a model name",
     ).ask()
+    return answer
 
 
 def secret(message: str) -> str | None:
-    return questionary.password(message, style=picker_style(), qmark="◆").ask()
+    value: str | None = questionary.password(message, style=picker_style(), qmark="◆").ask()
+    return value
 
 
 def confirm(message: str, default: bool = True) -> bool:
