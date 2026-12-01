@@ -191,9 +191,10 @@ class ChatSession:
     # Main loop -----------------------------------------------------------------
     def run(self) -> None:
         self.header()
-        history = ensure_dir(data_dir()) / "history.txt"
+        # A private chat keeps typed prompts in memory only: no history.txt, nothing on ↑.
+        history = None if self.no_history else str(ensure_dir(data_dir()) / "history.txt")
         session = chat_prompt(
-            str(history),
+            history,
             lambda: configured_refs(self.cfg),
             self.toolbar,
             prompt_names=lambda: list(prompts.all_prompts()),

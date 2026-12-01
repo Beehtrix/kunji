@@ -23,7 +23,7 @@ all its options.
 | `kunji chat --resume 3fa2c1` | Continue a specific saved chat |
 | `kunji chat -m groq:llama-3.3-70b-versatile` | Chat with a specific model |
 | `kunji chat -s "Answer in Hindi"` | Chat with a system prompt |
-| `kunji chat --no-history` | Private chat: nothing is saved to your chats folder |
+| `kunji chat --no-history` | Private chat: nothing is saved to your chats folder, and your typed prompts are not added to the ↑ input history |
 | `kunji ask "What is a closure?"` | One question, one answer, no chat |
 | `kunji ask -f app.py "What does this do?"` | Ask about a file |
 | `npm test 2>&1 \| kunji ask "Why does this fail?"` | Send any command's output |

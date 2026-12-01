@@ -29,7 +29,8 @@ server.
   (`kunji config path`). Delete them any time.
 - Saved chats — in `data/chats/` (one file per chat). Delete with `kunji history delete`,
   or stop saving with `kunji config set chat.history false`
-  (or for one chat: `kunji chat --no-history`).
+  (or for one chat: `kunji chat --no-history`, which also skips the input history
+  you recall with ↑).
 - Your saved prompts — Markdown files in the `prompts` folder (`kunji prompts path`).
 - Files you attach with `/file` or `-f` are read locally and sent only to the provider you
   are chatting with. `@commit` runs `git diff` on your computer; nothing else is executed.

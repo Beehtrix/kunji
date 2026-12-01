@@ -6,6 +6,7 @@ from typer.testing import CliRunner
 
 import kunji.cli as cli
 import kunji.engine as engine
+from kunji import chat as chat_module
 from kunji import history
 from kunji.chat import ChatSession
 from kunji.cli import app
@@ -84,5 +85,37 @@ def test_resume_with_flag_leaves_saved_chat_untouched(mocked_chat):
     history.save(rec)
     session = ChatSession(Config.load(), resume=history.find(rec.id), no_history=True)
     session.send("more")
+    assert session.messages[-1].role == "assistant"
     assert len(history.find(rec.id).messages) == 2
     assert len(history.list_all()) == 1
+
+
+def test_flag_produces_a_reply_and_writes_nothing(mocked_chat):
+    session = ChatSession(Config.load(), no_history=True)
+    session.send("hello")
+    assert any(m.role == "assistant" for m in session.messages)
+    assert chats_files() == []
+
+
+@pytest.mark.parametrize("no_history", [True, False])
+def test_input_history_file_only_without_flag(monkeypatch, no_history):
+    seen = {}
+
+    class FakeSession:
+        def prompt(self, message):
+            raise EOFError
+
+    def fake_chat_prompt(history_file, *args, **kwargs):
+        seen["file"] = history_file
+        return FakeSession()
+
+    monkeypatch.setattr(chat_module, "chat_prompt", fake_chat_prompt)
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    cfg.save()
+    ChatSession(Config.load(), no_history=no_history).run()
+    if no_history:
+        assert seen["file"] is None
+        assert not (data_dir() / "history.txt").exists()
+    else:
+        assert seen["file"] == str(data_dir() / "history.txt")
