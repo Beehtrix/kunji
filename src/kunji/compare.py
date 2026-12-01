@@ -16,7 +16,7 @@ from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config
 from kunji.engine import TurnResult, stream_turn
 from kunji.providers import Message, ProviderError, resolve_ref
-from kunji.providers.registry import all_specs, key_for
+from kunji.providers.registry import all_specs, expand_alias, key_for
 from kunji.ui import Column, Frame, ResponsiveTable, answer, fmt_elapsed, get_console, hint
 
 
@@ -62,8 +62,12 @@ class LanesView:
 
 def default_refs(cfg: Config, limit: int = 3) -> list[str]:
     refs = []
-    default = str(cfg.get("default_model") or "")
+    default = str(cfg.get("default_model") or "").strip()
     if default:
+        try:
+            default = expand_alias(cfg, default)
+        except ProviderError:
+            pass  # keep the raw text so the lane reports the broken alias
         refs.append(default)
     for pid, spec in all_specs(cfg).items():
         model = cfg.provider_entry(pid).get("default_model")

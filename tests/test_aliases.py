@@ -123,3 +123,43 @@ def test_compare_expands_and_dedupes_aliases(monkeypatch):
     runner.invoke(app, ["config", "set", "aliases.fast", "groq:llama"])
     runner.invoke(app, ["compare", "hi", "-m", "fast", "-m", "groq:llama", "-m", "openai:gpt"])
     assert seen == [["groq:llama", "openai:gpt"]]
+
+
+def test_default_refs_expand_and_dedupe_default_alias(monkeypatch):
+    from kunji.compare import default_refs
+
+    cfg = _cfg(fast="groq:llama")
+    cfg.set("default_model", "fast")
+    cfg.set("providers.groq", {"default_model": "llama"})
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    assert default_refs(cfg) == ["groq:llama"]
+
+
+def test_models_without_provider_expands_default_alias(monkeypatch):
+    seen = []
+
+    def fake_make_provider(spec, cfg=None, **kw):
+        seen.append(spec.id)
+        raise ProviderError("stop")
+
+    monkeypatch.setattr("kunji.cli.make_provider", fake_make_provider)
+    runner.invoke(app, ["config", "set", "aliases.fast", "groq:llama"])
+    runner.invoke(app, ["config", "set", "default_model", "fast"])
+    runner.invoke(app, ["models"])
+    assert seen == ["groq"]
+
+
+@pytest.mark.parametrize("name", ["on", "off", "123", "yes"])
+def test_config_set_default_model_keeps_string(name):
+    runner.invoke(app, ["config", "set", f"aliases.{name}", "groq:llama"])
+    assert runner.invoke(app, ["config", "set", "default_model", name]).exit_code == 0
+    cfg = Config.load()
+    assert cfg.get("default_model") == name
+    assert resolve_ref(cfg, None)[1] == "llama"
+
+
+def test_resolve_ref_tolerates_non_string_default():
+    cfg = Config.load()
+    cfg.set("default_model", 123)
+    with pytest.raises(ProviderError):
+        resolve_ref(cfg, None)

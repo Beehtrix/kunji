@@ -226,7 +226,7 @@ def expand_alias(cfg: Config, ref: str) -> str:
 
 
 def resolve_ref(cfg: Config, ref: str | None) -> tuple[ProviderSpec, str]:
-    ref = (ref or cfg.get("default_model") or "").strip()
+    ref = str(ref or cfg.get("default_model") or "").strip()
     if not ref:
         raise ProviderError(
             "No model selected yet.",

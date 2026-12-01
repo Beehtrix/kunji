@@ -492,7 +492,7 @@ def models(
     from kunji.providers.registry import parse_ref
 
     cfg = load_config()
-    pid = provider or parse_ref(str(cfg.get("default_model") or ""))[0]
+    pid = provider or parse_ref(_default_ref(cfg))[0]
     if not pid:
         error("Which provider?", "Usage: kunji models openai")
         raise typer.Exit(2)
@@ -658,7 +658,11 @@ def keys_add(
     )
     hint(
         "  Start chatting: kunji chat"
-        + ("" if cfg.get("default_model", "").startswith(spec.id) else f" -m {spec.id}:{chosen}")
+        + (
+            ""
+            if str(cfg.get("default_model") or "").startswith(spec.id)
+            else f" -m {spec.id}:{chosen}"
+        )
     )
 
 
@@ -1566,7 +1570,7 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
         error(f"Unknown setting '{root}'.", "Known: " + ", ".join(sorted(DEFAULTS)))
         raise typer.Exit(2)
     cfg = load_config()
-    parsed = coerce(value)
+    parsed = value if root == "default_model" or key.startswith("aliases.") else coerce(value)
     try:
         validate_setting(key, parsed)
     except ConfigError as exc:
