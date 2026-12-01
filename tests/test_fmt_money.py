@@ -45,7 +45,24 @@ def test_unset_display_config_defaults_to_usd(tmp_path):
 
 @pytest.mark.parametrize(
     ("currency", "symbol"),
-    [("INR", "₹"), ("EUR", "€"), ("GBP", "£"), ("JPY", "¥"), ("USD", "$")],
+    [
+        ("INR", "₹"),
+        ("EUR", "€"),
+        ("GBP", "£"),
+        ("USD", "$"),
+        ("BRL", "R$"),
+        ("CNY", "CN¥"),
+        ("AUD", "A$"),
+        ("CAD", "C$"),
+        ("CHF", "CHF "),
+        ("SGD", "S$"),
+        ("AED", "AED "),
+        ("PKR", "Rs "),
+        ("BDT", "৳"),
+        ("NGN", "₦"),
+        ("TRY", "₺"),
+        ("RUB", "₽"),
+    ],
 )
 def test_known_currency_symbols(tmp_path, currency, symbol):
     cfg = make_cfg(tmp_path, currency=currency)
@@ -57,11 +74,11 @@ def test_currency_code_is_case_insensitive(tmp_path):
 
 
 def test_currency_without_symbol_uses_code_prefix(tmp_path):
-    cfg = make_cfg(tmp_path, currency="BRL")
-    assert fmt_money(cfg, 2.0) == "BRL 2.00"
-    assert fmt_money(cfg, 0) == "BRL 0"
-    assert fmt_money(cfg, 0.00001) == "<BRL 0.0001"
-    assert fmt_money(cfg, 0.0012) == "BRL 0.0012"
+    cfg = make_cfg(tmp_path, currency="SEK")
+    assert fmt_money(cfg, 2.0) == "SEK 2.00"
+    assert fmt_money(cfg, 0) == "SEK 0"
+    assert fmt_money(cfg, 0.00001) == "<SEK 0.0001"
+    assert fmt_money(cfg, 0.0012) == "SEK 0.0012"
 
 
 @pytest.mark.parametrize(
@@ -80,8 +97,8 @@ def test_inr_applies_usd_rate(tmp_path, usd, expected):
 
 
 def test_usd_rate_scales_symbol_less_currency(tmp_path):
-    cfg = make_cfg(tmp_path, currency="BRL", usd_rate=5.0)
-    assert fmt_money(cfg, 2.0) == "BRL 10.00"
+    cfg = make_cfg(tmp_path, currency="SEK", usd_rate=5.0)
+    assert fmt_money(cfg, 2.0) == "SEK 10.00"
 
 
 @pytest.mark.parametrize("rate", [0, -3, "abc", None])
@@ -113,3 +130,28 @@ def test_display_amount_overrides_usd_amount(tmp_path):
 )
 def test_display_amount_formatting(tmp_path, display_amount, expected):
     assert fmt_money(make_cfg(tmp_path), None, display_amount=display_amount) == expected
+
+
+@pytest.mark.parametrize(
+    ("currency", "usd", "expected"),
+    [
+        ("JPY", 2.0, "¥2"),
+        ("JPY", 1234567.4, "¥1,234,567"),
+        ("KRW", 1500.0, "₩1,500"),
+        ("IDR", 16000.0, "Rp 16,000"),
+        ("KRW", 0, "₩0"),
+        ("KRW", 0.5, "₩0.50"),
+        ("KRW", 0.0012, "₩0.0012"),
+        ("KRW", 0.00001, "<₩0.0001"),
+        ("BRL", 1234.5, "R$1,234.50"),
+        ("CHF", 0.0012, "CHF 0.0012"),
+        ("PKR", 0.00001, "<Rs 0.0001"),
+    ],
+)
+def test_currency_formatting_edge_cases(tmp_path, currency, usd, expected):
+    assert fmt_money(make_cfg(tmp_path, currency=currency), usd) == expected
+
+
+def test_zero_decimal_currency_applies_usd_rate(tmp_path):
+    cfg = make_cfg(tmp_path, currency="JPY", usd_rate=150.0)
+    assert fmt_money(cfg, 2.0) == "¥300"

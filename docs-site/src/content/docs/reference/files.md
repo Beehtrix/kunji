@@ -24,7 +24,7 @@ inside it).
 | --- | --- | --- |
 | `config.toml` | Settings | Your settings (no keys) |
 | `prompts/*.md` | Settings | Your saved prompts |
-| `chats/*.json` | Data | Saved chats, one file each |
+| `chats/*.json` | Data | Saved chats, one file each, with the model, tokens, cost and time of each answer |
 | `usage.jsonl` | Data | Tokens and cost of every request |
 | `history.txt` | Data | Messages you typed, for ↑ in chats |
 | `install_id` | Data | A random id (not linked to you or your hardware) |
