@@ -3,7 +3,9 @@
 import json
 import os
 import sqlite3
+import sys
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -411,6 +413,27 @@ def _index_bytes() -> bytes:
     return out
 
 
+WINDOWS = sys.platform == "win32"  # can't delete a file another connection has open
+
+_INDEX_FILES = {"history-index.sqlite3" + suffix for suffix in ("", "-wal", "-shm", "-journal")}
+
+
+def _marker_exists() -> bool:
+    return (history_index.index_path().parent / "history-index.sqlite3.stale").exists()
+
+
+def _undeletable(monkeypatch):
+    """Make the index files refuse to be deleted, as an open file does on Windows."""
+    original = Path.unlink
+
+    def unlink(self, *args, **kwargs):
+        if self.name in _INDEX_FILES:
+            raise PermissionError(13, "in use", str(self))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+
+
 @needs_fts
 def test_delete_with_locked_index_still_erases_text(monkeypatch):
     rec = chat("Secret", "zebracorn_unique_word")
@@ -420,11 +443,14 @@ def test_delete_with_locked_index_still_erases_text(monkeypatch):
         _fast_timeout(monkeypatch)
         dirty: list[bool] = []
         history.delete(rec.id, dirty)
-        assert not dirty  # the cache was removed, so nothing is left to warn about
+        # Windows can't delete the open index, so it warns; elsewhere it is removed.
+        assert bool(dirty) == WINDOWS
+        assert _marker_exists() == WINDOWS
     finally:
         blocker.rollback()
         blocker.close()
-    assert b"zebracorn" not in _index_bytes()
+    if not WINDOWS:
+        assert b"zebracorn" not in _index_bytes()
 
 
 @needs_fts
@@ -434,7 +460,7 @@ def test_delete_warns_when_index_cannot_be_cleaned(monkeypatch):
     blocker = _hold_lock()
     try:
         _fast_timeout(monkeypatch)
-        monkeypatch.setattr(history_index, "drop", lambda: False)
+        _undeletable(monkeypatch)
         result = runner.invoke(app, ["history", "delete", rec.id])
     finally:
         blocker.rollback()
@@ -452,10 +478,51 @@ def test_text_dropping_save_with_locked_index_erases_text(monkeypatch):
         _fast_timeout(monkeypatch)
         rec.messages = rec.messages[:1]
         history.save(rec)
+        assert _marker_exists() == WINDOWS
     finally:
         blocker.rollback()
         blocker.close()
+    if not WINDOWS:
+        assert b"zebracorn" not in _index_bytes()
+    # Either way the text is gone by the next use of the index.
+    assert not history.search("zebracorn")
     assert b"zebracorn" not in _index_bytes()
+    assert not _marker_exists()
+
+
+@needs_fts
+def test_failed_drop_leaves_a_marker_and_the_next_use_deletes_the_index(monkeypatch):
+    rec = chat("Edit", "keep this", "zebracorn_unique_word")
+    history.search("zebracorn")
+    blocker = _hold_lock()
+    with monkeypatch.context() as m:
+        _fast_timeout(m)
+        _undeletable(m)
+        rec.messages = rec.messages[:1]
+        history.save(rec)  # can't update or delete the busy index; the save still succeeds
+        assert _marker_exists()
+        assert not history_index.drop()
+    blocker.rollback()
+    blocker.close()
+    assert b"zebracorn" in _index_bytes()  # still there until something deletes it
+    assert ids_of(history.search("keep")) == {rec.id}  # connect() deletes it, then rebuilds
+    assert b"zebracorn" not in _index_bytes()
+    assert not _marker_exists()
+
+
+@needs_fts
+def test_index_is_not_used_while_it_cannot_be_deleted(monkeypatch):
+    rec = chat("Edit", "keep this")
+    history.search("keep")
+    with monkeypatch.context() as m:
+        _undeletable(m)
+        assert not history_index.drop()
+        with pytest.raises(sqlite3.Error):
+            history_index.connect()
+        assert ids_of(history.search("keep")) == {rec.id}  # falls back to reading the files
+    assert _marker_exists()
+    assert ids_of(history.search("keep")) == {rec.id}
+    assert not _marker_exists()
 
 
 def _hold_reader():
@@ -475,9 +542,11 @@ def test_delete_with_a_reader_holding_the_wal_erases_text(monkeypatch):
         _fast_timeout(monkeypatch)
         dirty: list[bool] = []
         history.delete(rec.id, dirty)
+        assert bool(dirty) == WINDOWS
     finally:
         reader.close()
-    assert b"zebracorn" not in _index_bytes()
+    if not WINDOWS:
+        assert b"zebracorn" not in _index_bytes()
 
 
 @needs_fts
@@ -487,7 +556,7 @@ def test_delete_warns_when_checkpoint_is_busy_and_index_cannot_be_dropped(monkey
     reader = _hold_reader()
     try:
         _fast_timeout(monkeypatch)
-        monkeypatch.setattr(history_index, "drop", lambda: False)
+        _undeletable(monkeypatch)
         result = runner.invoke(app, ["history", "delete", rec.id])
     finally:
         reader.close()
@@ -509,7 +578,7 @@ def test_search_does_not_keep_a_read_snapshot_open():
 def test_delete_all_warns_when_index_cannot_be_dropped(monkeypatch):
     chat("Secret", "zebracorn_unique_word")
     history.search("zebracorn")
-    monkeypatch.setattr(history_index, "drop", lambda: False)
+    _undeletable(monkeypatch)
     result = runner.invoke(app, ["history", "delete", "--all", "--yes"])
     assert result.exit_code == 0
     assert "Deleted 1 chats" in result.output

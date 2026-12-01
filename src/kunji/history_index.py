@@ -51,10 +51,16 @@ def exists() -> bool:
     return index_path().exists()
 
 
+def _marker() -> Path:
+    return Path(str(index_path()) + ".stale")
+
+
 def drop() -> bool:
     """Delete the index (and SQLite's side files). Safe if it isn't there.
 
-    Returns False if a file could not be removed, so the index may still hold chat text.
+    Returns False if a file could not be removed (Windows won't delete a file another process has
+    open), so the index may still hold chat text. A small marker file is then left next to it, and
+    the next `connect()` deletes the index before using it.
     """
     path = index_path()
     clean = True
@@ -63,12 +69,26 @@ def drop() -> bool:
             Path(str(path) + suffix).unlink(missing_ok=True)
         except OSError:
             clean = False
+    try:
+        if clean:
+            _marker().unlink(missing_ok=True)
+        else:
+            ensure_dir(path.parent)
+            _marker().touch()
+    except OSError:
+        pass
     return clean
 
 
 def connect() -> sqlite3.Connection:
-    """Open the index, creating it (private to this user) if needed. Raises sqlite3.Error."""
+    """Open the index, creating it (private to this user) if needed. Raises sqlite3.Error.
+
+    An index that an earlier `drop()` could not delete is deleted first. If it still can't be,
+    this raises, and callers fall back to reading the chat files.
+    """
     path = index_path()
+    if _marker().exists() and not drop():
+        raise sqlite3.OperationalError("the old search index could not be deleted yet")
     if not path.exists():
         ensure_dir(path.parent)
         if os.name == "posix":

@@ -42,7 +42,10 @@ server.
   using it) or can't be cleaned, the whole index file is deleted instead, since it is only a
   cache. The same happens if SQLite can't finish wiping the old data out of its write-ahead
   log (for example, another kunji is searching at that moment). In the rare case that file can't
-  be deleted either, `kunji history delete` (with or without `--all`) and `prune` warn that the index may still hold the text.
+  be deleted either (Windows won't delete a file another program has open), `kunji history delete`
+  (with or without `--all`) and `prune` warn that the index may still hold the text. kunji also
+  leaves a small marker file `history-index.sqlite3.stale` beside it, and deletes the index at
+  the next search or save that can, before using it. A save (`/edit`, `/undo`) doesn't warn.
 - Your saved prompts — Markdown files in the `prompts` folder (`kunji prompts path`).
 - Files you attach with `/file` or `-f` are read locally and sent only to the provider you
   are chatting with. `@commit` runs `git diff` on your computer; nothing else is executed.
