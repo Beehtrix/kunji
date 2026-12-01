@@ -50,10 +50,13 @@ def edit_text(text: str) -> str | None:
     editor is missing or exits with an error.
     """
     cmd = editor_command()
-    fd, name = tempfile.mkstemp(suffix=".md", prefix="kunji-edit-")
-    path = Path(name)
+    # A private 0700 directory keeps the draft unreadable to other users even if the editor
+    # saves by rename and recreates the file with the default umask.
+    tmpdir = tempfile.mkdtemp(prefix="kunji-edit-")
+    path = Path(tmpdir) / "message.md"
+    name = str(path)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
         try:
             proc = subprocess.run([*cmd, name], check=False)
@@ -68,7 +71,7 @@ def edit_text(text: str) -> str | None:
         except (OSError, UnicodeDecodeError) as exc:
             raise EditorError(f"Could not read the edited file: {exc}") from exc
     finally:
-        path.unlink(missing_ok=True)
+        shutil.rmtree(tmpdir, ignore_errors=True)
     edited = edited.replace("\r\n", "\n")
     if not edited.strip() or edited.rstrip("\n") == text.rstrip("\n"):
         return None

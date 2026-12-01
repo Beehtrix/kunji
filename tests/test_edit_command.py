@@ -1,6 +1,8 @@
 """Tests for /edit and the external editor helper. The editor is always mocked."""
 
+import stat
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -17,6 +19,7 @@ def _fake_editor(monkeypatch, new_text, returncode=0):
 
     def run(argv, **kwargs):
         seen["argv"] = argv
+        seen["mode"] = stat.S_IMODE(Path(argv[-1]).parent.stat().st_mode)
         seen["before"] = Path(argv[-1]).read_text(encoding="utf-8")
         if new_text is not None:
             Path(argv[-1]).write_text(new_text, encoding="utf-8")
@@ -121,6 +124,16 @@ def test_editor_windows(monkeypatch):
     assert editor.editor_command() == ["notepad"]
     monkeypatch.setenv("EDITOR", r'"C:\Program Files\Notepad++\notepad++.exe" -multiInst')
     assert editor.editor_command() == [r"C:\Program Files\Notepad++\notepad++.exe", "-multiInst"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_editor_draft_lives_in_private_dir(monkeypatch, editor_env):
+    seen = _fake_editor(monkeypatch, "changed")
+    editor.edit_text("hi")
+    folder = Path(seen["argv"][-1]).parent
+    assert seen["argv"][-1].endswith(".md")
+    assert seen["mode"] == 0o700
+    assert not folder.exists()
 
 
 def test_editor_nonzero_exit(monkeypatch, editor_env):
