@@ -411,6 +411,7 @@ class StreamView:
     def __init__(self, label: str = "Thinking"):
         self.text = ""
         self.label = label
+        self.countdown: int | None = None  # seconds left while waiting out a rate limit
         self.started = time.monotonic()
         self.spinner = Spinner("dots", style="k.accent")
 
@@ -419,13 +420,17 @@ class StreamView:
             grid = Table.grid(padding=(0, 1))
             grid.add_column(width=1, no_wrap=True)
             grid.add_column()
-            grid.add_row(
-                self.spinner,
-                Text.assemble(
+            if self.countdown is not None:
+                line = Text(
+                    f"Rate limited, retrying in {self.countdown} s… (ctrl+c to skip)",
+                    style="k.warn",
+                )
+            else:
+                line = Text.assemble(
                     (f"{self.label}… {fmt_elapsed(time.monotonic() - self.started)}", "k.dim"),
                     ("   ctrl+c to stop", "k.dim"),
-                ),
-            )
+                )
+            grid.add_row(self.spinner, line)
             yield grid
             return
         yield Tail(Capped(answer(self.text)))

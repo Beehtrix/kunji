@@ -26,6 +26,7 @@ check = true              # daily PyPI version check
 
 [network]
 catalog = true            # fetch public price lists (24h cache)
+max_retry_wait = 10       # on HTTP 429, wait up to this many seconds (Retry-After) and retry once; 0 = never wait/retry
 
 [cloud]
 url = ""                  # kunji cloud (empty = off)
@@ -45,6 +46,9 @@ needs_key = false
 input = 0.15
 output = 0.60
 ```
+
+### Rate limits (HTTP 429)
+When a provider answers 429 with a `Retry-After` header (whole seconds or an HTTP date) and the wait is no longer than `network.max_retry_wait` seconds (default 10), `kunji chat` shows a countdown ("Rate limited, retrying in 4 s… (ctrl+c to skip)") and repeats the same request once. Press ctrl+c to skip the wait and go straight to your fallback model. A second 429, a longer wait, a missing or invalid header all fall back immediately. A `Retry-After` of 0 (or a date already past) retries once immediately. Set `max_retry_wait = 0` to turn this off: kunji never waits or retries. The `x-ratelimit-reset-*` headers are not used.
 
 ### How Prices are Found
 Kunji needs to know how much a model costs to track your budgets and display live costs. Because model prices change frequently, Kunji uses a three-tier fallback system to find the price. **The first match wins:**
