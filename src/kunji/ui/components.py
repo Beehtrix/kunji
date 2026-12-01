@@ -370,12 +370,19 @@ class Steps:
         return result
 
     def warn(self, label: str, note: str = "") -> None:
-        self.started = time.monotonic()
+        if self.current is None:  # keep the timer of a step that is already running
+            self.started = time.monotonic()
         self._finish(label, ok=False, note=note, style="k.warn")
 
     def ok(self, label: str, note: str = "") -> None:
-        self.started = time.monotonic()
+        if self.current is None:  # keep the timer of a step that is already running
+            self.started = time.monotonic()
         self._finish(label, ok=True, note=note)
+
+    def fail(self, label: str, note: str = "") -> None:
+        if self.current is None:  # keep the timer of a step that is already running
+            self.started = time.monotonic()
+        self._finish(label, ok=False, note=note)
 
 
 def _short(exc: Exception, limit: int = 90) -> str:
