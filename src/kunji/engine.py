@@ -72,7 +72,8 @@ def stream_turn(
                     or parts
                     or exc.status != 429
                     or wait is None
-                    or not 0 < wait <= max_wait
+                    or max_wait <= 0
+                    or not 0 <= wait <= max_wait
                 ):
                     raise
                 retried = True

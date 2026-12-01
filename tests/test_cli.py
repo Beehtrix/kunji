@@ -376,7 +376,8 @@ def test_429_second_429_after_retry_raises(monkeypatch):
 
 
 def test_429_garbage_retry_after_ignored(monkeypatch):
-    for bad in ("soon", "-5", "nan", "inf", "99999999999", ""):
+    bad_values = ("soon", "-5", "nan", "inf", "99999999999", "", "1e1", "1_0", "+1", "1.5")
+    for bad in bad_values:
         exc, sleeps, _, calls = _run_429(monkeypatch, {"retry-after": bad})
         assert isinstance(exc, ProviderError) and exc.retry_after is None
         assert sleeps == [] and len(calls) == 1
@@ -387,17 +388,46 @@ def test_429_ctrl_c_during_wait_skips_to_fallback(monkeypatch):
     assert isinstance(exc, ProviderError) and exc.retryable and len(calls) == 1
 
 
+def test_429_retry_after_zero_retries_immediately(monkeypatch):
+    result, sleeps, ticks, calls = _run_429(monkeypatch, {"retry-after": "0"})
+    assert result.text == "hey" and len(calls) == 2 and sleeps == [] and ticks == [0]
+
+
+def test_429_retry_after_past_date_retries_immediately(monkeypatch):
+    result, sleeps, _, calls = _run_429(
+        monkeypatch, {"retry-after": "Wed, 21 Oct 2015 07:28:00 GMT"}
+    )
+    assert result.text == "hey" and len(calls) == 2 and sleeps == []
+
+
+def test_429_retry_after_zero_with_max_wait_zero_does_not_retry(monkeypatch):
+    exc, sleeps, _, calls = _run_429(monkeypatch, {"retry-after": "0"}, max_wait=0)
+    assert isinstance(exc, ProviderError) and sleeps == [] and len(calls) == 1
+
+
+def test_429_absurd_timezone_date_falls_back(monkeypatch):
+    bad = "Wed, 21 Oct 2015 07:28:00 +9999999999"
+    exc, sleeps, _, calls = _run_429(monkeypatch, {"retry-after": bad})
+    assert isinstance(exc, ProviderError) and exc.retry_after is None
+    assert sleeps == [] and len(calls) == 1
+
+
 def test_429_without_on_wait_does_not_retry(monkeypatch):
     import time as _time
 
     monkeypatch.setattr(_time, "sleep", lambda s: pytest.fail("slept"))
-    transport = httpx.MockTransport(
-        lambda r: httpx.Response(429, headers={"retry-after": "1"}, json={"error": "x"})
-    )
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(429, headers={"retry-after": "1"}, json={"error": "x"})
+
+    transport = httpx.MockTransport(handler)
     with pytest.raises(ProviderError):
         stream_turn(
             Config.load(), BUILTIN["ollama"], "llama", [Message("user", "hi")], transport=transport
         )
+    assert len(calls) == 1
 
 
 def _usage_csv_rows(*args):

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -169,20 +168,17 @@ def parse_retry_after(value: str | None) -> float | None:
     if not value or not value.strip():
         return None
     value = value.strip()
-    try:
+    if value.isascii() and value.isdigit():
         seconds = float(value)
-    except ValueError:
-        try:
-            when = parsedate_to_datetime(value)
-        except (TypeError, ValueError, IndexError):
-            return None
+        return seconds if seconds <= MAX_RETRY_AFTER else None
+    try:
+        when = parsedate_to_datetime(value)
         if when.tzinfo is None:
             when = when.replace(tzinfo=UTC)
         seconds = (when - datetime.now(UTC)).total_seconds()
-        return max(0.0, seconds) if seconds <= MAX_RETRY_AFTER else None
-    if not math.isfinite(seconds) or seconds < 0 or seconds > MAX_RETRY_AFTER:
+    except (TypeError, ValueError, IndexError, OverflowError):
         return None
-    return seconds
+    return max(0.0, seconds) if seconds <= MAX_RETRY_AFTER else None
 
 
 def _extract_error_message(body: str) -> str:
