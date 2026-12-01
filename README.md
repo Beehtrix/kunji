@@ -118,8 +118,8 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | Command | What it does |
 | --- | --- |
 | `kunji` | Interactive menu (stays open until you choose Exit) |
-| `kunji chat` | Chat (`-m provider:model`, `-s "system prompt"`, `-c` continue last, `--resume <id>`) |
-| `kunji ask "…"` | One-shot answer. Reads piped input. `-f file` to attach, `--raw` for scripts |
+| `kunji chat` | Chat (`-m provider:model`, `-s "system prompt"` or `--system-file prompt.md`, `-c` continue last, `--resume <id>`) |
+| `kunji ask "…"` | One-shot answer. Reads piped input. `-f file` to attach, `--system-file` for a system prompt from a file, `--raw` for scripts |
 | `kunji @name "…"` | Run a saved prompt, e.g. `kunji @commit`, `git diff \| kunji @review` |
 | `kunji prompts` | List prompts; `add`, `edit`, `show`, `remove` your own |
 | `kunji history` | Saved chats; `search`, `show`, `export`, `delete` |

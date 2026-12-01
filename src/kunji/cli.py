@@ -17,12 +17,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Annotated
 
 import typer
 from rich.syntax import Syntax
 from rich.text import Text
 
-from kunji import __version__, checkin, keystore
+from kunji import __version__, attachments, checkin, keystore
 from kunji import usage as ledger
 from kunji.catalog import Catalog, fmt_money, refresh, to_display
 from kunji.config import (
@@ -216,6 +217,30 @@ def welcome(cfg: Config) -> None:
     )
 
 
+# Annotated keeps a plain None default, so code that calls chat() or ask() directly (like the
+# menu) doesn't have to pass --system-file.
+SystemFileOption = Annotated[
+    str | None,
+    typer.Option("--system-file", help="Read the system prompt from a text file (not with -s)."),
+]
+
+
+def resolve_system(system: str | None, system_file: str | None) -> str | None:
+    """The system prompt from -s, or from --system-file; giving both is an error."""
+    if system_file is None:
+        return system
+    if system is not None:
+        error("Use either --system or --system-file, not both.")
+        raise typer.Exit(2)
+    try:
+        text = attachments.load(system_file).text.replace("\r\n", "\n").strip()
+    except (attachments.AttachmentError, OSError) as exc:
+        raise attachments.AttachmentError(f"--system-file: {exc}") from exc
+    if not text:
+        raise attachments.AttachmentError(f"--system-file: {system_file} is empty.")
+    return text
+
+
 @app.command()
 def chat(
     model: str = typer.Option(None, "--model", "-m", help="provider:model, e.g. openai:gpt-4o"),
@@ -225,11 +250,13 @@ def chat(
     no_history: bool = typer.Option(
         False, "--no-history", help="Don't save this chat (overrides chat.history)."
     ),
+    system_file: SystemFileOption = None,
 ) -> None:
     """Interactive chat with streaming answers, /commands and a live cost meter."""
     from kunji import history
     from kunji.chat import ChatSession
 
+    system = resolve_system(system, system_file)
     cfg = load_config()
     record = None
     if resume:
@@ -324,8 +351,10 @@ def ask(
     system: str = typer.Option(None, "--system", "-s", help="System prompt."),
     file: list[str] = FILE_OPTION,
     raw: bool = typer.Option(False, "--raw", help="Plain text output (default when piped)."),
+    system_file: SystemFileOption = None,
 ) -> None:
     """One question, one answer. Works with pipes: [dim]npm test 2>&1 | kunji ask "fix this"[/]"""
+    system = resolve_system(system, system_file)
     cfg = load_config()
     question = " ".join(prompt or []).strip()
     piped = read_piped()

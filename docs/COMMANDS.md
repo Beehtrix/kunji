@@ -24,9 +24,11 @@ all its options.
 | `kunji chat --resume 3fa2c1` | Continue a specific saved chat |
 | `kunji chat -m groq:llama-3.3-70b-versatile` | Chat with a specific model |
 | `kunji chat -s "Answer in Hindi"` | Chat with a system prompt |
+| `kunji chat --system-file reviewer.md` | Read the system prompt from a text file (UTF-8, up to 200 KB, not empty). Can't be combined with `-s` |
 | `kunji chat --no-history` | Private chat: nothing is saved to your chats folder, and your typed prompts are not added to the saved ↑ input history (↑ recalls them only until the chat ends) |
 | `kunji ask "What is a closure?"` | One question, one answer, no chat |
 | `kunji ask -f app.py "What does this do?"` | Ask about a file |
+| `kunji ask --system-file persona.txt "hello"` | One question with the system prompt read from a file (same rules as `kunji chat --system-file`) |
 | `npm test 2>&1 \| kunji ask "Why does this fail?"` | Send any command's output |
 
 ### Inside a chat
