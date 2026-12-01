@@ -15,6 +15,7 @@ from rich.text import Text
 from kunji import attachments, checkin, history, prompts, usage
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
+from kunji.constants import MAX_TOKENS
 from kunji.engine import TurnResult, fallback_chain, stream_turn
 from kunji.providers import Message, ProviderError, ProviderSpec, make_provider, resolve_ref
 from kunji.providers.base import estimate_tokens
@@ -57,10 +58,13 @@ CONTEXT_WARN_AT = 0.75
 
 def fmt_tokens(count: int) -> str:
     """Rounded token count for messages: 110000 -> '110k', 1048576 -> '1M'."""
-    if count >= 950_000:
-        return f"{count / 1_000_000:.1f}".removesuffix(".0") + "M"
+    count = max(0, min(count, MAX_TOKENS))  # integer maths only: huge values must not raise
+    if count >= 999_500:  # the point where "k" would round up to 1000k
+        tenths = (count + 50_000) // 100_000
+        whole, frac = divmod(tenths, 10)
+        return f"{whole}.{frac}M" if frac else f"{whole}M"
     if count >= 1000:
-        return f"{round(count / 1000)}k"
+        return f"{(count + 500) // 1000}k"
     return str(count)
 
 
@@ -274,22 +278,30 @@ class ChatSession:
         """
         if self.known_tokens is not None and 0 < self.known_messages <= len(self.messages):
             fresh = self.messages[self.known_messages :]
-            return self.known_tokens + sum(estimate_tokens(m.content) for m in fresh)
+            known = min(self.known_tokens, MAX_TOKENS)
+            return known + sum(estimate_tokens(m.content) for m in fresh)
         return estimate_tokens(self.system) + sum(estimate_tokens(m.content) for m in self.messages)
 
-    def warn_context(self) -> None:
+    def forget_token_count(self) -> None:
+        """Drop the last real count after the history or system prompt changed under it."""
+        self.known_tokens = None
+        self.known_messages = 0
+
+    def warn_context(self, spec: ProviderSpec | None = None, model: str | None = None) -> None:
         """Warn once per model and chat when the conversation nears the model's context window."""
-        if self.ref in self.warned_context:
+        spec, model = spec or self.spec, model or self.model
+        ref = f"{spec.id}:{model}"
+        if ref in self.warned_context:
             return
-        limit = self.catalog.context_for(self.spec.id, self.model, self.spec.openrouter_prefix)
+        limit = self.catalog.context_for(spec.id, model, spec.openrouter_prefix)
         if limit is None:
             return
         tokens = self.conversation_tokens()
         if tokens < limit * CONTEXT_WARN_AT:
             return
-        self.warned_context.add(self.ref)
+        self.warned_context.add(ref)
         warn(
-            f"This chat is ~{fmt_tokens(tokens)} tokens; {self.model}'s limit is "
+            f"This chat is ~{fmt_tokens(tokens)} tokens; {model}'s limit is "
             f"~{fmt_tokens(limit)}. /new starts fresh.",
             "Or switch to a model with a bigger context window: /model provider:model",
         )
@@ -334,7 +346,9 @@ class ChatSession:
         else:
             # Reasoning tokens are billed as output but are not kept in the history.
             kept = result.usage.output_tokens - result.usage.reasoning_tokens
-            self.known_tokens = result.usage.input_tokens + (max(0, kept) if result.text else 0)
+            self.known_tokens = min(
+                result.usage.input_tokens + (max(0, kept) if result.text else 0), MAX_TOKENS
+            )
             self.known_messages = len(self.messages)
         self.console.print(meta_line(result, self.cfg))
         self.console.print()
@@ -348,6 +362,8 @@ class ChatSession:
         chain = fallback_chain(self.cfg, self.spec, self.model)
         for index, (spec, model) in enumerate(chain):
             view = StreamView()
+            if index:  # the first model was checked in send(); fallbacks may have smaller windows
+                self.warn_context(spec, model)
             try:
                 with Live(view, console=self.console, refresh_per_second=12, transient=True):
                     result = stream_turn(
@@ -489,6 +505,7 @@ class ChatSession:
             hint("  Set: /system You are a concise assistant.   Clear: /system off")
             return
         self.system = "" if arg.lower() in {"off", "none", "clear"} else arg
+        self.forget_token_count()  # the last real count included the old system prompt
         success("System prompt cleared" if not self.system else "System prompt updated")
 
     def cmd_cost(self, _: str) -> None:
@@ -532,6 +549,7 @@ class ChatSession:
             return
         if self.messages[-1].role == "assistant":
             self.messages.pop()
+            self.forget_token_count()
         if self.messages and self.messages[-1].role == "user":
             self.send(self.messages[-1].content, already_added=True)
 
@@ -552,8 +570,7 @@ class ChatSession:
         self.messages.clear()
         self.pending.clear()
         self.warned_context.clear()
-        self.known_tokens = None
-        self.known_messages = 0
+        self.forget_token_count()
         self.record = None
         self.resumed = False
         success("Started a new conversation")

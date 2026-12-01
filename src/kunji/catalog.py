@@ -30,7 +30,7 @@ import httpx
 
 from kunji import __version__
 from kunji.config import Config, atomic_write, cache_dir
-from kunji.constants import CACHE_TTL_SECONDS, CATALOG_URL, OPENROUTER_MODELS_URL
+from kunji.constants import CACHE_TTL_SECONDS, CATALOG_URL, MAX_TOKENS, OPENROUTER_MODELS_URL
 
 
 @dataclass(frozen=True)
@@ -131,11 +131,13 @@ def _parse_openrouter(data: Any) -> dict[str, list[float | None]]:
 def _positive_int(value: Any) -> int | None:
     if isinstance(value, bool):
         return None
+    if isinstance(value, int):  # exact: never goes through float, which overflows
+        return value if 1 <= value <= MAX_TOKENS else None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
-    return int(number) if math.isfinite(number) and number >= 1 else None
+    return int(number) if math.isfinite(number) and 1 <= number <= MAX_TOKENS else None
 
 
 def _parse_openrouter_context(data: Any) -> dict[str, int]:
@@ -214,13 +216,28 @@ class Catalog:
         self._or_norm: dict[str, list[float | None]] = {}
         for key, value in self._openrouter.items():
             self._or_norm.setdefault(normalize(key), value)
-        raw = (_read_cache("openrouter_prices.json") or {}).get("context", {})
         self._context: dict[str, int] = {}
+        self._context_norm: dict[str, int] = {}
+        self._context_sig: tuple[int, int] | None | bool = False  # False: never loaded
+        self._load_context()
+
+    def _load_context(self) -> None:
+        """(Re)read context sizes when the cache file changed, e.g. after a background refresh."""
+        try:
+            stat = _cache_file("openrouter_prices.json").stat()
+            sig: tuple[int, int] | None = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            sig = None
+        if sig == self._context_sig:
+            return
+        self._context_sig = sig
+        raw = (_read_cache("openrouter_prices.json") or {}).get("context", {})
+        self._context = {}
         for key, value in (raw if isinstance(raw, dict) else {}).items():
             length = _positive_int(value)
             if length is not None:
                 self._context[key] = length
-        self._context_norm: dict[str, int] = {}
+        self._context_norm = {}
         for key, length in self._context.items():
             self._context_norm.setdefault(normalize(key), length)
 
@@ -233,6 +250,7 @@ class Catalog:
                 return own
         if prefix is None:
             return None
+        self._load_context()
         or_id = model if prefix == "" else f"{prefix}/{model}"
         return self._context.get(or_id) or self._context_norm.get(normalize(or_id))
 

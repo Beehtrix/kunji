@@ -10,7 +10,7 @@ from kunji.catalog import Catalog
 from kunji.chat import ChatSession, fmt_tokens
 from kunji.config import Config, cache_dir
 from kunji.engine import TurnResult
-from kunji.providers import BUILTIN, Message
+from kunji.providers import BUILTIN, Message, ProviderError
 from kunji.providers.base import Usage
 
 REF = "anthropic:claude-sonnet-4-5"
@@ -257,3 +257,119 @@ def test_warning_renders_at_widths(console_at, width):
     text = " ".join(_out(console).split())
     assert "limit is ~200k" in text and "/new starts fresh." in text
     assert all(len(line) <= width for line in _out(console).splitlines())
+
+
+def test_fmt_tokens_boundaries():
+    assert fmt_tokens(950_000) == "950k"
+    assert fmt_tokens(999_499) == "999k"
+    assert fmt_tokens(999_500) == "1M"
+    assert fmt_tokens(1_049_999) == "1M"
+    assert fmt_tokens(1_050_000) == "1.1M"
+
+
+def test_fmt_tokens_survives_absurd_values():
+    huge = int("9" * 400)
+    assert fmt_tokens(huge) == fmt_tokens(10**12)
+    assert fmt_tokens(-5) == "0"
+
+
+def test_absurd_provider_token_counts_do_not_crash(console_at):
+    console = console_at(80)
+    session = _session()
+    _answer(session, int("7" * 400), int("3" * 400))
+    session.send("first")
+    session.send("second")
+    assert "limit is ~200k" in " ".join(_out(console).split())
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (int("9" * 400), None),
+        (10**13, None),
+        (200_000, 200_000),
+        ("128000", 128_000),
+        (1e400, None),
+        (float("inf"), None),
+        (True, None),
+        (0, None),
+    ],
+)
+def test_positive_int_never_overflows(value, expected):
+    assert catalog._positive_int(value) == expected
+
+
+def test_huge_cached_context_does_not_break_startup():
+    _write_openrouter({"context": {"anthropic/claude-sonnet-4-5": int("9" * 400)}})
+    cat = Catalog(Config.load())
+    assert cat.context_for("anthropic", "claude-sonnet-4-5", "anthropic") is None
+
+
+def test_context_appears_after_a_late_refresh():
+    cfg = Config.load()
+    cat = Catalog(cfg)  # first run: no cache yet
+    assert cat.context_for("anthropic", "claude-sonnet-4-5", "anthropic") is None
+    _write_openrouter({"context": {"anthropic/claude-sonnet-4-5": 200000}})
+    assert cat.context_for("anthropic", "claude-sonnet-4-5", "anthropic") == 200000
+
+
+def test_first_chat_warns_once_the_background_download_lands(console_at):
+    console = console_at(80)
+    session = _session(context=None)
+    _answer(session, 170_000, 100)
+    session.send("first")
+    session.send("second")
+    assert "limit is" not in _out(console)
+    _write_openrouter({"context": {"anthropic/claude-sonnet-4-5": 200000}})
+    session.send("third")
+    assert "limit is ~200k" in " ".join(_out(console).split())
+
+
+def test_changing_the_system_prompt_drops_the_real_count():
+    session = _session()
+    _answer(session, 1000, 100)
+    session.send("hello")
+    assert session.known_tokens == 1100
+    session.command("/system " + "be very detailed " * 200)
+    assert session.known_tokens is None
+    assert session.conversation_tokens() >= 800  # estimated again, including the new prompt
+
+
+def test_clear_and_retry_drop_the_real_count(monkeypatch):
+    session = _session()
+    _answer(session, 1000, 100)
+    session.send("hello")
+    assert session.known_tokens == 1100
+    monkeypatch.setattr(session, "send", lambda *a, **k: None)
+    session.command("/retry")
+    assert session.known_tokens is None
+    session.known_tokens, session.known_messages = 5, 1
+    session.command("/clear")
+    assert session.known_tokens is None and session.known_messages == 0
+
+
+def test_fallback_model_with_smaller_window_warns(console_at, monkeypatch):
+    console = console_at(80)
+    session = _session(limits={"groq:llama-3.3-70b-versatile": 64000})
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    session.cfg.set("fallback", ["groq:llama-3.3-70b-versatile"])
+    _answer(session, 100_000, 100)
+    session.send("first")
+    session.send("second")  # ~100k of 200k: fine for the primary
+    assert "limit is" not in _out(console)
+    del session._answer_with_fallback
+    calls = []
+
+    def fake_stream_turn(cfg, spec, model, *args, **kwargs):
+        calls.append(f"{spec.id}:{model}")
+        if spec.id == "anthropic":
+            raise ProviderError("rate limited", status=429, retryable=True)
+        return TurnResult(spec, model, "ok", Usage(100_000, 10), 0.0, 0.1)
+
+    monkeypatch.setattr("kunji.chat.stream_turn", fake_stream_turn)
+    session.send("third")
+    text = " ".join(_out(console).split())
+    assert calls == ["anthropic:claude-sonnet-4-5", "groq:llama-3.3-70b-versatile"]
+    assert "llama-3.3-70b-versatile's limit is ~64k" in text
+    session.send("fourth")
+    assert _out(console).count("limit is") == 1
