@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `kunji compare --json` prints one JSON object with each model's answer, time, tokens, cost
+  and any error, with no live screen, so compare works in benchmark and eval scripts. A model
+  that fails shows `"ok": false` and an `error` (API keys are removed); the exit code stays 0.
 - `kunji --version --verbose` also prints the Python version and OS, for bug reports. Plain
   `kunji --version` is unchanged. The bug report template asks for it.
 - **Proxy support.** `network.proxy` sends kunji's own requests (providers, price lists, update

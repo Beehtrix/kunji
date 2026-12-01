@@ -43,7 +43,8 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
             ("Plain output for scripts", 'kunji ask --raw "Write a haiku about git" > poem.txt')],
     "compare": [("Compare two models", 'kunji compare "Explain recursion" '
                  "-m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile"),
-                ("Compare your configured models", 'kunji compare "Write a regex for emails"')],
+                ("Compare your configured models", 'kunji compare "Write a regex for emails"'),
+                ("JSON for scripts", 'kunji compare "Say hi" -m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile --json')],
     "use": [("Set your default model", "kunji use anthropic:claude-sonnet-4-5")],
     "models": [("List a provider's models", "kunji models openai"),
                ("Search the list", "kunji models openrouter --search llama")],
