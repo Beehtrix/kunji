@@ -36,6 +36,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
+from kunji.i18n import set_language
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import Message, ProviderError, make_provider, resolve_ref
@@ -97,16 +98,19 @@ def load_config() -> Config:
     cfg = Config.load()
     set_max_width(cfg.max_width)
     apply_theme(str(cfg.get("display.theme", "dark")))
+    set_language(cfg.get("display.language", "en"))
     return cfg
 
 
 def apply_saved_theme() -> None:
     """Apply display.theme without failing: a broken config falls back to the dark palette."""
     try:
-        theme = str(Config.load().get("display.theme", "dark"))
+        cfg = Config.load()
+        theme, language = str(cfg.get("display.theme", "dark")), cfg.get("display.language", "en")
     except Exception:  # noqa: BLE001
-        theme = "dark"
+        theme, language = "dark", "en"
     apply_theme(theme)
+    set_language(language)
 
 
 def require_interactive(what: str, alternative: str) -> None:
@@ -1591,6 +1595,8 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
     cfg.save()
     if key == "display.theme":
         apply_theme(str(parsed))
+    if key == "display.language":
+        set_language(parsed)
     success(f"{key} = {cfg.get(key)!r}")
 
 

@@ -109,3 +109,12 @@ def _reset_theme():
     apply_theme("dark")
     yield
     apply_theme("dark")
+
+
+@pytest.fixture(autouse=True)
+def _reset_language():
+    from kunji.i18n import set_language
+
+    set_language("en")
+    yield
+    set_language("en")

@@ -22,7 +22,13 @@ DEFAULTS: dict[str, Any] = {
     "default_model": "",
     "fallback": [],
     "chat": {"system_prompt": "", "max_tokens": 4096, "history": True, "keep_days": 0},
-    "display": {"currency": "USD", "usd_rate": 1.0, "max_width": 100, "theme": "dark"},
+    "display": {
+        "currency": "USD",
+        "usd_rate": 1.0,
+        "max_width": 100,
+        "theme": "dark",
+        "language": "en",
+    },
     "budget": {"daily": {}},
     "updates": {"check": True},
     "network": {"catalog": True, "max_retry_wait": 10, "timeout": 180, "connect_timeout": 10},
@@ -164,6 +170,8 @@ def validate_setting(key: str, value: Any) -> None:
         )
     if key == "display.theme" and value not in ("dark", "light", "auto"):
         raise ConfigError(f'display.theme must be "dark", "light" or "auto" (got {value!r}).')
+    if key == "display.language" and (not isinstance(value, str) or value not in ("en", "hi")):
+        raise ConfigError(f'display.language must be "en" or "hi" (got {value!r}).')
     if key == "network.proxy" and value != "":
         try:
             validate_proxy(value)
