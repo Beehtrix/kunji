@@ -15,6 +15,10 @@
 #     name: kunji-macos-arm64
 # to the "binaries" matrix below (see packaging/README.md).
 #
+# Testing on a fork: PyPI publishing only runs in testwithsuraj/kunji. On any other repo (a
+# fork) the publish and the public GitHub Release are skipped, and the files that would be
+# released (including SHA256SUMS.txt) are uploaded as the "release-files" workflow artifact.
+#
 # One-time setup (already done):
 #   - pypi.org → Publishing → trusted publisher: owner testwithsuraj, repo kunji,
 #     workflow release.yml, environment pypi
@@ -96,6 +100,10 @@ jobs:
             name: kunji-windows-x64.exe
           - os: ubuntu-latest
             name: kunji-linux-x64
+          # ARM64 (Raspberry Pi 4/5, ARM servers). ubuntu-22.04-arm has glibc 2.35, older than
+          # the 24.04 image behind ubuntu-latest (2.39), so the binary runs on more distros.
+          - os: ubuntu-22.04-arm
+            name: kunji-linux-arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -120,7 +128,7 @@ jobs:
 
   publish-pypi:
     needs: [verify, dist, binaries]
-    if: needs.verify.outputs.release == 'true'
+    if: needs.verify.outputs.release == 'true' && github.repository == 'testwithsuraj/kunji'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -136,7 +144,13 @@ jobs:
           skip-existing: true
 
   github-release:
-    needs: [verify, publish-pypi]
+    needs: [verify, binaries, publish-pypi]
+    # On a fork PyPI is skipped, so only the required binaries are needed; the public Release
+    # step below is skipped there.
+    if: >-
+      ${{ always() && needs.verify.outputs.release == 'true' && needs.binaries.result == 'success' &&
+      (needs.publish-pypi.result == 'success' ||
+      (github.repository != 'testwithsuraj/kunji' && needs.publish-pypi.result == 'skipped')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -154,9 +168,14 @@ jobs:
           # Copies of the installers (the website serves them too: kunji.iamsuraj.me/install.sh)
           cp install.sh install.ps1 release/
           cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: release/*
       - name: Write release notes from CHANGELOG.md
         run: python3 scripts/release_notes.py "${{ needs.verify.outputs.version }}" > notes.md
       - uses: softprops/action-gh-release@v3
+        if: github.repository == 'testwithsuraj/kunji'
         with:
           tag_name: v${{ needs.verify.outputs.version }}
           name: kunji v${{ needs.verify.outputs.version }}

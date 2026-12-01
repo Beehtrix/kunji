@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Installer | `install.sh` / `install.ps1` at the repo root; published on the website by `pages.yml` and attached to every GitHub Release | `curl -fsSL https://kunji.iamsuraj.me/install.sh \| sh` / `irm https://kunji.iamsuraj.me/install.ps1 \| iex` |
 | PyPI | Automatic: `.github/workflows/release.yml` on a `v*` tag | `pip install kunji` |
-| GitHub Releases | Automatic: Windows + Linux binaries + `SHA256SUMS.txt` | download |
+| GitHub Releases | Automatic: Windows, Linux x64 and Linux ARM64 binaries + `SHA256SUMS.txt` | download |
 | winget | `wingetcreate` with the release `.exe` (see `winget/`) | `winget install testwithsuraj.kunji` |
 | Scoop | Copy `scoop/kunji.json` into a `scoop-bucket` repo | `scoop bucket add kunji https://github.com/testwithsuraj/scoop-bucket` then `scoop install kunji` |
 | Homebrew | Copy `homebrew/kunji.rb` into a `homebrew-tap` repo | `brew install testwithsuraj/tap/kunji` |
@@ -41,3 +41,10 @@ To bring it back:
 3. Optional: publish the Homebrew formula in `packaging/homebrew/`.
 
 GitHub's Mac machines are often busy, so Mac jobs can wait in a queue for a long time.
+
+### Testing the release workflow on a fork
+
+PyPI publishing and the public GitHub Release only run in `testwithsuraj/kunji`. On a fork,
+push a tag matching `__version__` (`v0.1.4` today; it also needs a CHANGELOG section), or use
+Actions → Release → Run workflow. The binaries are built, and the files plus `SHA256SUMS.txt`
+are uploaded as the `release-files` artifact.

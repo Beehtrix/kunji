@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
+  4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
+  Ubuntu 22.04 and later).
 - **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
   `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
   save and close, the last question and its answer are replaced and the edited message is sent.

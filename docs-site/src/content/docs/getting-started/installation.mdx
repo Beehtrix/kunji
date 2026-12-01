@@ -104,9 +104,14 @@ See [Troubleshooting](/docs/help/troubleshooting/) for more.
 
 ### Single file, no install
 
-Download **kunji-windows-x64.exe** or **kunji-linux-x64** from the
+Download **kunji-windows-x64.exe**, **kunji-linux-x64** or **kunji-linux-arm64** from the
 [latest release](https://github.com/testwithsuraj/kunji/releases/latest) and run it from a
-terminal in the folder where you saved it. On Linux, run `chmod +x kunji-linux-x64` first.
+terminal in the folder where you saved it. On Linux, run `chmod +x kunji-linux-x64` first
+(or `chmod +x kunji-linux-arm64`).
+
+`kunji-linux-arm64` is for 64-bit ARM Linux such as a Raspberry Pi 4/5 (64-bit OS) or an ARM
+cloud server. It is built on Ubuntu 22.04, so it needs glibc 2.35 or newer (Debian 12,
+Ubuntu 22.04 and later, Raspberry Pi OS Bookworm). Check yours with `ldd --version`.
 
 ## Check your setup
 
