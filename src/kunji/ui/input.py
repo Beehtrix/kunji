@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from typing import Any
 
 import questionary
 from prompt_toolkit import PromptSession
-from prompt_toolkit.completion import Completer, Completion, PathCompleter
+from prompt_toolkit.completion import CompleteEvent, Completer, Completion, PathCompleter
 from prompt_toolkit.document import Document
 from prompt_toolkit.filters import is_searching
 from prompt_toolkit.history import FileHistory, InMemoryHistory
-from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 from prompt_toolkit.styles import Style
 
-from kunji.ui.theme import ACCENT, BORDER, CHIP_BG, CHIP_FG, DIM
+from kunji.ui.theme import palette
 
 SLASH_COMMANDS: dict[str, str] = {
     "/help": "Show commands and shortcuts",
@@ -22,10 +23,12 @@ SLASH_COMMANDS: dict[str, str] = {
     "/models": "List models of the current provider (/models <filter>)",
     "/system": "Show or set the system prompt",
     "/cost": "Cost of this session and today",
+    "/tokens": "Size of this conversation and what the next message costs to send",
     "/file": "Attach a text file to your next message (/file clear to remove)",
     "/prompts": "List saved prompts; use one with @name <text>",
     "/history": "Recent saved chats (/history <text> to search)",
     "/retry": "Regenerate the last answer",
+    "/edit": "Edit your last message in $EDITOR and resend it",
     "/copy": "Copy the latest assistant response to the clipboard",
     "/new": "Start a new conversation",
     "/clear": "Start a new conversation (alias for /new)",
@@ -35,35 +38,41 @@ SLASH_COMMANDS: dict[str, str] = {
     "/q": "Leave the chat (alias for /exit)",
 }
 
-PROMPT_STYLE = Style.from_dict(
-    {
-        "prompt": f"{ACCENT} bold",
-        "continuation": DIM,
-        "bottom-toolbar": f"noreverse {DIM}",
-        "bottom-toolbar.text": f"noreverse {DIM}",
-        "completion-menu": "bg:#1e1e1e #e6e6e6",
-        "completion-menu.completion": "bg:#1e1e1e #e6e6e6",
-        "completion-menu.completion.current": f"bg:{CHIP_BG} {CHIP_FG}",
-        "completion-menu.meta.completion": f"bg:#1e1e1e {DIM}",
-        "completion-menu.meta.completion.current": f"bg:#cfcfcf {CHIP_FG}",
-        "scrollbar.background": "bg:#2a2a2a",
-        "scrollbar.button": f"bg:{BORDER}",
-    }
-)
 
-PICKER_STYLE = questionary.Style(
-    [
-        ("qmark", f"fg:{ACCENT} bold"),
-        ("question", "bold"),
-        ("pointer", f"fg:{ACCENT} bold"),
-        ("highlighted", f"fg:{CHIP_FG} bg:{CHIP_BG}"),
-        ("selected", f"fg:{ACCENT}"),
-        ("answer", f"fg:{ACCENT} bold"),
-        ("instruction", f"fg:{DIM}"),
-        ("text", ""),
-        ("disabled", f"fg:{DIM} italic"),
-    ]
-)
+def prompt_style() -> Style:
+    p = palette()
+    return Style.from_dict(
+        {
+            "prompt": f"{p.accent} bold",
+            "continuation": p.dim,
+            "bottom-toolbar": f"noreverse {p.dim}",
+            "bottom-toolbar.text": f"noreverse {p.dim}",
+            "completion-menu": f"bg:{p.menu_bg} {p.menu_fg}",
+            "completion-menu.completion": f"bg:{p.menu_bg} {p.menu_fg}",
+            "completion-menu.completion.current": f"bg:{p.chip_bg} {p.chip_fg}",
+            "completion-menu.meta.completion": f"bg:{p.menu_bg} {p.dim}",
+            "completion-menu.meta.completion.current": (f"bg:{p.menu_current_meta_bg} {p.chip_fg}"),
+            "scrollbar.background": f"bg:{p.scrollbar_bg}",
+            "scrollbar.button": f"bg:{p.border}",
+        }
+    )
+
+
+def picker_style() -> questionary.Style:
+    p = palette()
+    return questionary.Style(
+        [
+            ("qmark", f"fg:{p.accent} bold"),
+            ("question", "bold"),
+            ("pointer", f"fg:{p.accent} bold"),
+            ("highlighted", f"fg:{p.chip_fg} bg:{p.chip_bg}"),
+            ("selected", f"fg:{p.accent}"),
+            ("answer", f"fg:{p.accent} bold"),
+            ("instruction", f"fg:{p.dim}"),
+            ("text", ""),
+            ("disabled", f"fg:{p.dim} italic"),
+        ]
+    )
 
 
 class SlashCompleter(Completer):
@@ -76,7 +85,9 @@ class SlashCompleter(Completer):
         self.prompt_names = prompt_names or (lambda: [])
         self.paths = PathCompleter(expanduser=True)
 
-    def get_completions(self, document, complete_event):
+    def get_completions(
+        self, document: Document, complete_event: CompleteEvent
+    ) -> Iterator[Completion]:
         text = document.text_before_cursor
         if "\n" in text:
             return
@@ -109,7 +120,7 @@ def _bindings() -> KeyBindings:
     # While Ctrl+R search is active, Enter must reach prompt_toolkit's own search binding
     # (it puts the match in the input instead of sending it), so this binding steps aside.
     @kb.add("enter", filter=~is_searching)
-    def _submit(event):
+    def _submit(event: KeyPressEvent) -> None:
         buf = event.current_buffer
         state = buf.complete_state
         if state and state.current_completion:
@@ -118,11 +129,11 @@ def _bindings() -> KeyBindings:
         buf.validate_and_handle()
 
     @kb.add("escape", "enter")  # alt+enter / option+enter
-    def _newline(event):
+    def _newline(event: KeyPressEvent) -> None:
         event.current_buffer.insert_text("\n")
 
     @kb.add("c-j")  # ctrl+j also inserts a newline (works in every terminal)
-    def _newline2(event):
+    def _newline2(event: KeyPressEvent) -> None:
         event.current_buffer.insert_text("\n")
 
     return kb
@@ -133,7 +144,7 @@ def chat_prompt(
     model_refs: Callable[[], Iterable[str]],
     toolbar: Callable[[], str],
     prompt_names: Callable[[], Iterable[str]] | None = None,
-) -> PromptSession:
+) -> PromptSession[str]:
     try:
         history = FileHistory(history_file) if history_file else InMemoryHistory()
     except OSError:
@@ -144,7 +155,7 @@ def chat_prompt(
         complete_while_typing=True,
         key_bindings=_bindings(),
         multiline=True,
-        style=PROMPT_STYLE,
+        style=prompt_style(),
         bottom_toolbar=lambda: [("class:bottom-toolbar.text", toolbar())],
         prompt_continuation=lambda width, line_number, is_soft_wrap: [("class:continuation", "  ")],
         reserve_space_for_menu=6,
@@ -158,12 +169,12 @@ def interactive() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty()
 
 
-def pick(message: str, choices: list, default=None):
+def pick(message: str, choices: list[Any], default: Any = None) -> Any:
     return questionary.select(
         message,
         choices=choices,
         default=default,
-        style=PICKER_STYLE,
+        style=picker_style(),
         qmark="◆",
         pointer="❯",
         instruction="(↑/↓, enter)",
@@ -172,22 +183,27 @@ def pick(message: str, choices: list, default=None):
 
 def pick_or_type(message: str, choices: list[str], default: str = "") -> str | None:
     if not choices:
-        return questionary.text(message, default=default, style=PICKER_STYLE, qmark="◆").ask()
-    return questionary.autocomplete(
+        text: str | None = questionary.text(
+            message, default=default, style=picker_style(), qmark="◆"
+        ).ask()
+        return text
+    answer: str | None = questionary.autocomplete(
         message,
         choices=choices,
         default=default,
-        style=PICKER_STYLE,
+        style=picker_style(),
         qmark="◆",
         match_middle=True,
         validate=lambda v: bool(v.strip()) or "Type a model name",
     ).ask()
+    return answer
 
 
 def secret(message: str) -> str | None:
-    return questionary.password(message, style=PICKER_STYLE, qmark="◆").ask()
+    value: str | None = questionary.password(message, style=picker_style(), qmark="◆").ask()
+    return value
 
 
 def confirm(message: str, default: bool = True) -> bool:
-    answer = questionary.confirm(message, default=default, style=PICKER_STYLE, qmark="◆").ask()
+    answer = questionary.confirm(message, default=default, style=picker_style(), qmark="◆").ask()
     return bool(answer)

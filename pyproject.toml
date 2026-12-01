@@ -37,7 +37,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "pyinstaller>=6"]
+dev = ["pytest>=8", "hypothesis>=6.100", "ruff>=0.6", "pyinstaller>=6", "mypy>=2.4,<3"]
 
 [project.urls]
 Homepage = "https://github.com/testwithsuraj/kunji"
@@ -71,3 +71,28 @@ ignore = ["S101", "S603", "S607", "B008", "SIM105"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106"]
+
+# Strict checking applies only to the packages listed in the override below; every other module
+# is followed silently so its errors are not reported. Add a module pattern to the override (and
+# to `files`) as it is cleaned up.
+[tool.mypy]
+python_version = "3.11"
+files = ["src/kunji/providers", "src/kunji/ui"]
+follow_imports = "silent"
+warn_redundant_casts = true
+
+# Equivalent of `strict = true`, which mypy does not accept per module.
+[[tool.mypy.overrides]]
+module = ["kunji.providers", "kunji.providers.*", "kunji.ui", "kunji.ui.*"]
+disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+warn_unused_ignores = true
+warn_return_any = true
+no_implicit_reexport = true
+strict_equality = true
+extra_checks = true
