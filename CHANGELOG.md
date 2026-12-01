@@ -10,6 +10,9 @@ All notable changes are listed here. The format follows
 - `kunji usage --by day` shows one row per day with requests, tokens, cost and a small bar, so
   you can see spending trends. Days with no usage show 0 so gaps are visible. Example:
   `kunji usage --by day -d 30`.
+- **Chat waits out short rate limits.** On a 429 with a `Retry-After` of up to
+  `network.max_retry_wait` seconds (default 10, 0 = never wait or retry), `kunji chat` shows a countdown
+  and retries the same model once before using your fallback. A `Retry-After` of 0 retries at once. Ctrl+C skips the wait.
 - `kunji chat --no-history` starts a chat that is not saved, without changing `chat.history`.
   It also keeps your typed prompts out of the saved ↑ input history: ↑ recalls them only until the chat ends. The chat header says so.
 - `kunji usage --csv` writes one row per request (time, provider, model, tokens, cost in USD and
