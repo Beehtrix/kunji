@@ -254,6 +254,24 @@ def test_base_url_override_keeps_plugin_kind(install):
         assert prov.list_models() == ["echo-1"]
 
 
+def test_base_url_override_reaches_the_plugin_provider(install):
+    seen = []
+
+    class UrlProvider(Provider):
+        def list_models(self):
+            seen.append(self.spec.base_url)
+            return []
+
+        def stream(self, model, messages, system="", max_tokens=4096):
+            yield StreamEvent(text="")
+
+    install(FakeEP("echo", ok_factory(cls=UrlProvider)))
+    c = cfg(providers={"echo": {"base_url": "http://other.test"}})
+    with make_provider(all_specs(c)["echo"], api_key="k", cfg=c) as prov:
+        prov.list_models()
+    assert seen == ["http://other.test"]
+
+
 # Crashes -------------------------------------------------------------------------
 
 

@@ -276,8 +276,10 @@ class GuardedProvider(Provider):
             raise self._crash(exc) from None
 
 
-def build_provider(plugin: ProviderPlugin, api_key: str | None, **kwargs: Any) -> GuardedProvider:
-    spec = plugin.spec
+def build_provider(
+    plugin: ProviderPlugin, spec: ProviderSpec, api_key: str | None, **kwargs: Any
+) -> GuardedProvider:
+    """Build the plugin's provider from the effective spec (config overrides applied)."""
     try:
         inner = plugin.provider_class(spec, api_key, **kwargs)
     except ProviderError as exc:

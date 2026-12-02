@@ -288,7 +288,7 @@ def make_provider(
     proxy = cfg.proxy if cfg is not None else None
     if spec.kind == "plugin":
         return build_provider(
-            plugin_for(spec, cfg), api_key, transport=transport, timeout=timeout, proxy=proxy
+            plugin_for(spec, cfg), spec, api_key, transport=transport, timeout=timeout, proxy=proxy
         )
     cls = AnthropicProvider if spec.kind == "anthropic" else OpenAICompatProvider
     return cls(spec, api_key, transport=transport, timeout=timeout, proxy=proxy)
