@@ -12,6 +12,7 @@ import json
 import os
 import re
 import threading
+import time
 from urllib.parse import quote, quote_plus
 
 import keyring
@@ -106,6 +107,7 @@ def delete_key(provider_id: str) -> bool:
 CHAT_KEY_ACCOUNT = "_chat_key"
 CHAT_KEY_ENV = "KUNJI_CHAT_KEY"
 _chat_key_lock = threading.Lock()
+_CREATE_SETTLE_SECONDS = 0.2
 
 
 def _decode_chat_key(text: str, where: str) -> bytes:
@@ -147,8 +149,9 @@ def get_chat_key() -> bytes | None:
 def create_chat_key() -> bytes:
     """Return the chat key, making and storing one if there is none yet.
 
-    The key is stored only if none is there, then read back, so two kunji processes starting at
-    the same time end up using whichever key was stored last instead of different ones.
+    The keychain has no set-if-absent, so this checks, stores, waits briefly and reads back, and
+    uses whatever is stored then. That makes two processes enabling encryption at the same moment
+    very likely to agree, but not certain; enable it once before running several kunji at once.
     """
     with _chat_key_lock:
         existing = get_chat_key()
@@ -167,6 +170,7 @@ def create_chat_key() -> bytes:
             )
         except KeyringError as exc:
             raise KeyStoreError(f"Could not save the chat key to the keychain: {exc}") from exc
+        time.sleep(_CREATE_SETTLE_SECONDS)
         key = get_chat_key()
         if key is None:
             raise KeyStoreError("The chat key was saved but could not be read back.")
@@ -183,14 +187,26 @@ def export_chat_key() -> str:
     return chatcrypto.encode_key(key)
 
 
-def import_chat_key(text: str) -> None:
-    """Store a key from a backup in the keychain (replaces the one there)."""
+def import_chat_key(text: str, replace: bool = False) -> None:
+    """Store a key from a backup in the keychain.
+
+    A different key already in the keychain is only replaced with replace=True, since chats
+    encrypted under the old one could then no longer be opened.
+    """
     key = _decode_chat_key(text, "the text you gave")
     if not backend_available():
         raise KeyStoreError(
             "No secure OS keychain is available to keep the chat key in.",
             hint=f"Set {CHAT_KEY_ENV} to the key instead.",
         )
+    if not replace and CHAT_KEY_ENV not in os.environ:
+        current = get_chat_key()
+        if current is not None and current != key:
+            raise KeyStoreError(
+                "A different chat key is already in the keychain.",
+                hint="Chats encrypted under it would lock. Export it first (kunji history key "
+                "export), then repeat with --force to replace it.",
+            )
     try:
         keyring.set_password(KEYRING_SERVICE, CHAT_KEY_ACCOUNT, chatcrypto.encode_key(key))
     except KeyringError as exc:
