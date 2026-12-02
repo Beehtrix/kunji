@@ -468,11 +468,15 @@ def reindex() -> int:
             "The search index is not used while chats are encrypted.",
             hint="It would keep chat text in plain SQLite.",
         )
-    history_index.drop()
     try:
-        with closing(history_index.connect()) as conn:
-            history_index.sync(conn, chats_dir(), _read)
-            return int(conn.execute("SELECT count(*) FROM files").fetchone()[0])
+        with _chats_lock():  # same as search: never build it while a conversion is running
+            if not _index_allowed():
+                history_index.drop()
+                raise HistoryError("The search index is not used while chats are encrypted.")
+            history_index.drop()
+            with closing(history_index.connect()) as conn:
+                history_index.sync(conn, chats_dir(), _read)
+                return int(conn.execute("SELECT count(*) FROM files").fetchone()[0])
     except (sqlite3.Error, OSError) as exc:
         raise HistoryError(f"Couldn't build the search index: {exc}") from exc
 
