@@ -215,15 +215,149 @@ READ_ONLY = {
 SHELL_NAMES = {"sh", "bash", "zsh", "fish", "dash", "ksh", "python", "python3", "perl", "ruby"}
 SHELL_NAMES |= {"node", "iex", "invoke-expression", "powershell", "pwsh", "cmd"}
 DOWNLOADERS = {"curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod", "wget.exe"}
-# Wrapper options that take their value as the next word, so it is not the wrapped command.
+# Options of each wrapper. Value options consume the next word (or take an attached value), so
+# that word is not the wrapped command. An option in neither set cannot be skipped safely.
 WRAPPER_VALUE_OPTIONS = {
-    "xargs": {"-n", "-l", "-i", "-p", "-s", "-d", "-e", "-a", "-L", "-I", "-P", "-E"},
-    "nice": {"-n"},
-    "env": {"-u", "-C", "-S"},
-    "sudo": {"-u", "-g", "-h", "-p", "-C", "-r", "-t", "-U", "-D", "-R", "-T"},
+    "xargs": {
+        "-n",
+        "-s",
+        "-d",
+        "-a",
+        "-L",
+        "-I",
+        "-P",
+        "-E",
+        "--max-args",
+        "--max-procs",
+        "--max-lines",
+        "--max-chars",
+        "--delimiter",
+        "--arg-file",
+    },
+    "nice": {"-n", "--adjustment"},
+    "env": {"-u", "-C", "-S", "--unset", "--chdir", "--split-string"},
+    "sudo": {
+        "-u",
+        "-g",
+        "-h",
+        "-p",
+        "-C",
+        "-r",
+        "-t",
+        "-U",
+        "-D",
+        "-R",
+        "-T",
+        "--user",
+        "--group",
+        "--host",
+        "--prompt",
+        "--close-from",
+        "--role",
+        "--type",
+        "--other-user",
+        "--chdir",
+        "--chroot",
+        "--command-timeout",
+    },
     "doas": {"-u", "-C"},
-    "time": {"-f", "-o"},
+    "time": {"-f", "-o", "--format", "--output"},
 }
+# Options that take no separate value. Short ones may be combined (-nE) or carry an attached
+# value (xargs -i{}, -l2, -eEOF).
+WRAPPER_FLAG_OPTIONS = {
+    "xargs": {
+        "-0",
+        "-r",
+        "-t",
+        "-x",
+        "-o",
+        "-p",
+        "-i",
+        "-l",
+        "-e",
+        "--null",
+        "--no-run-if-empty",
+        "--verbose",
+        "--interactive",
+        "--exit",
+        "--open-tty",
+        "--show-limits",
+        "--replace",
+        "--max-lines",
+        "--eof",
+        "--process-slot-var",
+        "--version",
+        "--help",
+    },
+    "nice": {"--help", "--version"},
+    "env": {"-i", "-0", "-v", "--ignore-environment", "--null", "--debug", "--help", "--version"},
+    "sudo": {
+        "-A",
+        "-b",
+        "-E",
+        "-e",
+        "-H",
+        "-i",
+        "-K",
+        "-k",
+        "-l",
+        "-n",
+        "-P",
+        "-S",
+        "-s",
+        "-V",
+        "-v",
+        "-B",
+        "--askpass",
+        "--background",
+        "--preserve-env",
+        "--edit",
+        "--set-home",
+        "--login",
+        "--remove-timestamp",
+        "--reset-timestamp",
+        "--list",
+        "--non-interactive",
+        "--preserve-groups",
+        "--stdin",
+        "--shell",
+        "--validate",
+        "--version",
+        "--help",
+        "--",
+    },
+    "doas": {"-n", "-s", "-L"},
+    "time": {"-p", "-v", "-a", "--portability", "--verbose", "--append", "--help", "--version"},
+}
+_ATTACHED_FLAGS = {"xargs": {"-i", "-l", "-e"}}
+
+
+def _option_width(wrapper: str, option: str) -> int | None:
+    """Words an option of `wrapper` uses (1 or 2), or None when the option is not known."""
+    if wrapper not in WRAPPER_FLAG_OPTIONS:
+        return 1
+    values = WRAPPER_VALUE_OPTIONS.get(wrapper, set())
+    flags = WRAPPER_FLAG_OPTIONS[wrapper]
+    if option.startswith("--"):
+        name, equals, _ = option.partition("=")
+        if name in values:
+            return 1 if equals else 2
+        return 1 if name in flags else None
+    if option == "-" or option[1:].isdigit():
+        return 1
+    attached = _ATTACHED_FLAGS.get(wrapper, set())
+    for index, char in enumerate(option[1:], 1):
+        flag = "-" + char
+        if flag in values:
+            return 1 if index < len(option) - 1 else 2
+        if flag in attached:
+            return 1
+        if flag not in flags:
+            return None
+    return 1
+
+
 WRAPPERS = {"sudo", "doas", "su", "env", "command", "nohup", "time", "nice", "xargs", "exec"}
 INSTALLERS = {
     "apt": "install remove purge upgrade autoremove",
@@ -441,9 +575,12 @@ def _redirects(segment: _Segment, family: str, risk: Risk) -> None:
         risk.add("changes files", "medium", note)
 
 
-def _command_words(words: list[tuple[str, str]]) -> tuple[str, list[str], list[str]]:
-    """(command name, its arguments, wrappers seen) after skipping VAR=x and sudo-like prefixes."""
+def _command_words(
+    words: list[tuple[str, str]],
+) -> tuple[str, list[str], list[str], list[str]]:
+    """(command name, arguments, wrappers seen, unknown wrapper options) after skipping prefixes."""
     wrappers: list[str] = []
+    unknown: list[str] = []
     values = [w[0] for w in words if not _REDIRECT.match(w[1]) or w[1] == ""]
     i = 0
     while i < len(values):
@@ -454,20 +591,28 @@ def _command_words(words: list[tuple[str, str]]) -> tuple[str, list[str], list[s
         elif base in WRAPPERS:
             wrappers.append(base)
             i += 1
-            takes_value = WRAPPER_VALUE_OPTIONS.get(base, set())
             while i < len(values) and (values[i].startswith("-") or _ASSIGN.match(values[i])):
-                i += 2 if values[i] in takes_value else 1
+                if values[i].startswith("-"):
+                    width = _option_width(base, values[i])
+                    if width is None:
+                        unknown.append(f"{base} {values[i]}")
+                        width = 1
+                    i += width
+                else:
+                    i += 1
         else:
             break
     if i >= len(values):
-        return "", [], wrappers
-    return os.path.basename(values[i]).lower(), values[i + 1 :], wrappers
+        return "", [], wrappers, unknown
+    return os.path.basename(values[i]).lower(), values[i + 1 :], wrappers, unknown
 
 
 def _segment(seg: _Segment, family: str, risk: Risk) -> str:
     """Apply the rules to one segment. Returns the command name found."""
     _redirects(seg, family, risk)
-    name, args, wrappers = _command_words(seg.words)
+    name, args, wrappers, unknown = _command_words(seg.words)
+    for option in unknown:
+        risk.add(UNKNOWN, "high", f"{option} is not recognised, so the command it runs is unclear")
     for w in wrappers:
         if w in ("sudo", "doas", "su"):
             risk.add("needs admin", "high", f"{w} runs with admin rights")
@@ -520,8 +665,8 @@ def assess(
         # A downloader piped into a shell or interpreter runs code nobody has read.
         for prev, seg in zip(segments, segments[1:], strict=False):
             if seg.sep == "|":
-                target, _, _ = _command_words(seg.words)
-                source, _, _ = _command_words(prev.words)
+                target, _, _, _ = _command_words(seg.words)
+                source, _, _, _ = _command_words(prev.words)
                 if source in DOWNLOADERS and target in SHELL_NAMES:
                     risk.add("network", "high", f"{source} output is piped into {target}")
                     risk.add(UNKNOWN, "high", "")

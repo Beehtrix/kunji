@@ -22,7 +22,7 @@ scripts) it exits with code 2 and runs nothing, also with `--dry-run`.
  Risk         low · read-only
 ```
 
-A command with control characters (backspace, escape codes, text-direction overrides) is
+A command with control characters (backspace, escape codes, text-direction overrides, zero-width characters) is
 refused, because the card could not show it faithfully. A command kunji has no rule for shows
 "not recognised, read it carefully" as its risk, whatever the model says.
 
