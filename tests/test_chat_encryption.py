@@ -239,6 +239,56 @@ def test_concurrent_first_key_creation_gives_one_key(isolated):
     assert keyring.get_password(KEYRING_SERVICE, "_chat_key")
 
 
+def test_creation_race_between_processes_settles_on_the_stored_key(isolated, monkeypatch):
+    """Another process stores its key between our write and read-back: we use what is stored."""
+    other = other_key()
+
+    def other_process_writes(_seconds):
+        keyring.set_password(KEYRING_SERVICE, "_chat_key", other)
+
+    monkeypatch.setattr(keystore.time, "sleep", other_process_writes)
+    assert chatcrypto.encode_key(keystore.create_chat_key()) == other
+    assert chatcrypto.encode_key(keystore.get_chat_key()) == other
+
+
+def test_import_refuses_to_replace_a_different_key(encrypted):
+    before = keystore.export_chat_key()
+    with pytest.raises(keystore.KeyStoreError, match="different chat key"):
+        keystore.import_chat_key(other_key())
+    assert keystore.export_chat_key() == before
+    result = runner.invoke(app, ["history", "key", "import", other_key()])
+    assert result.exit_code == 1
+    assert keystore.export_chat_key() == before
+
+
+def test_import_same_key_or_forced_replace_works(encrypted):
+    keystore.import_chat_key(keystore.export_chat_key())
+    new = other_key()
+    result = runner.invoke(app, ["history", "key", "import", new, "--force"])
+    assert result.exit_code == 0, result.output
+    assert keystore.export_chat_key() == new
+
+
+def test_reindex_refused_while_encryption_is_on(encrypted):
+    chat()
+    with pytest.raises(history.HistoryError, match="not used"):
+        history.reindex()
+    assert not history_index.exists()
+
+
+def test_prune_reads_the_keychain_once(encrypted, monkeypatch):
+    for _ in range(3):
+        chat()
+    for path in files(".kenc"):
+        age(path, 40)
+    stale = history.older_than(86400)
+    calls = []
+    real = keystore.get_chat_key
+    monkeypatch.setattr(keystore, "get_chat_key", lambda: calls.append(1) or real())
+    history.prune(stale)
+    assert len(calls) <= 1
+
+
 def test_key_is_not_stored_next_to_chats(encrypted):
     chat()
     key = keystore.export_chat_key()

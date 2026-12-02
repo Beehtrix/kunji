@@ -98,9 +98,9 @@ staged git changes.
 | `kunji history encrypt` | Encrypt the chats you already have (turn on new ones with `kunji config set chat.encrypt true`). Safe to repeat or interrupt; each chat is checked after it is written, and any that can't be converted are listed and left as they were |
 | `kunji history decrypt` | Turn encrypted chats back into plain files |
 | `kunji history key export` | Print the key that protects encrypted chats, for a backup. Without the key encrypted chats can't be opened |
-| `kunji history key import` | Restore the key from a backup (asks for it, hidden) |
+| `kunji history key import` | Restore the key from a backup (asks for it, hidden). Won't replace a different key already in the keychain unless you add `--force` |
 | `kunji history key delete` | Remove the key from the keychain (warns first) |
-| `kunji history delete 3fa2c1` | Delete one chat (`--all` deletes every chat) |
+| `kunji history delete 3fa2c1` | Delete one chat (`--all` deletes every chat, including encrypted ones that can't be opened; those can't be deleted by id) |
 | `kunji history prune --older-than 30d` | Delete chats with no new messages for 30 days. Shows how many and asks first; add `--yes` to skip the question (required in scripts and cron, where kunji can't ask) |
 
 `--older-than` takes a whole number and a unit: `d` days, `w` weeks, `m` months (30 days),

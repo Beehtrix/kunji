@@ -1379,12 +1379,15 @@ def history_key_export() -> None:
 @key_app.command("import")
 def history_key_import(
     key: str = typer.Argument(None, help="The key (leave out to type or pipe it in)."),
+    force: bool = typer.Option(
+        False, "--force", help="Replace a different key already in the keychain."
+    ),
 ) -> None:
     """Restore the chat key from a backup."""
     if key is None:
         key = typer.prompt("Chat key", hide_input=True)
     try:
-        keystore.import_chat_key(key)
+        keystore.import_chat_key(key, replace=force)
     except KeyStoreError as exc:
         error(str(exc), exc.hint)
         raise typer.Exit(1) from exc

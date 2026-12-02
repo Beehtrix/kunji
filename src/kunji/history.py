@@ -397,6 +397,12 @@ def reindex() -> int:
             "This computer's SQLite has no full-text search (FTS5).",
             hint="Search still works, it just reads every chat each time.",
         )
+    if not _index_allowed():
+        history_index.drop()
+        raise HistoryError(
+            "The search index is not used while chats are encrypted.",
+            hint="It would keep chat text in plain SQLite.",
+        )
     history_index.drop()
     try:
         with closing(history_index.connect()) as conn:
@@ -557,12 +563,13 @@ def prune(stale: list[Stale]) -> PruneResult:
     result = PruneResult()
     removed: list[str] = []
     folder = chats_dir().resolve()
+    key = _Key()
     for item in stale:
         path = item.path
         if path.parent.resolve() != folder or path.suffix not in (PLAIN, ENCRYPTED):
             result.failed.append((path, "not inside the chats folder"))
             continue
-        current = _read(path)
+        current = _read(path, key)
         if current is None:
             if path.exists():
                 result.failed.append((path, "could not read chat"))
