@@ -37,7 +37,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "hypothesis>=6.100", "ruff>=0.6", "pyinstaller>=6", "mypy>=2.4,<3"]
+mcp = ["mcp>=2.3,<3"]
+dev = ["pytest>=8", "mcp>=2.3,<3", "hypothesis>=6.100", "ruff>=0.6", "pyinstaller>=6", "mypy>=2.4,<3"]
 
 [project.urls]
 Homepage = "https://github.com/testwithsuraj/kunji"
@@ -83,6 +84,9 @@ files = [
     "src/kunji/agent.py",
     "src/kunji/tools.py",
     "src/kunji/chat_tools.py",
+    "src/kunji/mcp_client.py",
+    "src/kunji/mcp_tools.py",
+    "src/kunji/mcp_cli.py",
 ]
 follow_imports = "silent"
 warn_redundant_casts = true
@@ -97,6 +101,9 @@ module = [
     "kunji.agent",
     "kunji.tools",
     "kunji.chat_tools",
+    "kunji.mcp_client",
+    "kunji.mcp_tools",
+    "kunji.mcp_cli",
 ]
 disallow_any_generics = true
 disallow_subclassing_any = true
