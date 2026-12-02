@@ -720,16 +720,13 @@ def test_key_delete_removes_keychain_key_even_with_env_override(encrypted, monke
 def test_search_during_conversion_cannot_leave_a_plain_index(isolated, monkeypatch):
     chat("some plain words here")
     chat("more plain words there")
-    real_load = history._load
-    calls = []
+    real_create = keystore.create_chat_key
 
-    def load_and_search(path, box):
-        if not calls:  # a search lands after the index drop, before the first .kenc write
-            calls.append(1)
-            history.search("plain words")
-        return real_load(path, box)
+    def search_then_create():  # a search lands after the index drop, before any .kenc write
+        history.search("plain words")
+        return real_create()
 
-    monkeypatch.setattr(history, "_load", load_and_search)
+    monkeypatch.setattr(keystore, "create_chat_key", search_then_create)
     result = history.convert(True)
     assert result.converted == 2 and not result.failed
     assert not history_index.exists()
