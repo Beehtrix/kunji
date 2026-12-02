@@ -691,3 +691,30 @@ def test_a_plugin_with_a_wrongly_typed_spec_is_skipped_and_the_rest_still_list(
     cfg.save()
     out = runner.invoke(app, ["providers"])
     assert out.exit_code == 0 and "Echo Cloud" in out.output
+
+
+def test_credentials_in_a_plugin_load_failure_are_redacted_everywhere(install, monkeypatch):
+    env_key = "acme-env-credential-98765"
+    sk_key = "sk-proj-abcdefghijklmnop1234"
+    monkeypatch.setenv("ACME_API_KEY", env_key)
+    install(
+        FakeEntryPoint("a-sk", ImportError(f"client init failed with {sk_key}")),
+        FakeEntryPoint("b-env", ImportError("x" * 190 + env_key)),
+    )
+    cfg = Config.load()
+    cfg.set("plugins.allow", ["a-sk", "b-env"])
+    cfg.save()
+
+    infos = {i.name: i for i in plugin_infos(cfg)}
+    for info in infos.values():
+        assert info.status == plugins.FAILED
+    assert sk_key not in infos["a-sk"].reason and "sk-pro" in infos["a-sk"].reason
+    assert env_key[:12] not in infos["b-env"].reason
+
+    plugins.reset_cache()
+    result, check = _doctor_plugins()
+    text = runner.invoke(app, ["doctor"]).output
+    for secret in (sk_key, env_key[:12]):
+        assert secret not in result.stdout
+        assert secret not in text
+    assert "a-sk" in check["detail"]

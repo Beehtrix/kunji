@@ -7,12 +7,15 @@ installed package metadata only. A plugin that fails is recorded for `kunji doct
 
 from __future__ import annotations
 
+import os
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from importlib.metadata import entry_points
 from typing import Any
 
 from kunji.config import Config
+from kunji.keystore import mask, redact
 from kunji.providers.base import Provider, ProviderSpec
 
 GROUP = "kunji.providers"
@@ -87,8 +90,21 @@ def _version(ep: Any) -> str:
     return version if isinstance(version, str) else ""
 
 
+_KEY_ENV = re.compile(r"(^KUNJI_.+_API_KEY$)|(_(API_?KEY|KEY|TOKEN|SECRET|PASSWORD)$)", re.I)
+_KEY_LIKE = re.compile(r"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{8,}|\bBearer\s+[A-Za-z0-9._~+/\-]{8,}")
+
+
+def _scrub(text: str) -> str:
+    """Remove credentials from a plugin's error text: configured keys, then key-shaped strings."""
+    secrets = [v.strip() for k, v in os.environ.items() if _KEY_ENV.search(k) and v.strip()]
+    for secret in sorted(set(secrets), key=len, reverse=True):
+        text = redact(text, secret)
+    return _KEY_LIKE.sub(lambda m: mask(m.group(0)), text)
+
+
 def _problem(exc: BaseException) -> str:
-    text = " ".join(str(exc).split())[:200]
+    # Redact before truncating, so a key cut by the limit cannot leave a partial copy behind.
+    text = _scrub(" ".join(str(exc).split()))[:200]
     return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
 
 
