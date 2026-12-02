@@ -33,6 +33,10 @@ class ChatRecord:
     # [{"role": "user", "content": "…"}]. Answers may also carry "meta": {"model", "input_tokens",
     # "output_tokens", "estimated", "cost_usd", "elapsed"}. Old chats have no "meta".
     messages: list[dict] = field(default_factory=list)
+    # Set on a chat made by /branch: the id of the chat it was copied from, and how many of that
+    # chat's messages it started with. Old chats have neither.
+    parent_id: str | None = None
+    branch_at: int | None = None
 
     @property
     def turns(self) -> int:

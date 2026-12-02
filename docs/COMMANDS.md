@@ -48,6 +48,8 @@ all its options.
 | `/retry` | Ask again for a new answer |
 | `/retry openai:gpt-4o` | Ask again with that model for this one answer, then go back to the current model |
 | `/edit` | Edit your last message in your editor (`$VISUAL` or `$EDITOR`), then resend it |
+| `/undo` | Remove your last question and its answer, and update the saved chat. Repeat to go back further. Tokens and cost already spent are not refunded: `/cost` and your usage history stay as they were |
+| `/branch` | Save the conversation so far as a new chat and continue in it, so you can try another direction. The original stays as it was. Not available in `--no-history` chats or with `chat.history` off (nothing is saved to keep the original) |
 | `/new` | Start a fresh conversation |
 | `/save notes.md` | Export this chat as a Markdown file |
 | `/help` | All commands and shortcuts |
@@ -84,6 +86,8 @@ staged git changes.
 | --- | --- |
 | `kunji history` | List saved chats, newest first |
 | `kunji history search docker` | Find chats by words in the title or messages |
+| `kunji history show 3fa2c1` | Print a chat (and, for a chat made with `/branch`, which chat and message it branched from) |
+| `kunji history export 3fa2c1` | Save a chat as a Markdown file |
 | `kunji history show 3fa2c1` | Print a chat |
 | `kunji history export 3fa2c1` | Save a chat as a Markdown file (`kunji-chat-3fa2c1.md`) |
 | `kunji history export 3fa2c1 --format json` | Save the whole chat as JSON for other tools (`id`, `model`, `created`, `updated`, `title`, `system`, `messages`) in `kunji-chat-3fa2c1.json`. `--format md` is the default; `-o` picks the file name. Exported files are readable only by you (mode 0600 on macOS and Linux) |

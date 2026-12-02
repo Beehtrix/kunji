@@ -7,6 +7,13 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`/undo` and `/branch` in chat.** `/undo` removes your last question and its answer (repeat it
+  to go back further) and updates the saved chat. Tokens and cost already spent are not refunded,
+  so `/cost` and your usage history do not change. `/branch` saves the conversation so far as a
+  new chat and continues in it, keeping the original; it is not available in `--no-history`
+  chats or when `chat.history` is off. `kunji history show <id>` says which chat a branch came
+  from. Saved chats get optional `parent_id` and `branch_at` fields; older chat files load as
+  before.
 - **"Thinking…" shimmers while you wait.** A soft light band moves across the word using
   three greys from the theme, about one pass every two seconds, drawn on the existing refresh.
   It is off when `NO_COLOR` is set, when output is not a terminal, and with the new

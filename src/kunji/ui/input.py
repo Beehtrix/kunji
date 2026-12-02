@@ -30,6 +30,8 @@ SLASH_COMMANDS: dict[str, str] = {
     "/history": "Recent saved chats (/history <text> to search)",
     "/retry": "Regenerate the last answer (/retry openai:gpt-4o: once with that model)",
     "/edit": "Edit your last message in $EDITOR and resend it",
+    "/undo": "Remove your last question and its answer (repeat to go back further)",
+    "/branch": "Save this chat and continue in a new copy, keeping the original",
     "/copy": "Copy the latest assistant response to the clipboard",
     "/new": "Start a new conversation",
     "/clear": "Start a new conversation (alias for /new)",
