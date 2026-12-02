@@ -644,3 +644,52 @@ def test_chat_session_closes_servers_when_it_ends(fake, monkeypatch):
     with pytest.raises(RuntimeError):
         chat.run()
     assert not fake.made[0].alive
+
+
+# Review round: env redaction, env in the consent prompt, colliding tool names ---------------
+ODD_SECRET = "correct-horse-battery"  # no key-like shape
+
+
+def test_server_env_values_are_registered_for_redaction(fake, monkeypatch):
+    monkeypatch.setenv("MY_PW", "from-environ-secret")
+    cfg = server_cfg(env={"PW": ODD_SECRET}, env_from=["MY_PW"])
+    s = session()
+    mcp_tools.attach(s, cfg, lambda *a: True, lambda t: None, fake)
+    assert {ODD_SECRET, "from-environ-secret"} <= s.secrets
+    messages = [Message("user", "go")]
+    server = Server(call_step(("c0", "stub__echo", {"text": ODD_SECRET})), text_step("done"))
+    run_tool_turn(
+        Config.load(), BUILTIN["ollama"], "llama", messages, "", s, lambda r: Decision.ALLOW,
+        transport=server.transport,
+    )  # fmt: skip
+    saved = [r.content for m in messages if m.results for r in m.results]
+    assert saved and all(ODD_SECRET not in c for c in saved)
+
+
+def test_consent_prompt_shows_env_names_not_values(fake):
+    cfg = server_cfg(env={"API_URL": ODD_SECRET}, env_from=["AWS_SECRET_ACCESS_KEY"])
+    asked = []
+    mcp_tools.start_server(cfg, parsed(cfg), lambda *a: asked.append(a) or False, fake)
+    text = asked[0][1]
+    assert "API_URL" in text and "AWS_SECRET_ACCESS_KEY" in text and ODD_SECRET not in text
+
+
+def test_colliding_tool_names_are_all_kept_and_dispatch_to_the_original(fake):
+    from kunji.mcp_client import McpToolInfo
+
+    conn = FakeConnection("fs", [], {})
+    long_a, long_b = "x" * 80 + "a", "x" * 80 + "b"
+    infos = [
+        McpToolInfo(n, "", {}) for n in ("read.file", "read_file", long_a, long_b, "read_file")
+    ]
+    tools = mcp_tools.make_tools("fs", conn, infos, set())
+    names = [t.name for t in tools]
+    assert len(names) == 4 == len(set(names)) and all(len(n) <= 64 for n in names)
+    assert "fs__read_file" in names  # the clean name keeps its plain form
+    ctx = ToolContext([], [], [], Path.home())
+    dotted = next(t for t in tools if t.name not in ("fs__read_file",) and "read" in t.name)
+    dotted.run({"text": "hi"}, ctx)
+    assert conn.calls == [("read.file", {"text": "hi"})]
+    # the same names whatever the listing order
+    again = mcp_tools.make_tools("fs", conn, list(reversed(infos)), set())
+    assert {t.name for t in again} == set(names)

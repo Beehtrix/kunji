@@ -106,7 +106,8 @@ def confirm_server(name: str, command_line: str, changed: bool, ask: Any = selec
     why = "its command changed since you approved it" if changed else "it has not run before"
     out = get_console()
     out.print(Text.assemble(("  ? ", "k.warn"), (f"MCP server {name} wants to start ({why}).", "")))
-    out.print(Text(f"    {command_line}", style="bold"), crop=False, overflow="fold")
+    for line in command_line.splitlines():
+        out.print(Text(f"    {line}", style="bold"), crop=False, overflow="fold")
     hint("    This runs a program on your computer, with your permissions.")
     picked = ask(
         f"Start {name}?",

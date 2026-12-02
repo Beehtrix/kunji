@@ -28,7 +28,8 @@ def _load() -> Config:
 def _ask(name: str, command_line: str, changed: bool) -> bool:
     why = "its command changed since you approved it" if changed else "it has not run before"
     warn(f"MCP server {name} wants to start ({why}).")
-    get_console().print(f"    {command_line}", markup=False, highlight=False, soft_wrap=True)
+    for line in command_line.splitlines():
+        get_console().print(f"    {line}", markup=False, highlight=False, soft_wrap=True)
     hint("    This runs a program on your computer, with your permissions.")
     try:
         return typer.confirm(f"Start {name}?", default=False)

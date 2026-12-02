@@ -18,6 +18,7 @@ from __future__ import annotations
 import atexit
 import hashlib
 import json
+import os
 import re
 import shlex
 from collections.abc import Callable, Iterable
@@ -71,6 +72,19 @@ class ServerConfig:
     @property
     def fingerprint(self) -> str:
         return fingerprint(self.argv, self.env, self.env_from)
+
+    @property
+    def consent_text(self) -> str:
+        """What the user approves: the command line, plus the `env` names (values hidden) and
+        the `env_from` names, since those decide what the server can see. One item per line."""
+        lines = [self.command_line]
+        if self.env:
+            lines.append(
+                "env: " + ", ".join(f"{k}=\u2022\u2022\u2022\u2022" for k in sorted(self.env))
+            )
+        if self.env_from:
+            lines.append("env_from (copied from your environment): " + ", ".join(self.env_from))
+        return "\n".join(lines)
 
 
 _SECRET_FLAG = re.compile(r"(token|key|secret|passw|credential|auth)", re.IGNORECASE)
@@ -234,7 +248,7 @@ def start_server(
     if not sdk_available():
         return Started(server, skipped=f"MCP support is not installed. Run: {INSTALL_HINT}")
     if not is_approved(server):
-        if not confirm(server.name, server.command_line, was_approved_before(server)):
+        if not confirm(server.name, server.consent_text, was_approved_before(server)):
             return Started(server, skipped="not approved, so it was not started")
         try:
             record_consent(server)
@@ -261,22 +275,38 @@ def start_server(
     return Started(server, connection, tools)
 
 
-def tool_name(server: str, raw: str) -> str:
+def tool_name(server: str, raw: str, disambiguate: bool = False) -> str:
+    """The provider-safe name for a server's tool. With `disambiguate` a short hash of the
+    original name is added, so two names that normalise alike stay apart."""
     safe = TOOL_NAME_RE.sub("_", raw) or "tool"
-    return f"{server}{SEPARATOR}{safe}"[:MAX_TOOL_NAME]
+    if not disambiguate:
+        return f"{server}{SEPARATOR}{safe}"[:MAX_TOOL_NAME]
+    suffix = "_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
+    return f"{server}{SEPARATOR}{safe}"[: MAX_TOOL_NAME - len(suffix)] + suffix
 
 
 def make_tools(
     server: str, connection: McpConnection, infos: list[Any], trusted: set[str]
 ) -> list[Tool]:
+    """One Tool per distinct server tool. A name that another tool also normalises to gets a
+    hash suffix (the same whatever the listing order); a tool whose name is already clean keeps
+    it. Calls go to the server under the original name."""
+    raws = list(dict.fromkeys(info.name for info in infos))
+    owners: dict[str, set[str]] = {}
+    for raw in raws:
+        owners.setdefault(tool_name(server, raw), set()).add(raw)
+    names: dict[str, str] = {}
+    for raw in raws:
+        base = tool_name(server, raw)
+        clean = TOOL_NAME_RE.sub("_", raw) == raw and base == f"{server}{SEPARATOR}{raw}"
+        names[raw] = base if len(owners[base]) == 1 or clean else tool_name(server, raw, True)
     tools: list[Tool] = []
-    seen: set[str] = set()
+    done: set[str] = set()
     for info in infos:
-        name = tool_name(server, info.name)
-        if name in seen:
+        if info.name in done:
             continue
-        seen.add(name)
-        tools.append(_wrap(server, name, info, connection, info.name in trusted))
+        done.add(info.name)
+        tools.append(_wrap(server, names[info.name], info, connection, info.name in trusted))
     return tools
 
 
@@ -314,6 +344,13 @@ def _wrap(server: str, name: str, info: Any, connection: McpConnection, trusted:
     )
 
 
+def _server_secrets(server: ServerConfig) -> set[str]:
+    """The values this server was given, so they can be masked if it echoes them back."""
+    values = set(server.env.values())
+    values.update(os.environ[name] for name in server.env_from if name in os.environ)
+    return {v for v in values if v}
+
+
 def attach(
     session: ToolSession,
     cfg: Config,
@@ -336,6 +373,7 @@ def attach(
             note(f"MCP server {server.name}: {result.skipped}.")
             continue
         assert result.connection is not None
+        session.secrets.update(_server_secrets(server))
         session.closers.append(result.connection.close)  # the chat closes it when it ends
         atexit.register(result.connection.close)  # fallback if the process is cut short
         for tool in result.tools:
