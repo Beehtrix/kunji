@@ -46,6 +46,7 @@ all its options.
 | `/tokens` | Roughly how many tokens the next message sends, and what that input costs |
 | `/system You are concise.` | Set the system prompt (`/system off` clears it) |
 | `/retry` | Ask again for a new answer |
+| `/retry openai:gpt-4o` | Ask again with that model for this one answer, then go back to the current model |
 | `/edit` | Edit your last message in your editor (`$VISUAL` or `$EDITOR`), then resend it |
 | `/new` | Start a fresh conversation |
 | `/save notes.md` | Export this chat as a Markdown file |
