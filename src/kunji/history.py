@@ -156,18 +156,19 @@ def save(record: ChatRecord, index_dirty: list[bool] | None = None) -> None:
         record.title = make_title(first) or "Untitled chat"
     folder = chats_dir()
     plain, sealed = folder / f"{record.id}{PLAIN}", folder / f"{record.id}{ENCRYPTED}"
-    # A chat that is already encrypted stays encrypted, even if chat.encrypt was turned off since.
-    try:
-        encrypt = _encrypt_setting() or sealed.exists()
-    except ConfigError as exc:
-        # Fail closed: guessing "off" would write this chat as plain text.
-        if not sealed.exists():
-            raise HistoryError(
-                f"This chat can't be saved: the settings can't be read ({exc}).",
-                hint="Fix the settings file (kunji config path), then keep chatting.",
-            ) from exc
-        encrypt = True
     with _chats_lock():
+        # Decided under the lock so a conversion that finished meanwhile is seen, not undone.
+        # A chat that is already encrypted stays encrypted, even if chat.encrypt was turned off.
+        try:
+            encrypt = _encrypt_setting() or sealed.exists()
+        except ConfigError as exc:
+            # Fail closed: guessing "off" would write this chat as plain text.
+            if not sealed.exists():
+                raise HistoryError(
+                    f"This chat can't be saved: the settings can't be read ({exc}).",
+                    hint="Fix the settings file (kunji config path), then keep chatting.",
+                ) from exc
+            encrypt = True
         path = sealed if encrypt else plain
         old = None
         if index_dirty is not None and _paths_for(record.id):
@@ -482,6 +483,7 @@ def convert(to_encrypted: bool) -> Conversion:
     finishes the job. Chats that can't be converted are reported, never deleted.
     """
     result = Conversion()
+    key: bytes | None
     if to_encrypted:
         # The index holds chat text in plain SQLite, so it goes first. If it can't be removed,
         # converting would leave readable copies of the chats behind, so stop.
@@ -496,7 +498,10 @@ def convert(to_encrypted: bool) -> Conversion:
         except keystore.KeyStoreError as exc:
             raise HistoryError(str(exc), hint=exc.hint) from exc
     else:
-        key = keystore.get_chat_key()
+        try:
+            key = keystore.get_chat_key()
+        except keystore.KeyStoreError as exc:
+            raise HistoryError(str(exc), hint=exc.hint) from exc
         if key is None and any(p.suffix == ENCRYPTED for p in chat_files()):
             raise HistoryError(
                 "There is no chat key, so encrypted chats can't be opened.",
@@ -525,7 +530,9 @@ def convert(to_encrypted: bool) -> Conversion:
                 if target.exists() and existing is None:
                     result.failed.append((path.name, f"{target.name} exists and can't be opened"))
                     continue
-                if existing != record:
+                if existing is not None and existing.updated > record.updated:
+                    pass  # the other copy is newer (a save landed after an earlier run): keep it
+                elif existing != record:
                     atomic_write(target, data)
                     if _read(target, box) != record:
                         target.unlink(missing_ok=True)
@@ -642,9 +649,13 @@ def prune(stale: list[Stale]) -> PruneResult:
         if current.updated >= item.cutoff:
             result.skipped += 1  # saved again since we looked
             continue
+        others = [p for p in _paths_for(path.stem) if p != path]  # copy caught mid-conversion
+        if any((c := _read(p, key)) is None or c.updated >= item.cutoff for p in others):
+            result.skipped += 1  # the other copy is recent (or can't be read): keep the chat
+            continue
         try:
             path.unlink()
-            for other in _paths_for(path.stem):  # the other copy of a chat caught mid-conversion
+            for other in others:
                 other.unlink(missing_ok=True)
             result.deleted += 1
             removed.append(path.stem)
