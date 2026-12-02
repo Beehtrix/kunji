@@ -2,6 +2,7 @@ from kunji.providers.base import Message, Provider, ProviderError, ProviderSpec,
 from kunji.providers.registry import (
     BUILTIN,
     all_specs,
+    expand_alias,
     get_spec,
     key_for,
     make_provider,
@@ -21,6 +22,7 @@ __all__ = [
     "get_spec",
     "key_for",
     "make_provider",
+    "expand_alias",
     "parse_ref",
     "resolve_ref",
 ]
