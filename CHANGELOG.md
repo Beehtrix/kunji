@@ -7,6 +7,13 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Full-screen Settings form.** Choosing Settings in the menu now opens one screen with every
+  setting: ↑/↓ or Tab to move, Space to toggle or change a list (currency, theme), text fields
+  that show an error as you type, and Save / Cancel (Ctrl+S / Esc). It works from 40 to 200
+  columns and follows the colour theme. Where a full-screen form can't run (no terminal, a
+  "dumb" terminal, or smaller than 40x12) the old question-by-question menu is used. API keys
+  are not part of this form. `kunji config show` and `kunji config path` still list and locate
+  everything.
 - **`/undo` and `/branch` in chat.** `/undo` removes your last question and its answer (repeat it
   to go back further) and updates the saved chat. Tokens and cost already spent are not refunded,
   so `/cost` and your usage history do not change. `/branch` saves the conversation so far as a

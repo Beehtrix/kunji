@@ -23,7 +23,8 @@ from kunji.prompts import PromptError
 from kunji.providers import ProviderError
 from kunji.providers.registry import all_specs, expand_alias, key_for, parse_ref
 from kunji.ui import Capped, Strip, chip, error, get_console, hint, status_text, success
-from kunji.ui.input import picker_style
+from kunji.ui.fullscreen_form import terminal_size_ok
+from kunji.ui.input import interactive, picker_style
 
 BACK = "__back__"
 EXIT = "__exit__"
@@ -68,6 +69,17 @@ def text(message: str, default: str = "", validate=None, multiline: bool = False
 def choice(title: str, value: str, note: str = "") -> questionary.Choice:
     label = f"{title:<26}{note}" if note else title
     return questionary.Choice(label, value=value)
+
+
+def form_available() -> bool:
+    """True when a full-screen form can run: a real terminal of at least 40x12 that isn't dumb."""
+    import os
+    import shutil
+
+    if not interactive() or os.environ.get("TERM", "") == "dumb":
+        return False
+    size = shutil.get_terminal_size((80, 24))
+    return terminal_size_ok(size.columns, size.lines)
 
 
 class Home:
@@ -489,6 +501,37 @@ class Home:
                 self.run_safely(cli.budget_set, scope, float(amount))
 
     def do_settings(self) -> None:
+        """Full-screen form when the terminal supports it, else the question-by-question menu."""
+        if form_available():
+            try:
+                done = self._settings_form()
+            except Exception as exc:  # e.g. a console that cannot run a full-screen app
+                hint(f"  The settings form can't run here ({type(exc).__name__}); using questions.")
+            else:
+                if done:
+                    return
+        self._settings_menu()
+
+    def _settings_form(self) -> bool:
+        """Show the form and save. Returns False when it could not be shown."""
+        from kunji import settings_schema
+        from kunji.ui.fullscreen_form import run_form
+
+        edited = run_form(
+            settings_schema.form_fields(self.cfg), settings_schema.initial_values(self.cfg)
+        )
+        if edited is None:
+            hint("  Settings unchanged.")
+            return True
+        try:
+            changed = settings_schema.apply(self.cfg, edited)
+        except ConfigError as exc:
+            error(str(exc))
+            return True
+        success(f"Saved {len(changed)} setting{'s' if len(changed) != 1 else ''}")
+        return True
+
+    def _settings_menu(self) -> None:
         from kunji import cli
 
         on = lambda key: "on" if self.cfg.get(key, True) else "off"  # noqa: E731
