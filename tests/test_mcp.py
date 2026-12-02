@@ -149,12 +149,69 @@ def test_changed_command_or_args_asks_again(fake):
     assert "--other-flag" in asked[0][1]  # the exact new command line is shown
 
 
-def test_editing_env_does_not_ask_again(fake):
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"env": {"LOG_LEVEL": "warn"}},
+        {"env_from": ["GITHUB_TOKEN"]},
+    ],
+)
+def test_adding_env_or_env_from_asks_again(fake, change):
     cfg = server_cfg()
     mcp_tools.start_server(cfg, parsed(cfg), lambda *a: True, fake)
-    cfg2 = server_cfg(env={"LOG_LEVEL": "warn"})
-    result = mcp_tools.start_server(cfg2, parsed(cfg2), lambda *a: False, fake)
-    assert not result.skipped
+    cfg2 = server_cfg(**change)
+    asked = []
+    result = mcp_tools.start_server(cfg2, parsed(cfg2), lambda *a: asked.append(a) or False, fake)
+    assert result.skipped and asked and asked[0][2] is True
+
+
+def test_changing_an_env_value_asks_again_and_fingerprint_hides_values():
+    a = mcp_tools.fingerprint(["x"], {"K": "secret-value-1"}, [])
+    b = mcp_tools.fingerprint(["x"], {"K": "secret-value-2"}, [])
+    assert a != b and "secret-value" not in a
+    assert mcp_tools.fingerprint(["x"], {"A": "1", "B": "2"}, []) == mcp_tools.fingerprint(
+        ["x"], {"B": "2", "A": "1"}, []
+    )
+
+
+def test_unchanged_env_does_not_ask_again(fake):
+    cfg = server_cfg(env={"LOG_LEVEL": "warn"}, env_from=["HOME"])
+    mcp_tools.start_server(cfg, parsed(cfg), lambda *a: True, fake)
+    cfg2 = server_cfg(env={"LOG_LEVEL": "warn"}, env_from=["HOME"])
+    assert not mcp_tools.start_server(cfg2, parsed(cfg2), lambda *a: False, fake).skipped
+
+
+TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2"
+
+
+def test_command_line_masks_secrets_but_stays_recognisable():
+    server = mcp_tools.ServerConfig(
+        "gh",
+        ["npx", "-y", "gh-mcp", "--token", "hunter2hunter2", "--api-key=abcdefgh1234", TOKEN],
+        env={"X": "plainenvvalue"},
+    )
+    line = server.command_line
+    assert line.startswith("npx -y gh-mcp --token ")
+    for leaked in ("hunter2hunter2", "abcdefgh1234", TOKEN):
+        assert leaked not in line
+    assert "--api-key=" in line
+    assert (
+        "plainenvvalue"
+        not in mcp_tools.ServerConfig(
+            "g", ["a", "plainenvvalue"], {"X": "plainenvvalue"}
+        ).command_line
+    )
+
+
+def test_consent_prompt_list_and_test_do_not_echo_secrets(fake):
+    cfg = server_cfg("--token", "hunter2hunter2", TOKEN)
+    asked = []
+    mcp_tools.start_server(cfg, parsed(cfg), lambda *a: asked.append(a) or False, fake)
+    assert STUB in asked[0][1] and "hunter2hunter2" not in asked[0][1] and TOKEN not in asked[0][1]
+    runner = CliRunner()
+    for args in (["mcp", "list"], ["mcp", "list", "--json"], ["mcp", "test", "stub"]):
+        out = runner.invoke(app, args, input="n\n").output
+        assert "hunter2hunter2" not in out and TOKEN not in out, args
 
 
 def test_disabled_server_is_not_started_or_asked(fake):
@@ -287,6 +344,20 @@ def run_loop(s, approve, calls=2):
         transport=server.transport,
     )  # fmt: skip
     return result, server
+
+
+def test_key_shaped_text_in_a_tool_result_is_not_saved(fake):
+    cfg = server_cfg()
+    s = session()
+    mcp_tools.attach(s, cfg, lambda *a: True, lambda t: None, fake)
+    messages = [Message("user", "go")]
+    server = Server(call_step(("c0", "stub__echo", {"text": TOKEN})), text_step("done"))
+    run_tool_turn(
+        Config.load(), BUILTIN["ollama"], "llama", messages, "", s, lambda r: Decision.ALLOW,
+        transport=server.transport,
+    )  # fmt: skip
+    saved = [r.content for m in messages if m.results for r in m.results]
+    assert saved and all(TOKEN not in c for c in saved)
 
 
 def test_mcp_tool_asks_every_time_even_after_always(fake):

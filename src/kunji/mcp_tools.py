@@ -4,8 +4,9 @@ A server is a program kunji would run on this computer, so it never starts on it
 
 * it must be listed in the config by the user (`[mcp.servers.<name>]`, `kunji mcp add`), and
 * the user must have approved its exact command line. The approval is a hash of the command and
-  its arguments, kept in kunji's data folder (not in the config, so editing the config cannot
-  grant it). Any change to the command or arguments asks again.
+  its arguments, environment names and values and `env_from` names, kept in kunji's data folder
+  (not in the config, so editing the config cannot grant it). Any change to those asks again.
+  Command lines are shown with secrets masked.
 
 Tools from a server are named `<server>__<tool>`, have class `unknown` (treated as write or
 network) and are asked about every time, unless the user lists the tool in
@@ -19,12 +20,13 @@ import hashlib
 import json
 import re
 import shlex
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from kunji.config import Config, atomic_write, data_dir
+from kunji.keystore import mask
 from kunji.mcp_client import (
     DEFAULT_CALL_TIMEOUT,
     DEFAULT_INIT_TIMEOUT,
@@ -36,7 +38,7 @@ from kunji.mcp_client import (
 from kunji.mcp_client import (
     sdk_available as sdk_available,
 )
-from kunji.tools import UNKNOWN, Tool, ToolContext, ToolError, ToolSession
+from kunji.tools import UNKNOWN, Tool, ToolContext, ToolError, ToolSession, redact_text
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")  # no "_", so "server__tool" splits cleanly
 TOOL_NAME_RE = re.compile(r"[^A-Za-z0-9_-]")
@@ -59,16 +61,57 @@ class ServerConfig:
 
     @property
     def command_line(self) -> str:
-        return shlex.join(self.argv)
+        """The command line for display. Secrets in it are masked; see `display_argv`."""
+        return shlex.join(self.display_argv)
+
+    @property
+    def display_argv(self) -> list[str]:
+        return display_argv(self.argv, self.env.values())
 
     @property
     def fingerprint(self) -> str:
-        return fingerprint(self.argv)
+        return fingerprint(self.argv, self.env, self.env_from)
 
 
-def fingerprint(argv: list[str]) -> str:
-    """A hash of the command and its arguments (not the environment)."""
-    return hashlib.sha256(json.dumps(argv, ensure_ascii=True).encode("utf-8")).hexdigest()
+_SECRET_FLAG = re.compile(r"(token|key|secret|passw|credential|auth)", re.IGNORECASE)
+
+
+def display_argv(argv: list[str], secrets: Iterable[str] = ()) -> list[str]:
+    """`argv` with secrets masked: key-shaped text, the server's own env values, and the value
+    of a flag whose name suggests a secret (`--token X`, `--api-key=X`). The command and flag
+    names stay, so the user can still recognise the line."""
+    out: list[str] = []
+    mask_next = False
+    for i, arg in enumerate(argv):
+        if mask_next:
+            mask_next = False
+            out.append(redact_text(mask(arg), secrets))
+            continue
+        if i > 0 and arg.startswith("-"):
+            flag, eq, value = arg.partition("=")
+            if _SECRET_FLAG.search(flag):
+                if eq:
+                    out.append(f"{flag}={mask(value)}")
+                else:
+                    out.append(arg)
+                    mask_next = True
+                continue
+        out.append(redact_text(arg, secrets))
+    return out
+
+
+def fingerprint(
+    argv: list[str], env: dict[str, str] | None = None, env_from: list[str] | None = None
+) -> str:
+    """A hash of everything that decides what runs and with what: the command, its arguments,
+    the `env` names and values, and the `env_from` names. Only the hash is stored, so env
+    values that are secrets are not kept in plain text."""
+    payload = {
+        "argv": argv,
+        "env": sorted((env or {}).items()),
+        "env_from": sorted(env_from or []),
+    }
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=True).encode("utf-8")).hexdigest()
 
 
 # Config ---------------------------------------------------------------------------------

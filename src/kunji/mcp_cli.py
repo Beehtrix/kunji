@@ -90,7 +90,7 @@ def mcp_list(
                 [
                     {
                         "name": s.name,
-                        "command": s.argv,
+                        "command": s.display_argv,
                         "enabled": s.enabled,
                         "approved": mcp_tools.is_approved(s),
                     }

@@ -27,7 +27,15 @@ from kunji.providers import (
     Usage,
     make_provider,
 )
-from kunji.tools import Tool, ToolError, ToolRun, ToolSession, describe_call, details_of
+from kunji.tools import (
+    Tool,
+    ToolError,
+    ToolRun,
+    ToolSession,
+    describe_call,
+    details_of,
+    redact_text,
+)
 
 
 class Decision(Enum):
@@ -304,7 +312,9 @@ def _one_call(
             return fail(DENIED_TEXT, "denied", "denied")
     started = time.monotonic()
     try:
-        content = session.fit_result(tool.run(call.arguments, session.ctx))
+        content = redact_text(
+            session.fit_result(tool.run(call.arguments, session.ctx)), session.secrets
+        )
     except ToolError as exc:
         run.elapsed = time.monotonic() - started
         return fail(str(exc), "error")
