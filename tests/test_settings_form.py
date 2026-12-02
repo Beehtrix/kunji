@@ -31,8 +31,18 @@ class SizedOutput(DummyOutput):
         return self._size
 
 
+async def _until(condition: Any, timeout: float = 10.0) -> None:
+    deadline = asyncio.get_running_loop().time() + timeout
+    while not condition():
+        if asyncio.get_running_loop().time() > deadline:
+            raise TimeoutError("condition not met before timeout")
+        await asyncio.sleep(0.01)
+
+
 def screen_text(app: Any) -> list[str]:
     screen = app.renderer.last_rendered_screen
+    if screen is None:  # the renderer resets itself while the app is exiting
+        return []
     rows = []
     for y in range(screen.height):
         cells = screen.data_buffer[y]
@@ -52,13 +62,28 @@ def drive(
         ):
             form = make()
             task = asyncio.ensure_future(form.application.run_async())
-            await asyncio.sleep(0.05)
+            app = form.application
+            # Wait for the first render instead of assuming a fixed delay (slow runners).
+            await _until(lambda: task.done() or app.renderer.last_rendered_screen is not None)
             pipe.send_text(keys)
-            await asyncio.sleep(0.1)
             lines: list[str] = []
             if not task.done():
-                lines = screen_text(form.application)
-                pipe.send_text(CTRL_C)
+                # Keys are processed asynchronously; wait until the screen stops changing.
+                previous: list[str] | None = None
+                stable = 0
+                deadline = asyncio.get_running_loop().time() + 10
+                while stable < 4 and not task.done():
+                    await asyncio.sleep(0.05)
+                    current = screen_text(app)
+                    if not current:
+                        break
+                    stable = stable + 1 if current == previous else 0
+                    previous = current
+                    if asyncio.get_running_loop().time() > deadline:
+                        break
+                if not task.done():
+                    lines = previous or []
+                    pipe.send_text(CTRL_C)
             return await task, lines, form
 
     return asyncio.run(go())
