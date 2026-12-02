@@ -566,7 +566,13 @@ class ChatSession:
             self.messages.append(Message("assistant", result.text, answer_meta(result)))
             self.console.print(Capped(answer(result.text)))
             self.save()
-        if result.usage.estimated or not result.usage.input_tokens:
+        if (
+            result.usage.estimated
+            or not result.usage.input_tokens
+            # The loop ended after tools ran (or a request failed): the last real count was for a
+            # request made before the newest messages, so it cannot stand for the history.
+            or (isinstance(result, AgentResult) and result.stopped)
+        ):
             self.known_tokens = None
         else:
             # Reasoning tokens are billed as output but are not kept in the history.

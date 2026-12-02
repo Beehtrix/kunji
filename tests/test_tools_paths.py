@@ -227,3 +227,43 @@ def test_valid_tool_settings_pass(key, value):
 def test_tools_are_off_by_default_and_documented_in_defaults():
     assert Config.load().get("tools.enabled") is False
     assert Config.load().get("tools.max_steps") == 8
+
+
+@pytest.mark.parametrize("name", [".envrc", ".env-secret", ".ENV", ".Env.Local", "ID_RSA"])
+def test_every_env_prefixed_file_is_denied(world, name):
+    (world / "proj" / name).write_text("secret", encoding="utf-8")
+    ctx = ctx_for(world)
+    with pytest.raises(ToolError, match="private"):
+        read(ctx, name)
+    assert name not in BUILTIN_TOOLS["list_dir"].run({"path": "."}, ctx).split("\n")
+
+
+def test_symlink_to_a_secret_is_denied_and_not_listed(world):
+    proj = world / "proj"
+    (proj / ".envrc").write_text("secret", encoding="utf-8")
+    (proj / "innocent.txt").symlink_to(proj / ".envrc")
+    ctx = ctx_for(world)
+    with pytest.raises(ToolError, match="private"):
+        read(ctx, "innocent.txt")
+    assert "innocent.txt" not in BUILTIN_TOOLS["list_dir"].run({"path": "."}, ctx)
+
+
+def test_home_folders_are_denied_whatever_the_case(world):
+    ctx = ctx_for(world)
+    ctx.roots.append((world / "home").resolve())
+    ctx.home = (world / "home").resolve()
+    for name in (".SSH", ".Ssh"):
+        with pytest.raises(ToolError):
+            check_path(str(world / "home" / name / "known"), ctx)
+
+
+@pytest.mark.parametrize(
+    "raw", ["~no_such_user_kunji/file", "a\x00b", "x" * 5000, "/".join(["y" * 300] * 3)]
+)
+def test_bad_model_paths_are_tool_errors_not_crashes(world, raw):
+    ctx = ctx_for(world)
+    for tool in BUILTIN_TOOLS.values():
+        with pytest.raises(ToolError):
+            tool.check({"path": raw}, ctx)
+        with pytest.raises(ToolError):
+            tool.run({"path": raw}, ctx)
