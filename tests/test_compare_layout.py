@@ -87,3 +87,21 @@ def test_wide_columns_wrap_long_lines_instead_of_truncating():
     first = next(i for i, ln in enumerate(lines) if "w0 " in ln)
     last = next(i for i, ln in enumerate(lines) if "FINALWORD" in ln)
     assert last - first >= 3  # the answer took several wrapped lines
+
+
+def test_run_compare_shows_answers_side_by_side_after_the_lanes(monkeypatch):
+    """The race lanes (collect_lanes) and the side-by-side answers work together."""
+    from kunji import compare
+
+    console = Console(theme=THEME, width=160, record=True, force_terminal=False, height=40)
+    monkeypatch.setattr(compare, "get_console", lambda: console)
+    results = make_results(2)
+    lanes = [compare.Lane(r.ref, result=r) for r in results]
+    monkeypatch.setattr(compare, "collect_lanes", lambda cfg, prompt, refs, **kw: lanes)
+
+    assert compare.run_compare(Config.load(), "hi", [r.ref for r in results]) == lanes
+
+    text = console.export_text()
+    answer_line = next(line for line in text.splitlines() if "Answer 0" in line)
+    assert "Answer 1" in answer_line  # same row, so side by side
+    assert "Compare" in text  # the summary table still follows

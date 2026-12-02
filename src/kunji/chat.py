@@ -512,6 +512,7 @@ class ChatSession:
         already_added: bool = False,
         title: str | None = None,
         using: tuple[ProviderSpec, str] | None = None,
+        images: list[ImagePart] | None = None,
     ) -> bool:
         """Send a message and return whether it was answered.
 
@@ -523,7 +524,15 @@ class ChatSession:
             return False
         attached = list(self.pending)
         if not already_added:
-            self.messages.append(Message("user", attachments.with_files(text, attached)))
+            pics = [*(images or []), *attachments.images_of(attached)]
+            try:
+                attachments.check_images([i for i in pics if i.sendable])
+            except attachments.AttachmentError as exc:
+                error(str(exc))
+                return False
+            self.messages.append(
+                Message("user", attachments.with_files(text, attached), images=pics)
+            )
         self.warn_context(spec, model)
         result = self._answer_with_fallback(using) if using else self._answer_with_fallback()
         if result is None:
@@ -852,7 +861,7 @@ class ChatSession:
         files = list(self.pending)  # send() clears these once it has an answer
         del self.messages[index:]
         self.forget_token_count()
-        self.send(edited, title=edited)
+        self.send(edited, title=edited, images=list(removed[0].images))
         if len(self.messages) <= index + 1:
             # The send failed, or was stopped before any answer arrived. Put the old turn back
             # so memory matches the saved chat, and keep the edit as a draft.

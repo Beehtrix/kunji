@@ -392,7 +392,7 @@ def test_file_command_attaches_image_and_send_saves_only_a_reference(
     session.command(f'/file "{_file(tmp_path, "shot.png", PNG)}"')
     out = console.export_text(styles=False, clear=False)
     assert "Attached" in out and "PNG image" in out
-    assert "(1 image)" in session.toolbar(width=120)
+    assert "(1 image)" in session.toolbar_text(width=120)
     session.send("what is this?")
     assert sent == [[("what is this?", ["shot.png"])]]
     assert session.pending == []
@@ -538,7 +538,7 @@ def test_edit_keeps_saved_image_references(monkeypatch):
     session, sent = _chat(monkeypatch)
     ref = ImagePart("shot.png", "image/png", len(PNG), hashlib.sha256(PNG).hexdigest(), None)
     session.messages = [Message("user", "old", images=[ref]), Message("assistant", "a cat")]
-    monkeypatch.setattr("kunji.chat.editor.edit_text", lambda base: "new")
+    monkeypatch.setattr("kunji.chat.editor.edit_text", lambda base, original=None: "new")
     session.cmd_edit("")
     assert session.messages[0].content == "new"
     assert [i.name for i in session.messages[0].images] == ["shot.png"]
@@ -553,7 +553,7 @@ def test_edit_cannot_exceed_image_limits_with_pending_attachments(
     pics = [_part(name=f"{n}.png") for n in range(attachments.MAX_IMAGES)]
     session.messages = [Message("user", "old", images=pics), Message("assistant", "ok")]
     session.command(f'/file "{_file(tmp_path, "extra.png", PNG)}"')
-    monkeypatch.setattr("kunji.chat.editor.edit_text", lambda base: "new")
+    monkeypatch.setattr("kunji.chat.editor.edit_text", lambda base, original=None: "new")
     session.cmd_edit("")
     assert sent == []
     assert session.messages[0].content == "old" and len(session.messages) == 2
