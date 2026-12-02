@@ -33,14 +33,14 @@ Before: 2-usage-before-80.png  Mockup: 2-usage-mockup-80.png
 **Now** (Rich capture, 80 columns, dark theme, 7 sample requests): <before image>
 
 - The Model column is cut to about 12 to 14 characters (`claude-so...`, `llama-3.3...`, `gpt-4o-mi...`) while Requests, In tok and Out tok keep wide gutters. At 80 columns the model names are the most useful column and the ones you can't read.
-- Cost precision changes per row (`$0.07`, `$0.0068`, `$0 +?`), so the column doesn't compare at a glance.
+- Cost precision changes per row (`$0.069`, `$0.0068`, `$0 +?`), so the column doesn't compare at a glance.
 - `Totals` is a second framed card whose chip sits on the top border and touches the column headers. The same chip overlap is visible on every `Strip` with a title.
 - `$0 +?` and a footnote about `+?` is hard to decode.
 
 **Proposal** (mockup): <mockup image>
 - Give the Model column the spare width (shrink gutters, shorten the `Requests` header to `Req`).
-- One cost format: 2 decimals from $0.10 up, 4 below it, and `no price` in the warn colour instead of `$0 +?`. The hint then names the row it is about.
-- Replace the Totals card by one line under a rule inside the same frame: `Total $0.14 · Today $0.0034 · 7 requests`.
+- One cost format: 4 decimals for every cost under $1 (rows, Total and Today), and `no price` in the warn colour instead of `$0 +?`. The hint then names the row it is about.
+- Replace the Totals card by one line under a rule inside the same frame: `Total $0.1445 · Today $0.0034 · 7 requests`.
 
 Why: no truncated model names at 80 columns, one block instead of two, and fewer decoding steps. At 40 columns the priority system in `ResponsiveTable` would drop In/Out tok first.
 
