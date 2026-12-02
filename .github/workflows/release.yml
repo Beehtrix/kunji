@@ -18,6 +18,10 @@
 # fork) the publish and the public GitHub Release are skipped, and the files that would be
 # released (including SHA256SUMS.txt) are uploaded as the "release-files" workflow artifact.
 #
+# Testing on a fork: PyPI publishing only runs in testwithsuraj/kunji. On any other repo (a
+# fork) the publish and the public GitHub Release are skipped, and the files that would be
+# released (including SHA256SUMS.txt) are uploaded as the "release-files" workflow artifact.
+#
 # One-time setup (already done):
 #   - pypi.org → Publishing → trusted publisher: owner testwithsuraj, repo kunji,
 #     workflow release.yml, environment pypi
@@ -99,6 +103,10 @@ jobs:
             name: kunji-windows-x64.exe
           - os: ubuntu-latest
             name: kunji-linux-x64
+          # ARM64 (Raspberry Pi 4/5, ARM servers). ubuntu-22.04-arm has glibc 2.35, older than
+          # the 24.04 image behind ubuntu-latest (2.39), so the binary runs on more distros.
+          - os: ubuntu-22.04-arm
+            name: kunji-linux-arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -169,6 +177,9 @@ jobs:
           skip-existing: true
 
   github-release:
+    needs: [verify, dist, binaries, publish-pypi]
+    # On a fork PyPI is skipped, so only the required binaries are needed; the public Release
+    # step below is skipped there.
     needs: [verify, dist, binaries, binaries-macos, publish-pypi]
     # Runs even if the optional macOS build failed. On a fork PyPI is skipped, so it only needs
     # the required binaries; the public Release step below is skipped there.

@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
+  4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
+  Ubuntu 22.04 and later).
 - **macOS single-file download.** Releases include `kunji-macos-arm64` for Apple silicon Macs,
   listed in `SHA256SUMS.txt`. It is not signed yet, so the install docs explain how to get past
   Gatekeeper (right-click, Open, or `xattr -d com.apple.quarantine`). If GitHub has no Mac
