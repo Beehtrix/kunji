@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import sys
+import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -140,6 +141,20 @@ def system_prompt(info: ShellInfo, cwd: str, home: str, share_cwd: bool = True) 
 _FENCE = re.compile(r"^```[a-zA-Z]*\s*\n(.*?)\n?```\s*$", re.DOTALL)
 
 
+_BIDI = set("\u200e\u200f\u061c\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
+def has_unsafe_chars(text: str) -> bool:
+    """True when `text` has a line break, a control character or a bidi override.
+
+    The card must show exactly what runs. Rich hides some control characters and passes
+    escape sequences to the terminal, so none of them are allowed in a command (tab is fine).
+    """
+    return any(
+        (unicodedata.category(c) in ("Cc", "Zl", "Zp") and c != "\t") or c in _BIDI for c in text
+    )
+
+
 def parse_reply(text: str) -> Proposal | None:
     """Read the model's JSON reply. None when it has no usable single-line command."""
     body = text.strip()
@@ -156,7 +171,7 @@ def parse_reply(text: str) -> Proposal | None:
     if not isinstance(command, str):
         return None
     command = command.strip()
-    if not command or "\n" in command or "\r" in command:
+    if not command or has_unsafe_chars(command):
         return None
     explanation = data.get("explanation")
     risk = data.get("risk")
@@ -349,7 +364,7 @@ def run_do(
                 hint("  " + t("do.unchanged"))
                 continue
             new = new.strip()
-            if not new or "\n" in new or "\r" in new:
+            if not new or has_unsafe_chars(new):
                 error(t("do.one_line"))
                 continue
             command, edited = new, True
@@ -377,4 +392,4 @@ def run_do(
     style = "k.ok" if outcome.returncode == 0 else "k.err"
     console.print(Text("  " + line, style=style))
     _save(cfg, no_history, request, result, _summary(command, risk, "run", line, edited))
-    return outcome.returncode
+    return 128 - outcome.returncode if outcome.returncode < 0 else outcome.returncode

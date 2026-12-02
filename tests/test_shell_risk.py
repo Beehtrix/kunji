@@ -94,3 +94,36 @@ def test_reasons_are_given_for_findings():
 def test_redirect_to_dev_null_and_fd_duplication_are_fine():
     assert assess("ls > /dev/null 2>&1", "posix").level == "low"
     assert assess("make 2>&1", "posix").level == "low"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "ls | xargs -n 1 rm",
+        "ls | xargs -P 4 -I {} rm {}",
+        "nice -n 10 rm x",
+        "env -u HOME rm x",
+        "sudo -u bob rm x",
+    ],
+)
+def test_wrapper_options_with_a_value_do_not_hide_the_command(command):
+    risk = assess(command, "posix")
+    assert "destructive" in risk.labels
+
+
+@pytest.mark.parametrize(
+    "command", ["git checkout .", "git checkout -- file.txt", "git checkout -f"]
+)
+def test_git_checkout_that_discards_work_is_destructive(command):
+    risk = assess(command, "posix")
+    assert "destructive" in risk.labels and risk.level != "low"
+
+
+def test_git_checkout_of_a_branch_is_not_destructive():
+    assert "destructive" not in assess("git checkout nonexistent-branch", "posix").labels
+
+
+@pytest.mark.parametrize("command", ["python -c 'print(1)'", "mycool --wipe"])
+def test_model_read_only_label_does_not_reassure_for_unrecognised_commands(command):
+    risk = assess(command, "posix", ["read-only"])
+    assert risk.labels == set()

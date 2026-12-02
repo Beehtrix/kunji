@@ -129,6 +129,8 @@ def test_child_env_drops_keys_and_keeps_the_rest(monkeypatch):
             "KUNJI_OPENAI_API_KEY": "secret1",
             "OPENAI_API_KEY": "secret2",
             "MY_CUSTOM_API_KEY": "secret3",
+            "my_lower_api_key": "secret4",
+            "GEMINI_API_KEY": "secret5",
             "KUNJI_HOME": "/x",
         }
     )

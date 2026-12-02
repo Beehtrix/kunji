@@ -51,7 +51,7 @@ MESSAGES: dict[str, str] = {
     "do.card.why": "What it does",
     "do.card.risk": "Risk",
     "do.card.checks": "Checks",
-    "do.risk.none": "no labels",
+    "do.risk.none": "not recognised, read it carefully",
     "do.unknown": "Could not be checked, treat as dangerous.",
     "do.thinking": "Thinking of a command…",
     "do.empty_reply": "(the model sent no text)",
@@ -59,7 +59,7 @@ MESSAGES: dict[str, str] = {
     "do.dry_run": "Dry run: nothing was run.",
     "do.cancelled": "Cancelled. Nothing was run.",
     "do.unchanged": "No change made.",
-    "do.one_line": "The command must be a single line.",
+    "do.one_line": "The command must be a single line with no control characters.",
     "do.privacy": (
         "Sent to the model: your request, the shell and OS names, this folder and your home "
         "folder. Turn off the folders: kunji config set do.share_cwd false"

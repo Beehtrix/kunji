@@ -22,6 +22,10 @@ scripts) it exits with code 2 and runs nothing, also with `--dry-run`.
  Risk         low · read-only
 ```
 
+A command with control characters (backspace, escape codes, text-direction overrides) is
+refused, because the card could not show it faithfully. A command kunji has no rule for shows
+"not recognised, read it carefully" as its risk, whatever the model says.
+
 Then one question: **Run**, **Edit** or **Cancel**. Cancel is the default, so pressing Enter
 does not run anything. Esc, Ctrl+C and end of input all mean Cancel.
 
@@ -59,7 +63,7 @@ guess, so the card always names the shell. Override it with `--shell` or
 Output, errors and input go straight to your terminal, so colours, progress bars and "continue?
 y/n" questions work. Ctrl+C goes to the command; kunji waits for it. At the end you see
 `exit 0 in 1.4 s`, `killed by signal 15 (SIGTERM)`, or a hint when the command was not found.
-Kunji exits with the command's exit code.
+Kunji exits with the command's exit code (128 plus the signal number if a signal ended it).
 
 ## Privacy
 

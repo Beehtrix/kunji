@@ -16,7 +16,9 @@ All notable changes are listed here. The format follows
   commands ask you to type `run` as a second step. The command's output appears live and kunji
   exits with its exit code. `--dry-run` shows the command without offering to run it, `--shell`
   picks the shell, and the menu has a "Run a command from a description" entry. Your API keys
-  are removed from the environment the command sees. See [docs/shell-mode.md](docs/shell-mode.md).
+  are removed from the environment the command sees. A command with control characters or
+  hidden text direction marks is refused, and a command kunji does not recognise is shown as
+  "not recognised" instead of read-only. See [docs/shell-mode.md](docs/shell-mode.md).
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
