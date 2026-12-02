@@ -424,6 +424,67 @@ def test_fireworks_models_and_stream_use_openai_path_and_bearer_auth():
     )
 
 
+def test_huggingface_builtin_listed_in_cli():
+    from typer.testing import CliRunner
+
+    from kunji.cli import app
+
+    spec = BUILTIN["huggingface"]
+    assert spec.kind == "openai"
+    assert spec.base_url == "https://router.huggingface.co/v1"
+    assert spec.env_vars == ("HF_TOKEN",)
+    assert spec.key_url == "https://huggingface.co/settings/tokens"
+    assert spec.openrouter_prefix is None
+    result = CliRunner().invoke(app, ["providers"])
+    assert result.exit_code == 0 and "Hugging Face" in result.output
+
+
+def test_huggingface_models_and_stream_use_router_path_and_bearer_auth():
+    model = "deepseek-ai/DeepSeek-R1:fastest"
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, str(request.url), request.headers["authorization"]))
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={
+                    "object": "list",
+                    "data": [{"id": "deepseek-ai/DeepSeek-R1"}, {"id": "Qwen/Qwen3-8B"}],
+                },
+            )
+        body = sse(
+            {"choices": [{"delta": {"content": "Hi"}}]},
+            {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 1}},
+            "[DONE]",
+        )
+        return httpx.Response(200, content=body)
+
+    p = make_provider(
+        BUILTIN["huggingface"], api_key="hf_test123456789", transport=httpx.MockTransport(handler)
+    )
+    assert p.list_models() == ["Qwen/Qwen3-8B", "deepseek-ai/DeepSeek-R1"]
+    events = list(p.stream(model, [Message("user", "hi")]))
+    assert "".join(e.text for e in events if e.text) == "Hi"
+    assert seen[0] == (
+        "GET",
+        "https://router.huggingface.co/v1/models",
+        "Bearer hf_test123456789",
+    )
+    assert seen[1] == (
+        "POST",
+        "https://router.huggingface.co/v1/chat/completions",
+        "Bearer hf_test123456789",
+    )
+
+
+def test_huggingface_ref_keeps_routing_suffix_in_model():
+    assert parse_ref("huggingface:deepseek-ai/DeepSeek-R1:fastest") == (
+        "huggingface",
+        "deepseek-ai/DeepSeek-R1:fastest",
+    )
+
+
 def test_cerebras_builtin_listed_in_cli():
     from typer.testing import CliRunner
 
