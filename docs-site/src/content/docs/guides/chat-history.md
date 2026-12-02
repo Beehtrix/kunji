@@ -48,9 +48,21 @@ characters, kunji reads every chat instead and shows the newest matches first.
 kunji history show 3fa2c1
 kunji history export 3fa2c1            # writes kunji-chat-3fa2c1.md
 kunji history export 3fa2c1 -o notes.md
+kunji history export 3fa2c1 --format json   # writes kunji-chat-3fa2c1.json
 kunji history delete 3fa2c1
 kunji history delete --all             # asks before deleting everything
 ```
+
+## Undo and branch
+
+Inside a chat, `/undo` removes your last question and its answer and updates the saved chat. Run
+it again to go back further. Tokens and cost already spent are not refunded: `/cost` and your usage
+history stay as they were.
+
+`/branch` saves the conversation so far as a new chat and continues in it, so you can try a
+different direction and keep the original. `kunji history show <id>` on the new chat says which
+chat it branched from and after which message. Private chats (`--no-history`) and chats with
+`chat.history` off cannot branch, because nothing is saved to keep the original.
 
 ## Turn history off
 
@@ -64,4 +76,6 @@ them.
 ## Where chats are stored
 
 One JSON file per chat in the `chats` folder of kunji's data folder; run `kunji config path`
-to see where. See [Files and folders](/docs/reference/files/).
+to see where. A chat made with `/branch` also stores `parent_id` (the chat it was copied from)
+and `branch_at` (how many messages it started with); older files without them load as before.
+See [Files and folders](/docs/reference/files/).

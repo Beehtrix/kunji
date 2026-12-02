@@ -24,7 +24,8 @@ def test_every_colour_is_hex():
         for name, value in vars(pal).items():
             if name in ("code_theme", "syntax_theme"):
                 continue
-            assert value.startswith("#") and len(value) == 7, (name, value)
+            for colour in value if isinstance(value, tuple) else (value,):
+                assert colour.startswith("#") and len(colour) == 7, (name, colour)
 
 
 @pytest.mark.parametrize("name", ["accent", "warn", "error", "dim"])
@@ -41,6 +42,12 @@ def test_light_borders_and_chips_have_ui_contrast_on_white():
     assert contrast(LIGHT.menu_fg, LIGHT.menu_bg) >= 4.5
     assert contrast(LIGHT.dim, LIGHT.menu_bg) >= 4.5
     assert contrast(LIGHT.chip_fg, LIGHT.menu_current_meta_bg) >= 4.5
+
+
+def test_light_shimmer_has_contrast_on_white_and_gets_darker_toward_the_core():
+    rest, edge, core = LIGHT.shimmer
+    assert contrast(rest, "#ffffff") >= 4.5
+    assert contrast(core, "#ffffff") > contrast(edge, "#ffffff") > contrast(rest, "#ffffff")
 
 
 def test_apply_theme_switches_existing_console():
