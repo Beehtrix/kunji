@@ -21,7 +21,7 @@ from kunji.history import HistoryError
 from kunji.keystore import KeyStoreError
 from kunji.prompts import PromptError
 from kunji.providers import ProviderError
-from kunji.providers.registry import all_specs, key_for, parse_ref
+from kunji.providers.registry import all_specs, expand_alias, key_for, parse_ref
 from kunji.ui import Capped, Strip, chip, error, get_console, hint, status_text, success
 from kunji.ui.fullscreen_form import terminal_size_ok
 from kunji.ui.input import interactive, picker_style
@@ -119,7 +119,11 @@ class Home:
 
     def header(self) -> None:
         default = str(self.cfg.get("default_model") or "")
-        pid, model = parse_ref(default) if default else ("", "")
+        try:
+            default_ref = expand_alias(self.cfg, default)
+        except ProviderError:
+            default_ref = default
+        pid, model = parse_ref(default_ref) if default else ("", "")
         self.console.print(
             Text.assemble(chip("kunji"), ("  your keys · every model · one terminal", "k.dim"))
         )
@@ -259,7 +263,7 @@ class Home:
         elif action == "show":
             self.run_safely(cli.history_show, record.id)
         elif action == "export":
-            self.run_safely(cli.history_export, record.id, None)
+            self.run_safely(cli.history_export, record.id, output=None, fmt="md")
         elif (
             action == "delete"
             and select("Delete this chat?", [choice("No", "no"), choice("Yes, delete it", "yes")])

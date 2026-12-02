@@ -170,11 +170,10 @@ class BudgetStatus:
     limit: float = 0.0  # display currency
 
 
-def check_budget(cfg: Config, provider: str) -> BudgetStatus:
-    """Budgets are set in the display currency, e.g. 200 with currency INR."""
+def budget_statuses(cfg: Config, provider: str) -> list[BudgetStatus]:
+    """One status per configured, positive daily limit that applies to `provider`."""
     limits = cfg.get("budget.daily") or {}
-    worst = BudgetStatus("none")
-    order = {"none": 0, "ok": 1, "warn": 2, "block": 3}
+    found: list[BudgetStatus] = []
     for scope in (provider, "all"):
         if scope not in limits:
             continue
@@ -186,7 +185,15 @@ def check_budget(cfg: Config, provider: str) -> BudgetStatus:
             continue
         spent = to_display(cfg, spent_today_usd(None if scope == "all" else provider))
         state = "block" if spent >= limit else "warn" if spent >= limit * WARN_AT else "ok"
-        status = BudgetStatus(state, scope, spent, limit)
-        if order[state] > order[worst.state]:
+        found.append(BudgetStatus(state, scope, spent, limit))
+    return found
+
+
+def check_budget(cfg: Config, provider: str) -> BudgetStatus:
+    """Budgets are set in the display currency, e.g. 200 with currency INR."""
+    worst = BudgetStatus("none")
+    order = {"none": 0, "ok": 1, "warn": 2, "block": 3}
+    for status in budget_statuses(cfg, provider):
+        if order[status.state] > order[worst.state]:
             worst = status
     return worst

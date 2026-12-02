@@ -28,6 +28,8 @@ class Palette:
     button_fg: str
     muted_fg: str
     muted_bg: str
+    # Moving highlight on "Thinking…": resting text, then the band edge, then its core.
+    shimmer: tuple[str, str, str]
     menu_bg: str
     menu_fg: str
     menu_current_meta_bg: str
@@ -47,6 +49,7 @@ DARK = Palette(
     button_fg="#0b0b0b",
     muted_fg="#f0f0f0",
     muted_bg="#333333",
+    shimmer=("#8b8b8b", "#b4b4b4", "#ececec"),
     menu_bg="#1e1e1e",
     menu_fg="#e6e6e6",
     menu_current_meta_bg="#cfcfcf",
@@ -68,6 +71,7 @@ LIGHT = Palette(
     button_fg="#ffffff",
     muted_fg="#1a1a1a",
     muted_bg="#dcdcdc",
+    shimmer=("#5c5c5c", "#3a3a3a", "#111111"),
     menu_bg="#f0f0f0",
     menu_fg="#1a1a1a",
     menu_current_meta_bg="#4a4a4a",
