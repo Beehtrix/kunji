@@ -215,6 +215,15 @@ READ_ONLY = {
 SHELL_NAMES = {"sh", "bash", "zsh", "fish", "dash", "ksh", "python", "python3", "perl", "ruby"}
 SHELL_NAMES |= {"node", "iex", "invoke-expression", "powershell", "pwsh", "cmd"}
 DOWNLOADERS = {"curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod", "wget.exe"}
+# Wrapper options that take their value as the next word, so it is not the wrapped command.
+WRAPPER_VALUE_OPTIONS = {
+    "xargs": {"-n", "-l", "-i", "-p", "-s", "-d", "-e", "-a", "-L", "-I", "-P", "-E"},
+    "nice": {"-n"},
+    "env": {"-u", "-C", "-S"},
+    "sudo": {"-u", "-g", "-h", "-p", "-C", "-r", "-t", "-U", "-D", "-R", "-T"},
+    "doas": {"-u", "-C"},
+    "time": {"-f", "-o"},
+}
 WRAPPERS = {"sudo", "doas", "su", "env", "command", "nohup", "time", "nice", "xargs", "exec"}
 INSTALLERS = {
     "apt": "install remove purge upgrade autoremove",
@@ -298,6 +307,14 @@ def _posix(name: str, args: list[str], risk: Risk) -> None:
             or (sub == "push" and any(a in low for a in ("--force", "-f", "--force-with-lease")))
         ):
             risk.add("destructive", "high", f"git {sub} can lose work")
+        elif sub == "checkout" and (
+            "." in args
+            or "--" in args
+            or "-f" in low
+            or "--force" in low
+            or any(not a.startswith("-") and a != sub and os.path.exists(a) for a in args)
+        ):
+            risk.add("destructive", "medium", "git checkout may discard changes")
         elif sub in ("checkout", "restore", "branch", "stash", "rebase", "merge") and (
             "-d" in low or "--" in low or "drop" in low or sub in ("rebase", "restore")
         ):
@@ -437,8 +454,9 @@ def _command_words(words: list[tuple[str, str]]) -> tuple[str, list[str], list[s
         elif base in WRAPPERS:
             wrappers.append(base)
             i += 1
+            takes_value = WRAPPER_VALUE_OPTIONS.get(base, set())
             while i < len(values) and (values[i].startswith("-") or _ASSIGN.match(values[i])):
-                i += 1
+                i += 2 if values[i] in takes_value else 1
         else:
             break
     if i >= len(values):
@@ -514,8 +532,6 @@ def assess(
     for label in model_labels:
         if label in LABELS and label != "read-only":
             risk.add(label, "low" if label == "network" else "medium", "")
-    if not risk.labels and "read-only" in model_labels and segments:
-        risk.labels.add("read-only")
     if risk.labels - {"read-only"}:
         risk.labels.discard("read-only")
     return risk

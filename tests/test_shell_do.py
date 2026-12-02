@@ -331,3 +331,31 @@ def test_describe_exit_codes():
     assert "command not found" in shellrun.describe(shellrun.RunResult(127, 0.1), "bash")
     assert "command not found" in shellrun.describe(shellrun.RunResult(9009, 0.1), "cmd")
     assert "exit 2" in shellrun.describe(shellrun.RunResult(2, 0.3), "bash")
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["ls\x08\x08rm -rf ~", "ls\x1b[8m x", "ls\x0bz", "ls\x00", "ls \u202e txt.sh", "a\u2028b"],
+)
+def test_control_characters_in_the_reply_are_refused(cfg, executed, monkeypatch, command):
+    assert shell.parse_reply(reply(command)) is None
+    answers(monkeypatch, "run")
+    assert do(cfg, text=reply(command)) == 1
+    assert executed == []
+
+
+def test_control_characters_in_an_edit_are_refused(cfg, executed, monkeypatch):
+    monkeypatch.setattr("kunji.editor.edit_text", lambda text, original=None: "ls\x08\x08rm x")
+    answers(monkeypatch, "edit", "cancel")
+    assert do(cfg) == 1
+    assert executed == []
+
+
+def test_a_tab_is_still_allowed():
+    assert shell.parse_reply(reply("echo a\tb")).command == "echo a\tb"
+
+
+def test_signal_death_becomes_128_plus_signal(cfg, monkeypatch):
+    monkeypatch.setattr(shellrun, "execute", lambda c, s, **kw: shellrun.RunResult(-9, 0.5))
+    answers(monkeypatch, "run")
+    assert do(cfg) == 137
