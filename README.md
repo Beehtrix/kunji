@@ -123,7 +123,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `kunji ask "…"` | One-shot answer. Reads piped input. `-f file` to attach, `--system-file` for a system prompt from a file, `--raw` for scripts |
 | `kunji @name "…"` | Run a saved prompt, e.g. `kunji @commit`, `git diff \| kunji @review` |
 | `kunji prompts` | List prompts; `add`, `edit`, `show`, `remove` your own |
-| `kunji history` | Saved chats; `search`, `show`, `export`, `delete` |
+| `kunji history` | Saved chats; `search`, `show`, `export` (Markdown, or `--format json`), `delete` |
 | `kunji compare "…" -m a -m b` | Same prompt to several models, side by side |
 | `kunji keys add [provider]` | Add or replace a key (verified, then saved to the keychain) |
 | `kunji keys list` / `test` / `remove` | Manage keys (always masked); `keys list --json` for scripts |

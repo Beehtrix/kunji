@@ -31,6 +31,7 @@ from kunji.config import (
     DEFAULTS,
     Config,
     ConfigError,
+    atomic_write,
     coerce,
     config_path,
     data_dir,
@@ -1103,16 +1104,24 @@ def history_show(
 @history_app.command("export")
 def history_export(
     chat_id: str = typer.Argument(..., help="Chat id"),
-    output: str = typer.Option(None, "--output", "-o", help="File to write (default: <id>.md)"),
+    output: str = typer.Option(
+        None, "--output", "-o", help="File to write (default: kunji-chat-<id>.md or .json)"
+    ),
+    fmt: str = typer.Option("md", "--format", "-f", help="File format: 'md' or 'json'."),
 ) -> None:
-    """Save a chat as a markdown file."""
+    """Save a chat as a markdown or JSON file."""
     from pathlib import Path
 
     from kunji import history
 
+    fmt = fmt.strip().lower()
+    if fmt not in ("md", "json"):
+        error(f"Unknown --format value '{fmt}'.", "Use --format md or --format json.")
+        raise typer.Exit(2)
     record = history.find(chat_id)
-    path = Path(output or f"kunji-chat-{record.id}.md")
-    path.write_text(history.to_markdown(record, load_config()), encoding="utf-8")
+    path = Path(output or f"kunji-chat-{record.id}.{fmt}")
+    text = history.to_json(record) if fmt == "json" else history.to_markdown(record, load_config())
+    atomic_write(path, text.encode("utf-8"), create_dir=False)
     success(f"Exported to {path}")
 
 
