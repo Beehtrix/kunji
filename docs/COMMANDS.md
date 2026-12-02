@@ -46,6 +46,7 @@ all its options.
 | `/tokens` | Roughly how many tokens the next message sends, and what that input costs |
 | `/system You are concise.` | Set the system prompt (`/system off` clears it) |
 | `/retry` | Ask again for a new answer |
+| `/retry openai:gpt-4o` | Ask again with that model for this one answer, then go back to the current model |
 | `/edit` | Edit your last message in your editor (`$VISUAL` or `$EDITOR`), then resend it |
 | `/new` | Start a fresh conversation |
 | `/save notes.md` | Export this chat as a Markdown file |
@@ -83,7 +84,8 @@ staged git changes.
 | `kunji history` | List saved chats, newest first |
 | `kunji history search docker` | Find chats by words in the title or messages |
 | `kunji history show 3fa2c1` | Print a chat |
-| `kunji history export 3fa2c1` | Save a chat as a Markdown file |
+| `kunji history export 3fa2c1` | Save a chat as a Markdown file (`kunji-chat-3fa2c1.md`) |
+| `kunji history export 3fa2c1 --format json` | Save the whole chat as JSON for other tools (`id`, `model`, `created`, `updated`, `title`, `system`, `messages`) in `kunji-chat-3fa2c1.json`. `--format md` is the default; `-o` picks the file name. Exported files are readable only by you (mode 0600 on macOS and Linux) |
 | `kunji history delete 3fa2c1` | Delete one chat (`--all` deletes every chat) |
 | `kunji history prune --older-than 30d` | Delete chats with no new messages for 30 days. Shows how many and asks first; add `--yes` to skip the question (required in scripts and cron, where kunji can't ask) |
 
