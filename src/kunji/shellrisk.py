@@ -275,6 +275,12 @@ WRAPPER_VALUE_OPTIONS = {
     "doas": {"-u", "-C"},
     "time": {"-f", "-o", "--format", "--output"},
     "exec": {"-a"},
+    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+    "ionice": {"-c", "-n", "-p", "-P", "-u", "--class", "--classdata", "--pid", "--pgid", "--uid"},
+    "chrt": {"-T", "-P", "-D", "--sched-runtime", "--sched-period", "--sched-deadline"},
+    "stdbuf": {"-i", "-o", "-e", "--input", "--output", "--error"},
+    "flock": {"-w", "-E", "--timeout", "--wait", "--conflict-exit-code"},
+    "watch": {"-n", "-q", "--interval", "--equexit"},
 }
 # Options that take no separate value. Short ones may be combined (-nE) or carry an attached
 # value (xargs -i{}, -l2, -eEOF).
@@ -345,7 +351,126 @@ WRAPPER_FLAG_OPTIONS = {
     "exec": {"-c", "-l"},
     "command": {"-p", "-v", "-V"},
     "nohup": {"--help", "--version"},
+    "timeout": {
+        "--preserve-status",
+        "--foreground",
+        "-v",
+        "--verbose",
+        "--help",
+        "--version",
+        "--",
+    },
+    "ionice": {"-t", "--ignore", "-h", "--help", "-V", "--version", "--"},
+    "chrt": {
+        "-b",
+        "-f",
+        "-i",
+        "-o",
+        "-r",
+        "-d",
+        "-R",
+        "-m",
+        "-v",
+        "-a",
+        "-p",
+        "-h",
+        "-V",
+        "--batch",
+        "--fifo",
+        "--idle",
+        "--other",
+        "--rr",
+        "--deadline",
+        "--reset-on-fork",
+        "--max",
+        "--verbose",
+        "--all-tasks",
+        "--pid",
+        "--help",
+        "--version",
+        "--",
+    },
+    "taskset": {
+        "-c",
+        "-a",
+        "-p",
+        "-h",
+        "-V",
+        "--cpu-list",
+        "--all-tasks",
+        "--pid",
+        "--help",
+        "--version",
+        "--",
+    },
+    "stdbuf": {"--help", "--version", "--"},
+    "setsid": {
+        "-c",
+        "-f",
+        "-w",
+        "-h",
+        "-V",
+        "--ctty",
+        "--fork",
+        "--wait",
+        "--help",
+        "--version",
+        "--",
+    },
+    "flock": {
+        "-s",
+        "-x",
+        "-u",
+        "-n",
+        "-o",
+        "-F",
+        "-h",
+        "-V",
+        "--shared",
+        "--exclusive",
+        "--unlock",
+        "--nonblock",
+        "--nb",
+        "--no-fork",
+        "--close",
+        "--verbose",
+        "--help",
+        "--version",
+        "--",
+    },
+    "watch": {
+        "-b",
+        "-c",
+        "-C",
+        "-d",
+        "-e",
+        "-g",
+        "-p",
+        "-r",
+        "-t",
+        "-w",
+        "-x",
+        "-h",
+        "-v",
+        "--beep",
+        "--color",
+        "--no-color",
+        "--differences",
+        "--errexit",
+        "--chgexit",
+        "--precise",
+        "--no-rerun",
+        "--no-title",
+        "--no-wrap",
+        "--exec",
+        "--help",
+        "--version",
+        "--",
+    },
+    "unbuffer": {"-p"},
 }
+# Positional arguments that sit between a wrapper's options and the command it runs.
+WRAPPER_POSITIONALS = {"timeout": 1, "flock": 1, "chrt": 1, "taskset": 1}
 _ATTACHED_FLAGS = {"xargs": {"-i", "-l", "-e"}}
 
 
@@ -375,6 +500,8 @@ def _option_width(wrapper: str, option: str) -> int | None:
 
 
 WRAPPERS = {"sudo", "doas", "su", "env", "command", "nohup", "time", "nice", "xargs", "exec"}
+WRAPPERS |= {"timeout", "ionice", "chrt", "taskset", "stdbuf", "setsid", "flock", "watch"}
+WRAPPERS |= {"unbuffer"}
 INSTALLERS = {
     "apt": "install remove purge upgrade autoremove",
     "apt-get": "install remove purge upgrade autoremove dist-upgrade",
@@ -640,6 +767,7 @@ def _command_words(
                     i += width
                 else:
                     i += 1
+            i += WRAPPER_POSITIONALS.get(base, 0)
         else:
             break
     if i >= len(values):
