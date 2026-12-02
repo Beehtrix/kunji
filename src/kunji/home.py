@@ -10,6 +10,7 @@ from collections.abc import Callable
 
 import questionary
 import typer
+from rich.cells import cell_len
 from rich.text import Text
 
 from kunji import checkin, history, keystore, prompts, upgrade
@@ -18,6 +19,7 @@ from kunji.attachments import AttachmentError
 from kunji.catalog import fmt_money
 from kunji.config import Config, ConfigError
 from kunji.history import HistoryError
+from kunji.i18n import t
 from kunji.keystore import KeyStoreError
 from kunji.prompts import PromptError
 from kunji.providers import ProviderError
@@ -47,7 +49,7 @@ def select(message: str, choices: list, default=None):
             style=picker_style(),
             qmark="◆",
             pointer="❯",
-            instruction="(↑/↓ enter · ctrl+c back)",
+            instruction=t("picker.hint"),
             use_shortcuts=False,
         )
     )
@@ -67,7 +69,8 @@ def text(message: str, default: str = "", validate=None, multiline: bool = False
 
 
 def choice(title: str, value: str, note: str = "") -> questionary.Choice:
-    label = f"{title:<26}{note}" if note else title
+    # Pad by display width, not characters: Devanagari vowel signs take no column of their own.
+    label = f"{title}{' ' * max(0, 26 - cell_len(title))}{note}" if note else title
     return questionary.Choice(label, value=value)
 
 
@@ -130,11 +133,11 @@ class Home:
         self.console.print(
             Strip(
                 [
-                    ("Default model", model or "not set", 0),
-                    ("Provider", pid or "—", 2),
-                    ("Providers", str(len(self.configured())), 3),
-                    ("Today", fmt_money(self.cfg, ledger.spent_today_usd()), 1),
-                    ("State", status_text("READY" if default else "SETUP"), 4),
+                    (t("home.header.default_model"), model or t("home.header.not_set"), 0),
+                    (t("home.header.provider"), pid or "—", 2),
+                    (t("home.header.providers"), str(len(self.configured())), 3),
+                    (t("home.header.today"), fmt_money(self.cfg, ledger.spent_today_usd()), 1),
+                    (t("home.header.state"), state, 4),
                 ]
             )
         )
@@ -146,17 +149,14 @@ class Home:
     def run(self) -> None:
         self.header()
         if not self.configured():
-            hint(
-                "  Welcome! Add your first provider to get started. "
-                "Free options: Groq, Gemini, or Ollama (local)."
-            )
+            hint("  " + t("home.welcome"))
             self.console.print()
             self.run_safely(self._keys_add)
         while True:
-            action = select("What would you like to do?", self.main_choices())
+            action = select(t("home.menu.question"), self.main_choices())
             self._prune_for(action)
             if action in (None, EXIT):
-                self.console.print(Text("  bye", style="k.dim"))
+                self.console.print(Text("  " + t("home.bye"), style="k.dim"))
                 return
             handler = getattr(self, f"do_{action}")
             handler()
@@ -177,27 +177,43 @@ class Home:
         last = history.latest()
         items = []
         if has_model:
-            items.append(choice("Start a new chat", "chat", str(self.cfg.get("default_model"))))
+            items.append(
+                choice(t("home.menu.new_chat"), "chat", str(self.cfg.get("default_model")))
+            )
             if last:
-                items.append(choice("Continue last chat", "continue", last.title[:40]))
+                items.append(choice(t("home.menu.continue"), "continue", last.title[:40]))
         items += [
-            choice("Open a saved chat", "history"),
-            choice("Run a saved prompt", "prompt", "@explain, @commit, …"),
-            choice("Compare models", "compare"),
+            choice(t("home.menu.history"), "history"),
+            choice(
+                t("home.menu.prompt"),
+                "prompt",
+                "@explain, @commit, …",  # i18n: ignore
+            ),
+            choice(t("home.menu.compare"), "compare"),
             questionary.Separator(" "),
-            choice("Change default model", "model"),
-            choice("Providers and keys", "providers"),
-            choice("Usage and budgets", "usage"),
-            choice("Settings", "settings"),
-            choice("Check setup (doctor)", "doctor"),
+            choice(t("home.menu.model"), "model"),
+            choice(t("home.menu.providers"), "providers"),
+            choice(t("home.menu.usage"), "usage"),
+            choice(t("home.menu.settings"), "settings"),
+            choice(t("home.menu.doctor"), "doctor"),
             questionary.Separator(" "),
-            choice("Exit", EXIT),
+            choice(t("home.menu.exit"), EXIT),
         ]
         latest = upgrade.available(self.cfg)
         if latest:
-            items.insert(len(items) - 2, choice("Upgrade kunji", "upgrade", f"{latest} is ready"))
+            items.insert(
+                len(items) - 2,
+                choice(
+                    t("home.menu.upgrade"), "upgrade", t("home.menu.upgrade_note", version=latest)
+                ),
+            )
         if not has_model:
-            items.insert(0, choice("Add a provider", "add_provider", "start here"))
+            items.insert(
+                0,
+                choice(
+                    t("home.menu.add_provider"), "add_provider", t("home.menu.add_provider_note")
+                ),
+            )
         return items
 
     # Actions ---------------------------------------------------------------------
