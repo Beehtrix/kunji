@@ -2043,7 +2043,8 @@ def _after_encrypt_setting(on: object) -> None:
     from kunji import history
 
     if on:
-        history.drop_index()  # it holds chat text in plain SQLite; search reads the chats instead
+        if not history.drop_index():  # chat text in plain SQLite; search reads the chats instead
+            _warn_index_dirty()
         hint("  New chats are encrypted. Encrypt the ones you have: kunji history encrypt")
         hint("  Back up the key (without it chats can't be opened): kunji history key export")
     else:

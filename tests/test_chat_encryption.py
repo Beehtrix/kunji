@@ -197,7 +197,7 @@ def test_save_without_key_refuses_instead_of_writing_plain(encrypted):
     record.messages = [{"role": "user", "content": SECRET}]
     with pytest.raises(history.HistoryError):
         history.save(record)
-    assert list(history.chats_dir().glob("*")) == []
+    assert [p for p in history.chats_dir().glob("*") if p.suffix in (".json", ".kenc")] == []
 
 
 def test_env_key_works_without_a_keychain(isolated, monkeypatch):
@@ -559,3 +559,69 @@ def test_turning_encryption_off_keeps_the_key(encrypted):
     chat()
     runner.invoke(app, ["config", "set", "chat.encrypt", "false"])
     assert keystore.get_chat_key() is not None
+
+
+# Review findings --------------------------------------------------------------
+
+
+def test_import_guard_applies_even_when_env_key_is_set(encrypted, monkeypatch):
+    before = keystore.export_chat_key()
+    monkeypatch.setenv(keystore.CHAT_KEY_ENV, "")
+    with pytest.raises(keystore.KeyStoreError, match="different chat key"):
+        keystore.import_chat_key(other_key())
+    monkeypatch.setenv(keystore.CHAT_KEY_ENV, other_key())
+    with pytest.raises(keystore.KeyStoreError, match="different chat key"):
+        keystore.import_chat_key(other_key())
+    monkeypatch.delenv(keystore.CHAT_KEY_ENV)
+    assert keystore.export_chat_key() == before
+
+
+def test_encrypt_refuses_when_the_index_cannot_be_removed(isolated, monkeypatch):
+    record = chat()
+    monkeypatch.setattr(history_index, "drop", lambda: False)
+    result = runner.invoke(app, ["history", "encrypt"])
+    assert result.exit_code == 1
+    assert "index" in result.output
+    assert (history.chats_dir() / f"{record.id}.json").exists()
+    assert files(".kenc") == []
+
+
+def test_enabling_encryption_warns_when_the_index_cannot_be_removed(isolated, monkeypatch):
+    monkeypatch.setattr(history_index, "drop", lambda: False)
+    result = runner.invoke(app, ["config", "set", "chat.encrypt", "true"])
+    assert result.exit_code == 0, result.output
+    assert "search index could not be cleaned" in result.output.replace("\n", " ")
+
+
+def test_save_fails_closed_when_settings_become_unreadable(encrypted):
+    record = history.new_record("ollama:llama")
+    record.messages = [{"role": "user", "content": SECRET}]
+    Config.load().path.write_text("this is = [not toml", encoding="utf-8")
+    with pytest.raises(history.HistoryError, match="settings"):
+        history.save(record)
+    assert files(".json") == [] and files(".kenc") == []
+
+
+def test_conversion_does_not_lose_a_save_made_while_it_runs(isolated, monkeypatch):
+    record = chat("first")
+    real_encrypt = chatcrypto.encrypt
+    saved = threading.Event()
+
+    def newer_save() -> None:
+        record.messages.append({"role": "user", "content": "newer-message"})
+        history.save(record)
+        saved.set()
+
+    def encrypt_while_chat_saves(data, key):
+        thread = threading.Thread(target=newer_save, daemon=True)
+        thread.start()
+        time.sleep(0.3)  # the chat's save arrives mid-conversion
+        return real_encrypt(data, key)
+
+    monkeypatch.setattr(chatcrypto, "encrypt", encrypt_while_chat_saves)
+    result = history.convert(True)
+    assert result.converted == 1 and not result.failed
+    assert saved.wait(5)
+    monkeypatch.setattr(chatcrypto, "encrypt", real_encrypt)
+    (loaded,) = history.list_all()
+    assert "newer-message" in [m["content"] for m in loaded.messages]
