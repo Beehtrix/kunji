@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Saved prompts as system prompts.** `/system @reviewer` in a chat, or `-s @reviewer` with
+  `kunji chat` and `kunji ask`, uses the saved prompt `reviewer` as the system prompt. Tab
+  completes the names after `/system @`, and `/system` on its own shows which `@name` is in use.
+  Prompts that contain `{input}` or `{git_diff}` are refused with a short message, since they
+  expect text or a diff to be filled in.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).

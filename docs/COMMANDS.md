@@ -45,7 +45,7 @@ all its options.
 | `/history` or `/history docker` | Recent chats, or search them |
 | `/cost` | What this chat and today have cost |
 | `/tokens` | Roughly how many tokens the next message sends, and what that input costs |
-| `/system You are concise.` | Set the system prompt (`/system off` clears it) |
+| `/system You are concise.` | Set the system prompt (`/system off` clears it; `/system @reviewer` uses a saved prompt, and `/system` alone shows the current one) |
 | `/retry` | Ask again for a new answer |
 | `/retry openai:gpt-4o` | Ask again with that model for this one answer, then go back to the current model |
 | `/edit` | Edit your last message in your editor (`$VISUAL` or `$EDITOR`), then resend it |
