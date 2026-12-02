@@ -103,6 +103,9 @@ def save_models_cache(provider_id: str, models: list[str]) -> None:
 
 def configured_refs(cfg: Config) -> list[str]:
     refs: list[str] = []
+    aliases = cfg.get("aliases")
+    if isinstance(aliases, dict):
+        refs += [name for name in aliases if isinstance(name, str) and name not in all_specs(cfg)]
     for pid in all_specs(cfg):
         entry = cfg.provider_entry(pid)
         if entry.get("default_model"):
@@ -540,7 +543,7 @@ class ChatSession:
             hint(f"  Current: {self.ref}")
             if refs:
                 hint("  Try: " + "  ".join(refs[:6]))
-            hint("  Usage: /model provider:model   (tab completes)")
+            hint("  Usage: /model provider:model or an alias   (tab completes)")
             return
         try:
             spec, model = resolve_ref(self.cfg, arg)

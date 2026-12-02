@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Model aliases.** Give a model a short name in `[aliases]` (for example
+  `fast = "groq:llama-3.3-70b-versatile"`) and use it anywhere a `provider:model` works:
+  `-m fast`, `/model smart`, `kunji use fast`, `kunji compare -m fast -m smart`, `default_model`
+  and `fallback`. Set one with `kunji config set aliases.fast groq:llama-3.3-70b-versatile`.
+  A provider id beats an alias of the same name, and an alias cannot point to another alias.
+  Chat tab completion lists your aliases. See `docs/CONFIG.md`.
 - **Share saved prompts.** `kunji prompts export standup review-pr > my-prompts.toml` writes
   your prompts as TOML (no names: all of yours), and `kunji prompts import my-prompts.toml`
   adds them on another machine. Import checks every prompt first and imports nothing if one is
