@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Ctrl+R searches your earlier messages.** Press `Ctrl+R` in a chat, type part of a message you
+  sent before and press Enter to put it back in the input (Enter again sends it). Multi-line
+  messages come back whole. Searching also works in a `--no-history` chat, over that chat's
+  messages only. Enter used to do nothing while a search was open; it now accepts the match.
 - **Model aliases.** Give a model a short name in `[aliases]` (for example
   `fast = "groq:llama-3.3-70b-versatile"`) and use it anywhere a `provider:model` works:
   `-m fast`, `/model smart`, `kunji use fast`, `kunji compare -m fast -m smart`, `default_model`

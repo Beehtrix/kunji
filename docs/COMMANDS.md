@@ -54,7 +54,8 @@ all its options.
 | `/exit` or Ctrl+D | Leave the chat (back to the menu if you came from it) |
 
 Keys: Enter sends, Alt+Enter or Ctrl+J adds a new line, ↑ recalls earlier messages,
-Ctrl+C stops an answer.
+Ctrl+R searches them (type part of a message, Enter puts it back in the input), Ctrl+C stops an
+answer.
 
 ## Saved prompts
 

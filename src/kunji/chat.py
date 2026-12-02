@@ -529,6 +529,7 @@ class ChatSession:
                         ("enter", "send"),
                         ("alt+enter / ctrl+j", "newline"),
                         ("↑", "history"),
+                        ("ctrl+r", "search history"),
                         ("ctrl+c", "stop reply"),
                         ("ctrl+d", "quit"),
                     ]
