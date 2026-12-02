@@ -19,6 +19,16 @@ All notable changes are listed here. The format follows
   current folder or a parent, up to the git root, to the system prompt (32 KB at most). The chat
   header shows `using KUNJI.md (1.2k tokens)` and `/context` prints what was loaded. Turn it off
   with `--no-project` or `chat.project_file = false`.
+- **Shell mode: `kunji do "…"`.** Describe what you want ("find files over 100 MB in my home
+  folder") and kunji asks your model for one command for your shell and OS. You see the command,
+  what it does and a risk label (read-only, changes files, needs admin, network, destructive),
+  then choose Run, Edit or Cancel. The default is Cancel, and nothing runs until you pick Run:
+  there is no `--yes` and no setting that skips the question. Kunji also checks the command
+  itself, so a model that calls `rm -rf ~` "read-only" still shows as destructive. Dangerous
+  commands ask you to type `run` as a second step. The command's output appears live and kunji
+  exits with its exit code. `--dry-run` shows the command without offering to run it, `--shell`
+  picks the shell, and the menu has a "Run a command from a description" entry. Your API keys
+  are removed from the environment the command sees. See [docs/shell-mode.md](docs/shell-mode.md).
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).

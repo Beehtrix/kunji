@@ -44,6 +44,8 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
 - **Automatic fallback.** Rate-limited or down? Kunji retries on your next model.
 - **Keys in your OS keychain** (Windows Credential Manager, macOS Keychain, Secret Service),
   never in a plain-text file.
+- **Shell mode.** `kunji do "find files over 100 MB"` proposes one command for your shell,
+  flags risky parts, and runs it only after you choose Run.
 - **Pipes.** `npm test 2>&1 | kunji ask "why is this failing?"`
 - **Saved prompts.** `kunji @commit` writes a commit message from your staged changes;
   `@explain`, `@review`, `@fix`, `@summarize`, `@translate`, `@grammar`, `@tests`, `@docstring` — or make your own.
@@ -142,6 +144,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `kunji` | Interactive menu (stays open until you choose Exit) |
 | `kunji chat` | Chat (`-m provider:model`, `-s "system prompt"` or `--system-file prompt.md`, `-c` continue last, `--resume <id>`) |
 | `kunji ask "…"` | One-shot answer. Reads piped input. `-f file` to attach, `--system-file` for a system prompt from a file, `--raw` for scripts |
+| `kunji do "…"` | Describe a command, review it with its risks, then choose Run, Edit or Cancel. Never runs without you ([guide](docs/shell-mode.md)) |
 | `kunji @name "…"` | Run a saved prompt, e.g. `kunji @commit`, `git diff \| kunji @review` |
 | `kunji prompts` | List prompts; `add`, `edit`, `show`, `remove` your own |
 | `kunji history` | Saved chats; `search`, `show`, `export` (Markdown, or `--format json`), `delete` |

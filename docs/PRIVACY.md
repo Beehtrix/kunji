@@ -8,6 +8,7 @@ servers in the path of your conversations.
 | Request | When | What is sent | Turn off |
 | --- | --- | --- | --- |
 | Your provider's API | When you chat, ask, compare, list models | Your prompt + your key, to that provider only. The text of a `KUNJI.md` / `AGENTS.md` found in your repo is part of the system prompt | `--no-project`, or `kunji config set chat.project_file false` |
+| Your provider's API (`kunji do`) | When you run `kunji do` | Your request, the shell and OS names, and the current and home folders (stop the folders with `kunji config set do.share_cwd false`). Never environment variables. The command you approve runs locally with API keys removed from its environment | — |
 | `pypi.org/pypi/kunji/json` | At most once a day | Nothing about you (plain GET) | `kunji config set updates.check false` |
 | `openrouter.ai/api/v1/models` | At most once a day | Nothing about you (plain GET, public price list) | `kunji config set network.catalog false` |
 | `raw.githubusercontent.com/…/catalog/pricing.json` | At most once a day | Nothing about you | `kunji config set network.catalog false` |
