@@ -24,7 +24,7 @@ from kunji.catalog import fmt_money
 from kunji.config import Config
 from kunji.providers import Message, ProviderSpec, ToolCall, ToolResult
 from kunji.tools import ToolRun, ToolSession, redact_text
-from kunji.ui import Capped, StreamView, ToolStep, answer, error, hint
+from kunji.ui import Capped, StreamView, ToolStep, answer, error, get_console, hint
 from kunji.ui.input import picker_style
 
 if TYPE_CHECKING:
@@ -76,6 +76,8 @@ def ask_approval(request: ApprovalRequest, console: Any, ask: Any = select) -> D
         Text.assemble(("  ? ", "k.warn"), ("The model wants to run ", ""), (tool.name, "bold"))
     )
     console.print(Text(f"    {request.summary}", style="k.dim"), crop=False, overflow="fold")
+    if tool.server:
+        console.print(Text(f"    MCP server: {tool.server}", style="k.dim"))
     console.print(Text(f"    class: {tool.kind}", style="k.dim"))
     while True:
         choices = [questionary.Choice("Allow once", value="allow")]
@@ -98,8 +100,29 @@ def ask_approval(request: ApprovalRequest, console: Any, ask: Any = select) -> D
 
 
 # Turn -----------------------------------------------------------------------------------
+def confirm_server(name: str, command_line: str, changed: bool, ask: Any = select) -> bool:
+    """Ask before an MCP server is started. The exact command line is shown first. Anything
+    but an explicit yes (Esc, Ctrl+C, end of input) means no."""
+    why = "its command changed since you approved it" if changed else "it has not run before"
+    out = get_console()
+    out.print(Text.assemble(("  ? ", "k.warn"), (f"MCP server {name} wants to start ({why}).", "")))
+    out.print(Text(f"    {command_line}", style="bold"), crop=False, overflow="fold")
+    hint("    This runs a program on your computer, with your permissions.")
+    picked = ask(
+        f"Start {name}?",
+        [questionary.Choice("No", value="no"), questionary.Choice("Yes, start it", value="yes")],
+        "no",
+    )
+    return bool(picked == "yes")
+
+
 def start(cfg: Config) -> ToolSession:
-    return ToolSession.from_config(cfg)
+    session = ToolSession.from_config(cfg)
+    if cfg.get("mcp.servers"):
+        from kunji import mcp_tools
+
+        mcp_tools.attach(session, cfg, confirm_server, lambda text: hint(f"  {text}"))
+    return session
 
 
 def run_turn(
@@ -136,7 +159,9 @@ def run_turn(
 
     def on_run(run: ToolRun) -> None:
         later.append(1)
-        console.print(Capped(ToolStep(run.name, run.summary, run.status, run.elapsed, run.note)))
+        console.print(
+            Capped(ToolStep(run.name, run.summary, run.status, run.elapsed, run.note, run.server))
+        )
 
     hooks = AgentHooks(
         budget_ok=chat.budget_allows,
@@ -336,7 +361,12 @@ def command(chat: ChatSession, arg: str) -> None:
     for tool in session.tools.values():
         allowed = "always allowed this session" if session.is_always(tool) else "asks each time"
         console.print(
-            Text.assemble(("  ", ""), (tool.name, "bold"), (f"  {tool.kind}, {allowed}", "k.dim"))
+            Text.assemble(
+                ("  ", ""),
+                (tool.name, "bold"),
+                (f"  {tool.kind}, {allowed}", "k.dim"),
+                (f"  [{tool.server}]" if tool.server else "", "k.dim"),
+            )
         )
     roots = ", ".join(str(p) for p in session.ctx.roots)
     hint(f"  Folders the tools may read: {roots}")
@@ -349,7 +379,7 @@ def show_last(chat: ChatSession, session: ToolSession) -> None:
         return
     for run in session.last_runs:
         chat.console.print(
-            Capped(ToolStep(run.name, run.summary, run.status, run.elapsed, run.note))
+            Capped(ToolStep(run.name, run.summary, run.status, run.elapsed, run.note, run.server))
         )
         args = redact_text(str(run.arguments), session.secrets)
         chat.console.print(

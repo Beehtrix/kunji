@@ -1,0 +1,341 @@
+"""MCP servers as chat tools: the config, the consent rule, and the tool wrappers.
+
+A server is a program kunji would run on this computer, so it never starts on its own:
+
+* it must be listed in the config by the user (`[mcp.servers.<name>]`, `kunji mcp add`), and
+* the user must have approved its exact command line. The approval is a hash of the command and
+  its arguments, kept in kunji's data folder (not in the config, so editing the config cannot
+  grant it). Any change to the command or arguments asks again.
+
+Tools from a server are named `<server>__<tool>`, have class `unknown` (treated as write or
+network) and are asked about every time, unless the user lists the tool in
+`tools.mcp.<server>.trust`.
+"""
+
+from __future__ import annotations
+
+import atexit
+import hashlib
+import json
+import re
+import shlex
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from kunji.config import Config, atomic_write, data_dir
+from kunji.mcp_client import (
+    DEFAULT_CALL_TIMEOUT,
+    DEFAULT_INIT_TIMEOUT,
+    INSTALL_HINT,
+    McpConnection,
+    McpError,
+    child_env,
+)
+from kunji.mcp_client import (
+    sdk_available as sdk_available,
+)
+from kunji.tools import UNKNOWN, Tool, ToolContext, ToolError, ToolSession
+
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")  # no "_", so "server__tool" splits cleanly
+TOOL_NAME_RE = re.compile(r"[^A-Za-z0-9_-]")
+MAX_TOOL_NAME = 64  # the limit of the strictest provider
+SEPARATOR = "__"
+
+# Asked once per server. Gets the server name, the exact command line, and whether the server
+# was approved before with a different command. True means start it.
+Confirm = Callable[[str, str, bool], bool]
+Connector = Callable[..., McpConnection]
+
+
+@dataclass
+class ServerConfig:
+    name: str
+    argv: list[str]
+    env: dict[str, str] = field(default_factory=dict)
+    env_from: list[str] = field(default_factory=list)
+    enabled: bool = True
+
+    @property
+    def command_line(self) -> str:
+        return shlex.join(self.argv)
+
+    @property
+    def fingerprint(self) -> str:
+        return fingerprint(self.argv)
+
+
+def fingerprint(argv: list[str]) -> str:
+    """A hash of the command and its arguments (not the environment)."""
+    return hashlib.sha256(json.dumps(argv, ensure_ascii=True).encode("utf-8")).hexdigest()
+
+
+# Config ---------------------------------------------------------------------------------
+def _strings(value: object) -> list[str] | None:
+    if isinstance(value, list) and all(isinstance(v, str) for v in value):
+        return list(value)
+    return None
+
+
+def parse_server(name: str, raw: object) -> ServerConfig:
+    """A ServerConfig from a config table. Raises ValueError with a readable reason."""
+    if not NAME_RE.match(name):
+        raise ValueError("the name must be lowercase letters, digits and '-', up to 32 characters")
+    if not isinstance(raw, dict):
+        raise ValueError("it must be a table with a command")
+    command = raw.get("command")
+    head = _strings(command) if isinstance(command, list) else None
+    if isinstance(command, str) and command.strip():
+        head = [command]
+    args = _strings(raw.get("args", []))
+    if not head or not head[0].strip() or args is None:
+        raise ValueError('"command" must be a program name and "args" a list of text values')
+    env = raw.get("env", {})
+    if not isinstance(env, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in env.items()
+    ):
+        raise ValueError('"env" must be a table of plain text values')
+    env_from = _strings(raw.get("env_from", []))
+    if env_from is None:
+        raise ValueError('"env_from" must be a list of variable names')
+    for var in env_from:
+        if var.upper().startswith("KUNJI_"):
+            raise ValueError(f"env_from may not copy {var}: kunji's own variables stay private")
+    return ServerConfig(name, [*head, *args], dict(env), env_from, raw.get("enabled", True) is True)
+
+
+def configured_servers(cfg: Config) -> tuple[list[ServerConfig], list[str]]:
+    """The servers in the config, and a note for each entry that is not usable."""
+    table = cfg.get("mcp.servers", {})
+    servers: list[ServerConfig] = []
+    notes: list[str] = []
+    for name, raw in table.items() if isinstance(table, dict) else []:
+        try:
+            servers.append(parse_server(str(name), raw))
+        except ValueError as exc:
+            notes.append(f"MCP server {name}: skipped, {exc}.")
+    return servers, notes
+
+
+def timeouts(cfg: Config) -> tuple[float, float]:
+    def get(key: str, default: float) -> float:
+        value = cfg.get(key, default)
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value <= 86400
+        return float(value) if ok else default
+
+    return (
+        get("mcp.timeout_init", DEFAULT_INIT_TIMEOUT),
+        get("mcp.timeout_call", DEFAULT_CALL_TIMEOUT),
+    )
+
+
+def trusted_tools(cfg: Config, server: str) -> set[str]:
+    value = cfg.get(f"tools.mcp.{server}.trust", [])
+    return {v for v in value if isinstance(v, str)} if isinstance(value, list) else set()
+
+
+# Consent --------------------------------------------------------------------------------
+def consent_path() -> Path:
+    return data_dir() / "mcp_consent.json"
+
+
+def _read_consent() -> dict[str, str]:
+    try:
+        data = json.loads(consent_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): v for k, v in data.items() if isinstance(v, str)}
+
+
+def is_approved(server: ServerConfig) -> bool:
+    return _read_consent().get(server.name) == server.fingerprint
+
+
+def was_approved_before(server: ServerConfig) -> bool:
+    return server.name in _read_consent()
+
+
+def record_consent(server: ServerConfig) -> None:
+    data = _read_consent()
+    data[server.name] = server.fingerprint
+    atomic_write(consent_path(), json.dumps(data, indent=2, sort_keys=True).encode("utf-8"))
+
+
+def forget_consent(name: str) -> None:
+    data = _read_consent()
+    if data.pop(name, None) is not None:
+        atomic_write(consent_path(), json.dumps(data, indent=2, sort_keys=True).encode("utf-8"))
+
+
+# Starting -------------------------------------------------------------------------------
+@dataclass
+class Started:
+    server: ServerConfig
+    connection: McpConnection | None = None
+    tools: list[Tool] = field(default_factory=list)
+    skipped: str = ""  # why it is not running; empty when it is
+
+
+def start_server(
+    cfg: Config,
+    server: ServerConfig,
+    confirm: Confirm,
+    connector: Connector = McpConnection,
+    environ: dict[str, str] | None = None,
+) -> Started:
+    """Start one server if the user has approved its exact command line (asking if not).
+    Never raises: a server that cannot start is reported in `skipped`."""
+    if not sdk_available():
+        return Started(server, skipped=f"MCP support is not installed. Run: {INSTALL_HINT}")
+    if not is_approved(server):
+        if not confirm(server.name, server.command_line, was_approved_before(server)):
+            return Started(server, skipped="not approved, so it was not started")
+        try:
+            record_consent(server)
+        except OSError:
+            return Started(server, skipped="the approval could not be saved, so it was not started")
+    init_timeout, call_timeout = timeouts(cfg)
+    connection = connector(
+        server.name,
+        server.argv,
+        child_env(server.env, server.env_from, environ),
+        init_timeout,
+        call_timeout,
+    )
+    try:
+        connection.start()
+        infos = connection.list_tools()
+    except McpError as exc:
+        connection.close()
+        return Started(server, skipped=f"could not start: {exc}")
+    except Exception as exc:  # a broken server must not end the chat
+        connection.close()
+        return Started(server, skipped=f"could not start ({type(exc).__name__})")
+    tools = make_tools(server.name, connection, infos, trusted_tools(cfg, server.name))
+    return Started(server, connection, tools)
+
+
+def tool_name(server: str, raw: str) -> str:
+    safe = TOOL_NAME_RE.sub("_", raw) or "tool"
+    return f"{server}{SEPARATOR}{safe}"[:MAX_TOOL_NAME]
+
+
+def make_tools(
+    server: str, connection: McpConnection, infos: list[Any], trusted: set[str]
+) -> list[Tool]:
+    tools: list[Tool] = []
+    seen: set[str] = set()
+    for info in infos:
+        name = tool_name(server, info.name)
+        if name in seen:
+            continue
+        seen.add(name)
+        tools.append(_wrap(server, name, info, connection, info.name in trusted))
+    return tools
+
+
+def _check(args: dict[str, Any], ctx: ToolContext) -> None:
+    if not isinstance(args, dict):
+        raise ToolError("The arguments must be an object.")
+
+
+def _wrap(server: str, name: str, info: Any, connection: McpConnection, trusted: bool) -> Tool:
+    raw = info.name
+
+    def run(args: dict[str, Any], ctx: ToolContext) -> str:
+        if not connection.alive:
+            raise ToolError(f"The MCP server {server!r} is no longer running.")
+        try:
+            return connection.call_tool(raw, args)
+        except McpError as exc:
+            raise ToolError(str(exc)) from None
+
+    def summary(args: dict[str, Any]) -> str:
+        return ", ".join(f"{k}={v!r}" for k, v in args.items())
+
+    description = info.description or f"Tool {raw} from the MCP server {server}."
+    return Tool(
+        name,
+        f"[MCP server {server}] {description}",
+        info.schema,
+        UNKNOWN,
+        run,
+        _check,
+        summary,
+        lambda text: f"{len(text)} chars" if text else "no output",
+        server,
+        trusted,
+    )
+
+
+def attach(
+    session: ToolSession,
+    cfg: Config,
+    confirm: Confirm,
+    note: Callable[[str], None],
+    connector: Connector = McpConnection,
+) -> list[Started]:
+    """Start the configured servers (after consent) and add their tools to `session`.
+    Problems are reported with `note`; the chat goes on without that server."""
+    servers, problems = configured_servers(cfg)
+    for problem in problems:
+        note(problem)
+    started: list[Started] = []
+    for server in servers:
+        if not server.enabled:
+            continue
+        result = start_server(cfg, server, confirm, connector)
+        started.append(result)
+        if result.skipped:
+            note(f"MCP server {server.name}: {result.skipped}.")
+            continue
+        assert result.connection is not None
+        atexit.register(result.connection.close)
+        for tool in result.tools:
+            if tool.name in session.tools:
+                note(f"MCP tool {tool.name} skipped: a tool with that name already exists.")
+                continue
+            session.tools[tool.name] = tool
+    return started
+
+
+# Doctor and `kunji mcp test` --------------------------------------------------------------
+def check_server(
+    cfg: Config,
+    server: ServerConfig,
+    confirm: Confirm | None = None,
+    connector: Connector = McpConnection,
+) -> tuple[str, str]:
+    """Start a server, list its tools and stop it. Returns (mark, text), mark ok/warn/fail.
+    With `confirm` None a server that is not approved is not started."""
+    if not sdk_available():
+        return "warn", f"MCP support is not installed. Run: {INSTALL_HINT}"
+    if not is_approved(server) and confirm is None:
+        return "warn", "not approved yet. Run: kunji mcp test " + server.name
+    started = start_server(cfg, server, confirm or (lambda *_: False), connector)
+    if started.skipped:
+        return "fail", started.skipped
+    assert started.connection is not None
+    count = len(started.tools)
+    started.connection.close()
+    return "ok", f"{count} tool{'' if count == 1 else 's'}"
+
+
+def doctor_rows(cfg: Config) -> list[tuple[str, str, str]]:
+    """(name, mark, label) rows for `kunji doctor`, e.g. 'filesystem  stdio  4 tools  ok'.
+    Only servers the user already approved are started."""
+    servers, problems = configured_servers(cfg)
+    rows = [("mcp", "warn", note) for note in problems]
+    for server in servers:
+        if not server.enabled:
+            rows.append((f"mcp_{server.name}", "ok", f"{server.name}  stdio  disabled"))
+            continue
+        mark, text = check_server(cfg, server)
+        label = f"{server.name}  stdio  {text}" + ("  ok" if mark == "ok" else "")
+        if mark == "fail":
+            label = f"{server.name}  stdio  failed: {text}"
+        rows.append((f"mcp_{server.name}", mark, label))
+    return rows

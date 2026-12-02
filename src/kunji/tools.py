@@ -26,6 +26,7 @@ READ = "read"
 WRITE = "write"
 NETWORK = "network"
 EXEC = "exec"
+UNKNOWN = "unknown"  # MCP tools: treated as write/network, so asked about every time
 
 MAX_RESULT_BYTES = 20_000  # one tool result sent to the model
 MAX_TOTAL_RESULT_BYTES = 200_000  # all tool results of one chat, like attachments.MAX_TOTAL_BYTES
@@ -63,6 +64,8 @@ class Tool:
     summary: Callable[[dict[str, Any]], str]
     # Short note for the step line, from the result text.
     note: Callable[[str], str] = lambda text: ""
+    server: str = ""  # the MCP server a tool comes from; empty for built-in tools
+    trusted: bool = False  # an MCP tool the user listed in tools.mcp.<server>.trust
 
     @property
     def spec(self) -> ToolSpec:
@@ -70,7 +73,7 @@ class Tool:
 
     @property
     def can_always_allow(self) -> bool:
-        return self.kind == READ
+        return self.kind == READ or self.trusted
 
 
 # Path rules -----------------------------------------------------------------------------
@@ -280,6 +283,7 @@ class ToolRun:
     note: str = ""
     arguments: dict[str, Any] = field(default_factory=dict)
     content: str = ""
+    server: str = ""
 
 
 class ToolSession:

@@ -28,6 +28,14 @@ with `read_file`, after you approve that call, is sent to your AI provider as pa
 like any other message, and saved in the chat file in `data/chats` (cut to 20 KB). Turn them off
 with `kunji config set tools.enabled false` (the default) and do not pass `--tools`.
 
+**MCP servers** (`kunji mcp`, optional `kunji[mcp]`) are programs you list yourself. Kunji starts
+one as a child process only after you approved its exact command line, talks to it over its
+standard input and output, and makes no network request for it. What the server does on its own
+(it may use the network) is up to that program. It receives only `PATH`, `HOME` and the variables
+you set in `env` or `env_from`, never your API keys. What a server returns is sent to your AI
+provider like any tool result, after you approved the call. The approval hash is kept in
+`data/mcp_consent.json`. Remove servers with `kunji mcp remove`.
+
 ## What stays on your machine
 
 - API keys — in your OS keychain.

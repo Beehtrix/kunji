@@ -243,7 +243,13 @@ def _run_calls(
     for call in calls:
         tool = session.tools.get(call.name)
         summary = describe_call(tool, call.name, call.arguments, session.secrets)
-        run = ToolRun(call.name, summary, "error", arguments=call.arguments)
+        run = ToolRun(
+            call.name,
+            summary,
+            "error",
+            arguments=call.arguments,
+            server=tool.server if tool else "",
+        )
         result = _one_call(call, tool, run, session, approve, stop)
         if run.status == "stopped":
             stop = True
