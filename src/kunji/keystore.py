@@ -193,9 +193,16 @@ def create_chat_key() -> bytes:
         return key
 
 
-def export_chat_key() -> str:
-    """The chat key as base64, for a backup. Raises KeyStoreError if there is none."""
-    key = get_chat_key()
+def export_chat_key(from_keychain: bool = False) -> str:
+    """The chat key as base64, for a backup. Raises KeyStoreError if there is none.
+
+    With from_keychain=True the key stored in the keychain is exported even when KUNJI_CHAT_KEY
+    holds a different one, which is the key to save before replacing the stored key."""
+    if from_keychain:
+        stored = _stored_chat_key()
+        key = _decode_chat_key(stored, "the keychain") if stored else None
+    else:
+        key = get_chat_key()
     if key is None:
         raise KeyStoreError(
             "There is no chat key.", hint="Turn on: kunji config set chat.encrypt true"
@@ -224,7 +231,8 @@ def import_chat_key(text: str, replace: bool = False) -> None:
             raise KeyStoreError(
                 "A different chat key is already in the keychain.",
                 hint="Chats encrypted under it would lock. Export it first (kunji history key "
-                "export), then repeat with --force to replace it.",
+                "export --from keychain; plain export gives KUNJI_CHAT_KEY if that is set), "
+                "then repeat with --force to replace it.",
             )
     try:
         keyring.set_password(KEYRING_SERVICE, CHAT_KEY_ACCOUNT, chatcrypto.encode_key(key))

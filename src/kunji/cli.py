@@ -1471,10 +1471,19 @@ history_app.add_typer(key_app, name="key")
 
 
 @key_app.command("export")
-def history_key_export() -> None:
+def history_key_export(
+    source: str = typer.Option(
+        "auto",
+        "--from",
+        help="auto: the key in use (KUNJI_CHAT_KEY wins). keychain: the stored key.",
+    ),
+) -> None:
     """Print the chat key so you can back it up. Anyone with it can read your encrypted chats."""
+    if source not in ("auto", "keychain"):
+        error(f"Unknown source '{source}'.", "Use --from keychain, or leave it out.")
+        raise typer.Exit(1)
     try:
-        text = keystore.export_chat_key()
+        text = keystore.export_chat_key(from_keychain=source == "keychain")
     except KeyStoreError as exc:
         error(str(exc), exc.hint)
         raise typer.Exit(1) from exc
