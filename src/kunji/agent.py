@@ -279,7 +279,8 @@ def _one_call(
 ) -> ToolResult:
     def fail(text: str, status: str, note: str = "") -> ToolResult:
         run.status, run.note = status, note
-        return ToolResult(call.id, text, is_error=True)
+        # Error text can echo a key too (a server's error, a bad argument): mask it like results.
+        return ToolResult(call.id, redact_text(text, session.secrets), is_error=True)
 
     if stopping:
         return fail(STOPPED_TEXT, "stopped", "not run")

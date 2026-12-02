@@ -1,7 +1,8 @@
 """A tiny MCP server over stdio for the tests (plain JSON-RPC lines, no SDK, no network).
 
 Usage: python mcp_stub.py [--marker FILE] [--exit-early]
-Tools: echo, env_names, hang, crash, fail.
+Tools: echo, env_names, hang, crash, fail, leak (an error echoing a key).
+With --pages, tools/list returns one tool per page, following the cursor.
 """
 
 import json
@@ -23,8 +24,11 @@ TOOLS = [
         "description": f"stub tool {name}",
         "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}},
     }
-    for name in ("echo", "env_names", "hang", "crash", "fail")
+    for name in ("echo", "env_names", "hang", "crash", "fail", "leak")
 ]
+
+
+LEAKED = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2"
 
 
 def reply(msg_id, result):
@@ -53,7 +57,15 @@ for line in sys.stdin:
             },
         )
     elif method == "tools/list":
-        reply(msg_id, {"tools": TOOLS})
+        if "--pages" in args:
+            cursor = (msg.get("params") or {}).get("cursor")
+            index = int(cursor) if cursor else 0
+            page = {"tools": [TOOLS[index]]}
+            if index + 1 < len(TOOLS):
+                page["nextCursor"] = str(index + 1)
+            reply(msg_id, page)
+        else:
+            reply(msg_id, {"tools": TOOLS})
     elif method == "tools/call":
         name = msg["params"]["name"]
         given = msg["params"].get("arguments") or {}
@@ -65,6 +77,8 @@ for line in sys.stdin:
             time.sleep(60)
         elif name == "crash":
             os._exit(3)
+        elif name == "leak":
+            reply(msg_id, text("bad credentials " + LEAKED, error=True))
         else:
             reply(msg_id, text("it broke", error=True))
     else:

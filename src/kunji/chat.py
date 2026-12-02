@@ -415,6 +415,13 @@ class ChatSession:
 
     # Main loop -----------------------------------------------------------------
     def run(self) -> None:
+        try:
+            self._run()
+        finally:
+            if self.tool_session is not None:
+                self.tool_session.close()  # MCP servers end with the chat, not the program
+
+    def _run(self) -> None:
         self.header()
         # A private chat keeps typed prompts in memory only: no history.txt, nothing on ↑.
         history = None if self.no_history else str(ensure_dir(data_dir()) / "history.txt")

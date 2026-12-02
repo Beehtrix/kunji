@@ -24,6 +24,9 @@ from kunji.keystore import redact
 INSTALL_HINT = 'pip install "kunji[mcp]"'
 DEFAULT_INIT_TIMEOUT = 30.0
 DEFAULT_CALL_TIMEOUT = 60.0
+MAX_TOOL_PAGES = 20  # pages of tools/list followed before the rest is ignored
+STDERR_TAIL_BYTES = 2048  # how much of a server's stderr is ever read back
+MAX_ERROR_CHARS = 2000  # a server-reported error is cut to this before it reaches the model
 
 # The only variables a server inherits from kunji's environment, besides what the user lists in
 # `env` and `env_from`. API keys (KUNJI_*_API_KEY) are never among them.
@@ -138,7 +141,8 @@ class McpConnection:
         if self._stderr is not None:
             try:
                 self._stderr.flush()
-                self._stderr.seek(0)
+                size = self._stderr.seek(0, os.SEEK_END)
+                self._stderr.seek(max(0, size - STDERR_TAIL_BYTES))
                 tail = " ".join(self._stderr.read()[-300:].split())
             except (OSError, ValueError):
                 tail = ""
@@ -215,15 +219,27 @@ class McpConnection:
     def list_tools(self) -> list[McpToolInfo]:
         """The server's tools. Fetched once; later calls return the same list."""
         if self._tools is None:
+            from mcp.types import PaginatedRequestParams
 
-            async def fetch() -> Any:
-                return await self._session.list_tools()
+            async def fetch(cursor: str | None) -> Any:
+                if cursor is None:
+                    return await self._session.list_tools()
+                return await self._session.list_tools(params=PaginatedRequestParams(cursor=cursor))
 
-            result = self._run(fetch, self.init_timeout)
-            self._tools = [
-                McpToolInfo(str(t.name), str(getattr(t, "description", None) or ""), _schema_of(t))
-                for t in getattr(result, "tools", [])
-            ]
+            tools: list[McpToolInfo] = []
+            cursor: str | None = None
+            for _ in range(MAX_TOOL_PAGES):
+                result = self._run(lambda c=cursor: fetch(c), self.init_timeout)
+                tools.extend(
+                    McpToolInfo(
+                        str(t.name), str(getattr(t, "description", None) or ""), _schema_of(t)
+                    )
+                    for t in getattr(result, "tools", [])
+                )
+                cursor = getattr(result, "next_cursor", None) or getattr(result, "nextCursor", None)
+                if not cursor:
+                    break
+            self._tools = tools
         return list(self._tools)
 
     def call_tool(self, name: str, args: dict[str, Any], timeout: float | None = None) -> str:
@@ -235,7 +251,7 @@ class McpConnection:
         result = self._run(call, timeout or self.call_timeout)
         text, is_error = _text_of(result)
         if is_error:
-            raise McpError(text or "The tool reported an error.")
+            raise McpError(text[:MAX_ERROR_CHARS] or "The tool reported an error.")
         return text
 
 

@@ -297,6 +297,7 @@ class ToolSession:
         self.result_bytes = 0
         self.last_runs: list[ToolRun] = []
         self.secrets: set[str] = set()  # API keys in use, masked in anything shown
+        self.closers: list[Callable[[], None]] = []  # run once when the chat ends (MCP servers)
 
     @classmethod
     def from_config(cls, cfg: Config) -> ToolSession:
@@ -305,6 +306,15 @@ class ToolSession:
         steps = cfg.get("tools.max_steps", DEFAULT_MAX_STEPS)
         valid = isinstance(steps, int) and not isinstance(steps, bool) and 1 <= steps <= 25
         return cls(chosen, make_context(cfg), steps if valid else DEFAULT_MAX_STEPS)
+
+    def close(self) -> None:
+        """Stop what the tools started. Safe to call more than once."""
+        closers, self.closers = self.closers, []
+        for closer in closers:
+            try:
+                closer()
+            except Exception:  # noqa: S110 (one stuck server must not keep the others running)
+                pass
 
     def specs(self) -> list[ToolSpec]:
         return [t.spec for t in self.tools.values()]

@@ -336,7 +336,8 @@ def attach(
             note(f"MCP server {server.name}: {result.skipped}.")
             continue
         assert result.connection is not None
-        atexit.register(result.connection.close)
+        session.closers.append(result.connection.close)  # the chat closes it when it ends
+        atexit.register(result.connection.close)  # fallback if the process is cut short
         for tool in result.tools:
             if tool.name in session.tools:
                 note(f"MCP tool {tool.name} skipped: a tool with that name already exists.")

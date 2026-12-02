@@ -113,6 +113,7 @@ def test_approved_server_starts_and_lists_namespaced_tools(tmp_path):
             "stub__hang",
             "stub__crash",
             "stub__fail",
+            "stub__leak",
         ]
         tool = started.tools[0]
         assert tool.kind == UNKNOWN and tool.server == "stub" and not tool.can_always_allow
@@ -484,7 +485,7 @@ def test_doctor_row_for_an_approved_server():
     cfg = server_cfg()
     server = parsed(cfg)
     mcp_tools.record_consent(server)
-    assert mcp_tools.doctor_rows(cfg) == [("mcp_stub", "ok", "stub  stdio  5 tools  ok")]
+    assert mcp_tools.doctor_rows(cfg) == [("mcp_stub", "ok", "stub  stdio  6 tools  ok")]
 
 
 @needs_sdk
@@ -542,4 +543,104 @@ def test_cli_test_approved_lists_tools():
     cfg.save()
     result = CliRunner().invoke(app, ["mcp", "test", "stub"], input="y\n")
     assert result.exit_code == 0, result.output
-    assert "stub  stdio  5 tools  ok" in result.output and "stub__echo" in result.output
+    assert "stub  stdio  6 tools  ok" in result.output and "stub__echo" in result.output
+
+
+# Review fixes -----------------------------------------------------------------------------
+@needs_sdk
+def test_tool_list_follows_pagination():
+    conn = McpConnection("stub", [sys.executable, STUB, "--pages"], {})
+    conn.start()
+    try:
+        names = [t.name for t in conn.list_tools()]
+    finally:
+        conn.close()
+    assert names == ["echo", "env_names", "hang", "crash", "fail", "leak"]
+
+
+@needs_sdk
+def test_pagination_stops_at_the_page_cap(monkeypatch):
+    monkeypatch.setattr("kunji.mcp_client.MAX_TOOL_PAGES", 2)
+    conn = McpConnection("stub", [sys.executable, STUB, "--pages"], {})
+    conn.start()
+    try:
+        assert [t.name for t in conn.list_tools()] == ["echo", "env_names"]
+    finally:
+        conn.close()
+
+
+@needs_sdk
+def test_server_error_text_is_masked_before_the_model_and_history_see_it():
+    cfg = server_cfg()
+    s = session()
+    started = mcp_tools.attach(s, cfg, lambda *a: True, lambda t: None)
+    try:
+        assert started and "stub__leak" in s.tools
+        messages = [Message("user", "go")]
+        server = Server(call_step(("c0", "stub__leak", {})), text_step("done"))
+        run_tool_turn(
+            Config.load(), BUILTIN["ollama"], "llama", messages, "", s, lambda r: Decision.ALLOW,
+            transport=server.transport,
+        )  # fmt: skip
+    finally:
+        s.close()
+    saved = [r.content for m in messages if m.results for r in m.results]
+    assert saved and all(TOKEN not in c for c in saved)
+    assert all(TOKEN not in str(body) for body in server.bodies)
+
+
+def test_error_text_from_any_failed_call_is_masked(fake):
+    cfg = server_cfg()
+    s = session()
+    mcp_tools.attach(s, cfg, lambda *a: True, lambda t: None, fake)
+    messages = [Message("user", "go")]
+    server = Server(call_step(("c0", "no such " + TOKEN, {})), text_step("done"))
+    run_tool_turn(
+        Config.load(), BUILTIN["ollama"], "llama", messages, "", s, lambda r: Decision.ALLOW,
+        transport=server.transport,
+    )  # fmt: skip
+    saved = [r.content for m in messages if m.results for r in m.results]
+    assert saved and all(TOKEN not in c for c in saved)
+
+
+def test_stderr_tail_reads_only_a_bounded_suffix():
+    import io
+
+    class Spy(io.StringIO):
+        remaining_at_read = -1
+
+        def read(self, size=-1):
+            self.remaining_at_read = len(self.getvalue()) - self.tell()
+            return super().read(size)
+
+    conn = McpConnection("stub", ["x"], {})
+    spy = Spy("noise\n" * 200_000 + "the real reason\n")
+    conn._stderr = spy
+    message = conn._with_stderr("failed")
+    assert "the real reason" in message
+    assert spy.remaining_at_read <= 4096
+
+
+def test_closing_the_tool_session_closes_its_servers(fake):
+    cfg = server_cfg()
+    s = session()
+    mcp_tools.attach(s, cfg, lambda *a: True, lambda t: None, fake)
+    conn = fake.made[0]
+    assert conn.alive
+    s.close()
+    assert not conn.alive
+    s.close()  # a second call is harmless
+
+
+def test_chat_session_closes_servers_when_it_ends(fake, monkeypatch):
+    from kunji.chat import ChatSession
+
+    cfg = server_cfg()
+    s = session()
+    mcp_tools.attach(s, cfg, lambda *a: True, lambda t: None, fake)
+    chat = object.__new__(ChatSession)
+    chat.tool_session = s
+    monkeypatch.setattr(ChatSession, "_run", lambda self: (_ for _ in ()).throw(RuntimeError("x")))
+    with pytest.raises(RuntimeError):
+        chat.run()
+    assert not fake.made[0].alive
