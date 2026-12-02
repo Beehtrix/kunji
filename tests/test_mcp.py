@@ -693,3 +693,11 @@ def test_colliding_tool_names_are_all_kept_and_dispatch_to_the_original(fake):
     # the same names whatever the listing order
     again = mcp_tools.make_tools("fs", conn, list(reversed(infos)), set())
     assert {t.name for t in again} == set(names)
+
+
+def test_secret_command_arguments_are_registered_for_redaction(fake):
+    token = "plain-bearer-credential-928674"
+    cfg = server_cfg("--token", token, "--api-key=other-credential-11223")
+    s = session()
+    mcp_tools.attach(s, cfg, lambda *a: True, lambda t: None, fake)
+    assert {token, "other-credential-11223"} <= s.secrets

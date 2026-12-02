@@ -39,7 +39,7 @@ from kunji.mcp_client import (
 from kunji.mcp_client import (
     sdk_available as sdk_available,
 )
-from kunji.tools import UNKNOWN, Tool, ToolContext, ToolError, ToolSession, redact_text
+from kunji.tools import KEY_SHAPES, UNKNOWN, Tool, ToolContext, ToolError, ToolSession, redact_text
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")  # no "_", so "server__tool" splits cleanly
 TOOL_NAME_RE = re.compile(r"[^A-Za-z0-9_-]")
@@ -112,6 +112,28 @@ def display_argv(argv: list[str], secrets: Iterable[str] = ()) -> list[str]:
                 continue
         out.append(redact_text(arg, secrets))
     return out
+
+
+def secret_args(argv: list[str]) -> set[str]:
+    """The argument text `display_argv` masks on its own: the value of a secret-named flag
+    and key-shaped text. Registered so a server that echoes one back is masked too."""
+    found: set[str] = set()
+    mask_next = False
+    for i, arg in enumerate(argv):
+        if mask_next:
+            mask_next = False
+            found.add(arg)
+            continue
+        if i > 0 and arg.startswith("-"):
+            flag, eq, value = arg.partition("=")
+            if _SECRET_FLAG.search(flag):
+                if eq:
+                    found.add(value)
+                else:
+                    mask_next = True
+                continue
+        found.update(m.group(0) for m in KEY_SHAPES.finditer(arg))
+    return found
 
 
 def fingerprint(
@@ -347,6 +369,7 @@ def _wrap(server: str, name: str, info: Any, connection: McpConnection, trusted:
 def _server_secrets(server: ServerConfig) -> set[str]:
     """The values this server was given, so they can be masked if it echoes them back."""
     values = set(server.env.values())
+    values.update(secret_args(server.argv))
     values.update(os.environ[name] for name in server.env_from if name in os.environ)
     return {v for v in values if v}
 

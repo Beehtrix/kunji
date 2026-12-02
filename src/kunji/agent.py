@@ -313,8 +313,9 @@ def _one_call(
             return fail(DENIED_TEXT, "denied", "denied")
     started = time.monotonic()
     try:
-        content = redact_text(
-            session.fit_result(tool.run(call.arguments, session.ctx)), session.secrets
+        # Mask first, then cut: a secret that straddles the cut must not leave a fragment.
+        content = session.fit_result(
+            redact_text(tool.run(call.arguments, session.ctx), session.secrets)
         )
     except ToolError as exc:
         run.elapsed = time.monotonic() - started

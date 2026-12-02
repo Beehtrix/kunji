@@ -339,7 +339,7 @@ class ToolSession:
         return text
 
 
-_KEY_SHAPES = re.compile(
+KEY_SHAPES = re.compile(
     r"\b(?:sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{30,}|"
     r"(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}|xox[abp]-[A-Za-z0-9-]{10,})"
 )
@@ -347,7 +347,7 @@ _KEY_SHAPES = re.compile(
 
 def redact_text(text: str, secrets: Iterable[str | None] = ()) -> str:
     """Mask the given secrets and anything shaped like an API key, for display."""
-    return _KEY_SHAPES.sub(lambda m: mask(m.group(0)), redact(text, *secrets))
+    return KEY_SHAPES.sub(lambda m: mask(m.group(0)), redact(text, *secrets))
 
 
 def describe_call(
