@@ -31,6 +31,7 @@ from kunji.config import (
     DEFAULTS,
     Config,
     ConfigError,
+    atomic_write,
     coerce,
     config_path,
     data_dir,
@@ -1010,6 +1011,86 @@ def prompts_remove(name: str = typer.Argument(..., help="Prompt name")) -> None:
         raise typer.Exit(1)
 
 
+@prompts_app.command("export")
+def prompts_export(
+    names: list[str] = typer.Argument(None, help="Prompts to export (default: all of yours)."),
+    output: str = typer.Option(None, "--output", "-o", help="Write to this file, not the screen."),
+) -> None:
+    """Print your prompts as TOML to share them. Redirect it: > my-prompts.toml"""
+    import tempfile
+
+    from kunji import prompts
+
+    try:
+        text = prompts.export_toml(names or [])
+    except prompts.PromptError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    if len(text.encode("utf-8")) > prompts.MAX_IMPORT_BYTES:
+        warn(
+            "That export is over 1 MB, so `kunji prompts import` will refuse it.",
+            "Export fewer prompts at a time: kunji prompts export <name> ...",
+        )
+    if output:
+        # Private (0600) like your prompt files, but leave the folder's permissions alone:
+        # it may be a shared project folder. Only a missing folder is created.
+        target = Path(output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".tmp-", suffix=target.suffix)
+        try:
+            with os.fdopen(fd, "wb") as fh:  # mkstemp creates the file as 0600
+                fh.write(text.encode("utf-8"))
+            os.replace(tmp, target)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
+        success(f"Exported to {output}")
+    else:
+        print(text, end="")
+
+
+@prompts_app.command("import")
+def prompts_import(
+    file: str = typer.Argument(..., help="A TOML file made by: kunji prompts export"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before replacing."),
+) -> None:
+    """Add prompts from a file. Nothing is imported unless every prompt is valid."""
+    from kunji import prompts
+
+    path = Path(file)
+    try:
+        incoming = prompts.parse_bundle(prompts.read_bundle_file(path))
+    except prompts.PromptError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    plan = prompts.plan_import(incoming)
+    labels = [
+        ("new", "Add"),
+        ("replace", "Replace (yours)"),
+        ("builtin", "Replace built-in"),
+        ("same", "Unchanged"),
+    ]
+    for key, label in labels:
+        if plan[key]:
+            console.print(f"{label}: " + ", ".join(f"@{n}" for n in plan[key]), markup=False)
+    if not (plan["new"] or plan["replace"] or plan["builtin"]):
+        hint("Nothing to import.")
+        return
+    if (plan["replace"] or plan["builtin"]) and not yes:
+        require_interactive("Confirmation", f"Use: kunji prompts import {file} --yes")
+        from kunji.ui.input import confirm
+
+        if not confirm("Replace the prompts above?", default=False):
+            raise typer.Exit(1)
+    count = 0
+    for key in ("new", "replace", "builtin"):
+        for name in plan[key]:
+            prompts.save(name, incoming[name].template, incoming[name].description)
+            count += 1
+    success(f"Imported {count} prompt{'s' if count != 1 else ''}")
+
+
 @prompts_app.command("path")
 def prompts_path() -> None:
     """Show the folder where your prompts are stored."""
@@ -1123,16 +1204,24 @@ def history_show(
 @history_app.command("export")
 def history_export(
     chat_id: str = typer.Argument(..., help="Chat id"),
-    output: str = typer.Option(None, "--output", "-o", help="File to write (default: <id>.md)"),
+    output: str = typer.Option(
+        None, "--output", "-o", help="File to write (default: kunji-chat-<id>.md or .json)"
+    ),
+    fmt: str = typer.Option("md", "--format", "-f", help="File format: 'md' or 'json'."),
 ) -> None:
-    """Save a chat as a markdown file."""
+    """Save a chat as a markdown or JSON file."""
     from pathlib import Path
 
     from kunji import history
 
+    fmt = fmt.strip().lower()
+    if fmt not in ("md", "json"):
+        error(f"Unknown --format value '{fmt}'.", "Use --format md or --format json.")
+        raise typer.Exit(2)
     record = history.find(chat_id)
-    path = Path(output or f"kunji-chat-{record.id}.md")
-    path.write_text(history.to_markdown(record, load_config()), encoding="utf-8")
+    path = Path(output or f"kunji-chat-{record.id}.{fmt}")
+    text = history.to_json(record) if fmt == "json" else history.to_markdown(record, load_config())
+    atomic_write(path, text.encode("utf-8"), create_dir=False)
     success(f"Exported to {path}")
 
 

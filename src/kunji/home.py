@@ -251,7 +251,7 @@ class Home:
         elif action == "show":
             self.run_safely(cli.history_show, record.id)
         elif action == "export":
-            self.run_safely(cli.history_export, record.id, None)
+            self.run_safely(cli.history_export, record.id, output=None, fmt="md")
         elif (
             action == "delete"
             and select("Delete this chat?", [choice("No", "no"), choice("Yes, delete it", "yes")])
