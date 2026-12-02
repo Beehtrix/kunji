@@ -128,8 +128,10 @@ jobs:
       - run: python -m pip install -e examples/kunji-provider-example
       - name: Not loaded until allowed
         run: |
-          kunji providers | grep -q "Example plugin" && exit 1
-          kunji doctor | grep -i "not allowed" || true
+          out=$(kunji providers)
+          if echo "$out" | grep -q "Example plugin"; then echo "plugin loaded before allow"; exit 1; fi
+          doc=$(kunji doctor || true)
+          echo "$doc" | grep -i "not allowed"
       - run: kunji config set plugins.allow example
       - name: Listed in kunji providers
         run: kunji providers | grep "Example plugin"

@@ -202,7 +202,7 @@ def test_same_major_with_minor_is_accepted(install):
 def test_not_a_plugin_object_is_skipped(install):
     install(FakeEP("echo", lambda: object()))
     st = only_status(cfg())
-    assert st.state == "incompatible"
+    assert st.state == "skipped" and "ProviderPlugin" in st.detail
 
 
 @pytest.mark.parametrize("pid", sorted(BUILTIN)[:2])
@@ -309,6 +309,46 @@ def test_provider_error_from_plugin_passes_through(install):
     with pytest.raises(ProviderError) as info:
         prov.list_models()
     assert (info.value.message, info.value.status, info.value.retry_after) == ("slow down", 429, 3)
+
+
+def test_provider_error_from_plugin_is_redacted(install):
+    class Leaky(EchoProvider):
+        def list_models(self):
+            raise ProviderError(f"bad key {SECRET}", status=401, hint=f"try {SECRET}")
+
+        def stream(self, model, messages, system="", max_tokens=4096):
+            raise ProviderError(f"bad key {SECRET}", status=401)
+            yield  # pragma: no cover
+
+    prov = _crash_provider(install, Leaky)
+    with pytest.raises(ProviderError) as info:
+        prov.list_models()
+    assert SECRET not in info.value.message and SECRET not in info.value.hint
+    assert info.value.status == 401
+    with pytest.raises(ProviderError) as info:
+        list(prov.stream("m", [Message("user", "hi")]))
+    assert SECRET not in info.value.message
+
+
+def test_provider_without_super_init_is_a_provider_error(install):
+    class NoInit(EchoProvider):
+        def __init__(self, *a, **k):
+            pass
+
+    install(FakeEP("echo", ok_factory(cls=NoInit)))
+    c = cfg()
+    with pytest.raises(ProviderError) as info:
+        make_provider(all_specs(c)["echo"], api_key=SECRET, transport=echo_transport(), cfg=c)
+    assert "plugin crashed" in info.value.message or "client" in info.value.message
+
+
+def test_plugin_factory_calling_sys_exit_is_failed(install):
+    def factory():
+        raise SystemExit(3)
+
+    install(FakeEP("echo", factory))
+    st = only_status(cfg())
+    assert st.state == "failed" and "plugin() raised" in st.detail
 
 
 # Cache and config ------------------------------------------------------------------

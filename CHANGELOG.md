@@ -12,7 +12,7 @@ All notable changes are listed here. The format follows
   `plugin`) and works with `kunji keys add`, chat, `ask` and `compare`. Plugins are off until you
   allow them, and `kunji config set plugins.enabled false` turns them all off. `kunji doctor`
   shows whether each one is loaded, not allowed or failed, and a plugin that crashes gives a
-  normal error. Write your own with `docs/PROVIDER_PLUGINS.md` and the example in
+  normal error, with your key removed from its text. Write your own with `docs/PROVIDER_PLUGINS.md` and the example in
   `examples/kunji-provider-example`.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,

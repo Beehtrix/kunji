@@ -101,6 +101,10 @@ they serve.
 - Discovery reads only the metadata of installed packages. Nothing loads from the current
   directory or from a config path.
 - A plugin cannot replace a built-in or custom provider id. It is skipped and `doctor` warns.
+- The allow list matches the entry point name only. If two installed packages register the same
+  name, both count as allowed, so check what is installed (`pip list`) before allowing a name.
+- A `ProviderError` raised by a plugin has your API key removed from its message and hint before
+  it is shown, but you should still call `redact()` yourself.
 - Install plugins only from authors you trust.
 
 ## When something goes wrong

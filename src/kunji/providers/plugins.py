@@ -173,24 +173,26 @@ def _discover(enabled: bool, allow: tuple[str, ...], reserved: tuple[str, ...]) 
             continue
         try:
             obj = factory()
-        except Exception as exc:  # noqa: BLE001
+        except BaseException as exc:  # noqa: BLE001 - includes SystemExit from plugin()
+            if isinstance(exc, KeyboardInterrupt):
+                raise
             statuses.append(PluginStatus(name, FAILED, f"plugin() raised {_reason(exc)}", version))
             continue
         try:
-            major = _major(getattr(obj, "api_version", None))
-            if major is None or major != API_VERSION:
-                got = getattr(obj, "api_version", None)
-                statuses.append(
-                    PluginStatus(
-                        name,
-                        INCOMPATIBLE,
-                        f"built for plugin API {got!r}, this kunji supports {API_VERSION}",
-                        version,
-                    )
-                )
-                continue
             problem = _check(obj)
             if problem is None:
+                major = _major(getattr(obj, "api_version", None))
+                if major is None or major != API_VERSION:
+                    got = getattr(obj, "api_version", None)
+                    statuses.append(
+                        PluginStatus(
+                            name,
+                            INCOMPATIBLE,
+                            f"built for plugin API {got!r}, this kunji supports {API_VERSION}",
+                            version,
+                        )
+                    )
+                    continue
                 spec_id = obj.spec.id
                 if spec_id in reserved:
                     problem = f"id '{spec_id}' is already a built-in or custom provider"
@@ -232,6 +234,12 @@ class GuardedProvider(Provider):
         self.client = inner.client
         self.proxy = inner.proxy
 
+    def _clean(self, exc: ProviderError) -> ProviderError:
+        """The plugin's error with the API key removed from its text; other fields are kept."""
+        exc.message = redact(exc.message, self.api_key)
+        exc.hint = redact(exc.hint, self.api_key)
+        return exc
+
     def _crash(self, exc: Exception) -> ProviderError:
         detail = redact(str(exc), self.api_key) or type(exc).__name__
         return ProviderError(
@@ -248,8 +256,8 @@ class GuardedProvider(Provider):
     def list_models(self) -> list[str]:
         try:
             return list(self._inner.list_models())
-        except ProviderError:
-            raise
+        except ProviderError as exc:
+            raise self._clean(exc) from None
         except Exception as exc:  # noqa: BLE001
             raise self._crash(exc) from None
 
@@ -262,8 +270,8 @@ class GuardedProvider(Provider):
     ) -> Iterator[StreamEvent]:
         try:
             yield from self._inner.stream(model, messages, system, max_tokens)
-        except ProviderError:
-            raise
+        except ProviderError as exc:
+            raise self._clean(exc) from None
         except Exception as exc:  # noqa: BLE001
             raise self._crash(exc) from None
 
@@ -272,12 +280,21 @@ def build_provider(plugin: ProviderPlugin, api_key: str | None, **kwargs: Any) -
     spec = plugin.spec
     try:
         inner = plugin.provider_class(spec, api_key, **kwargs)
-    except ProviderError:
+    except ProviderError as exc:
+        exc.message = redact(exc.message, api_key)
+        exc.hint = redact(exc.hint, api_key)
         raise
     except Exception as exc:  # noqa: BLE001
-        detail = redact(str(exc), api_key) or type(exc).__name__
-        raise ProviderError(
-            f"{spec.name} plugin crashed: {type(exc).__name__}: {detail}",
-            hint="This is a bug in the plugin. Check it with: kunji doctor",
-        ) from None
-    return GuardedProvider(inner, spec, api_key)
+        raise _setup_crash(spec, api_key, exc) from None
+    try:
+        return GuardedProvider(inner, spec, api_key)
+    except Exception as exc:  # noqa: BLE001 - e.g. a provider that skipped super().__init__()
+        raise _setup_crash(spec, api_key, exc) from None
+
+
+def _setup_crash(spec: ProviderSpec, api_key: str | None, exc: Exception) -> ProviderError:
+    detail = redact(str(exc), api_key) or type(exc).__name__
+    return ProviderError(
+        f"{spec.name} plugin crashed: {type(exc).__name__}: {detail}",
+        hint="This is a bug in the plugin. Check it with: kunji doctor",
+    )
