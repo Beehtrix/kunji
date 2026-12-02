@@ -156,6 +156,12 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- `/edit` no longer loses or blocks edits. Stopping the resent message before any answer arrives
+  now brings back your previous question and answer (they were left in the saved chat while the
+  edited question stayed on screen), and the edit is kept for `/edit`. A problem creating the
+  draft file, or Ctrl+C while the editor is open, now shows an error or "Edit cancelled." and
+  stays in the chat instead of ending it. After a failed resend, saving the kept draft without
+  changes now sends it.
 - `/retry` no longer loses your question and the previous answer when the new request fails (a
   rejected model, a network error) or is stopped by the daily budget. Your chat stays as it was.
 - Streamed answers no longer break when the text contains a Unicode line separator (such as U+2028
