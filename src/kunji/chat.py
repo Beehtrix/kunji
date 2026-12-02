@@ -16,7 +16,18 @@ from rich.cells import cell_len
 from rich.live import Live
 from rich.text import Text
 
-from kunji import attachments, checkin, editor, history, history_index, prompts, upgrade, usage
+from kunji import (
+    attachments,
+    chat_tools,
+    checkin,
+    editor,
+    history,
+    history_index,
+    prompts,
+    upgrade,
+    usage,
+)
+from kunji.agent import AgentResult
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
@@ -51,6 +62,8 @@ from kunji.ui.input import PROMPT_MESSAGE, SLASH_COMMANDS, chat_prompt
 
 
 def meta_line(result: TurnResult, cfg: Config) -> Text:
+    if isinstance(result, AgentResult) and result.steps > 1:
+        return chat_tools.meta_line(result, cfg)
     approx = "~" if result.usage.estimated else ""
     parts = [
         result.model,
@@ -222,6 +235,7 @@ class ChatSession:
         resume: history.ChatRecord | None = None,
         from_menu: bool = False,
         no_history: bool = False,
+        tools: bool = False,
     ):
         self.cfg = cfg
         self.from_menu = from_menu
@@ -232,11 +246,16 @@ class ChatSession:
         self.system = system
         self.record = resume
         self.resumed = resume is not None
-        self.messages: list[Message] = [
-            Message(m["role"], m["content"], m.get("meta"), saved_images(m))
-            for m in (resume.messages if resume else [])
-            if m.get("role") in ("user", "assistant") and (m.get("content") or m.get("images"))
-        ]
+        self.messages: list[Message] = chat_tools.repair(
+            [
+                msg
+                for m in (resume.messages if resume else [])
+                if (msg := chat_tools.load_message(m, saved_images(m)))
+            ]
+        )
+        self.tool_session = (
+            chat_tools.start(cfg) if tools or cfg.get("tools.enabled") is True else None
+        )
         self.pending: list[attachments.Attachment] = []
         self.no_history = no_history
         self.save_history = not no_history and bool(cfg.get("chat.history", True))
@@ -292,6 +311,8 @@ class ChatSession:
             pics = len(attachments.images_of(self.pending))
             if pics:
                 files += f" ({pics} image{'' if pics == 1 else 's'})"
+        if tools_text := chat_tools.toolbar_text(self):
+            files = f"{files}  {tools_text}" if files else tools_text
         if width is None:
             width = shutil.get_terminal_size().columns
         help_part = [(TOOLBAR_CLASS, "/help")]
@@ -545,13 +566,24 @@ class ChatSession:
             self.messages.append(Message("assistant", result.text, answer_meta(result)))
             self.console.print(Capped(answer(result.text)))
             self.save()
-        if result.usage.estimated or not result.usage.input_tokens:
+        if (
+            result.usage.estimated
+            or not result.usage.input_tokens
+            # The loop ended after tools ran (or a request failed): the last real count was for a
+            # request made before the newest messages, so it cannot stand for the history.
+            or (isinstance(result, AgentResult) and result.stopped)
+        ):
             self.known_tokens = None
         else:
             # Reasoning tokens are billed as output but are not kept in the history.
-            kept = result.usage.output_tokens - result.usage.reasoning_tokens
+            last = (
+                result.last_usage
+                if isinstance(result, AgentResult) and result.last_usage
+                else result.usage
+            )
+            kept = last.output_tokens - last.reasoning_tokens
             self.known_tokens = min(
-                result.usage.input_tokens + (max(0, kept) if result.text else 0), MAX_TOKENS
+                last.input_tokens + (max(0, kept) if result.text else 0), MAX_TOKENS
             )
             self.known_messages = len(self.messages)
             self.known_ref = result.ref
@@ -574,12 +606,14 @@ class ChatSession:
             if index:  # the first model was checked in send(); fallbacks may have smaller windows
                 self.warn_context(spec, model)
             try:
+                if self.tool_session is not None:
+                    return chat_tools.run_turn(self, spec, model, view)
                 with Live(view, console=self.console, refresh_per_second=12, transient=True):
                     result = stream_turn(
                         self.cfg,
                         spec,
                         model,
-                        self.messages,
+                        chat_tools.plain(self.messages, self.tool_session),
                         self.system,
                         on_text=lambda t, v=view: setattr(v, "text", v.text + t),
                         catalog=self.catalog,
@@ -611,6 +645,7 @@ class ChatSession:
                 "content": m.content,
                 **({"images": [i.to_ref() for i in m.images]} if m.images else {}),
                 **({"meta": m.meta} if m.meta else {}),
+                **chat_tools.saved_fields(m),
             }
             for m in self.messages
         ]
@@ -648,6 +683,7 @@ class ChatSession:
         "/file": "cmd_file",
         "/history": "cmd_history",
         "/prompts": "cmd_prompts",
+        "/tools": "cmd_tools",
     }
     EXIT_COMMANDS: tuple[str, ...] = ("/exit", "/quit", "/q")
 
@@ -813,22 +849,21 @@ class ChatSession:
             if using[0].needs_key and not key_for(using[0])[0]:
                 error(f"No API key for {using[0].name}", f"Add one: kunji keys add {using[0].id}")
                 return
-        old_answer = None
+        old_answer: list[Message] = []
         counts = (self.known_tokens, self.known_messages, self.known_ref)
-        if self.messages[-1].role == "assistant":
-            old_answer = self.messages.pop()
+        asked = chat_tools.last_question(self.messages)
+        if asked is not None and asked + 1 < len(self.messages):  # the answer, tool steps included
+            old_answer = self.messages[asked + 1 :]
+            del self.messages[asked + 1 :]
             self.forget_token_count()
-        if self.messages and self.messages[-1].role == "user":
-            sent = self.send(self.messages[-1].content, already_added=True, using=using)
-            if not sent and old_answer is not None:  # keep the old answer until a new one lands
-                self.messages.append(old_answer)
+        if asked is not None:
+            sent = self.send(self.messages[asked].content, already_added=True, using=using)
+            if not sent and old_answer:  # keep the old answer until a new one lands
+                self.messages.extend(old_answer)
                 self.known_tokens, self.known_messages, self.known_ref = counts
 
     def cmd_edit(self, _: str) -> None:
-        index = next(
-            (i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].role == "user"),
-            None,
-        )
+        index = chat_tools.last_question(self.messages)
         if index is None:
             hint("  Nothing to edit yet.")
             return
@@ -864,10 +899,7 @@ class ChatSession:
             hint("  Your edit is kept. Run /edit to reopen it.")
 
     def cmd_undo(self, _: str) -> None:
-        index = next(
-            (i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].role == "user"),
-            None,
-        )
+        index = chat_tools.last_question(self.messages)
         if index is None:
             hint("  Nothing to undo yet.")
             return
@@ -1023,6 +1055,9 @@ class ChatSession:
         )
         hint("  Continue one: exit, then kunji chat --resume <id>")
 
+    def cmd_tools(self, arg: str) -> None:
+        chat_tools.command(self, arg)
+
     def cmd_prompts(self, _: str) -> None:
         rows = [
             [f"@{p.name}", p.description, "built-in" if p.builtin else "yours"]
@@ -1050,6 +1085,8 @@ class ChatSession:
         path = Path(arg or f"kunji-chat-{stamp}.md").expanduser()
         lines = [f"# kunji chat · {self.ref} · {time.strftime('%Y-%m-%d %H:%M')}", ""]
         for m in self.messages:
+            if m.results is not None or (m.calls and not m.content):
+                continue  # tool steps are not part of the export
             lines += [f"## {'You' if m.role == 'user' else 'Assistant'}", "", m.content, ""]
             lines += [f"*[image: {i.name}, {i.media_type}]*" for i in m.images]
             lines += [""] if m.images else []

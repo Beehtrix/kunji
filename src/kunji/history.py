@@ -37,6 +37,9 @@ class ChatRecord:
     # "output_tokens", "estimated", "cost_usd", "elapsed"}. Old chats have no "meta".
     # A user message with images also has "images": [{"name", "media_type", "size", "sha256"}]:
     # a reference only, never the image data. Old chats have no "images".
+    # With tools, an answer may have "calls": [{"id", "name", "arguments"}] and the next message
+    # (role "user", empty content) "results": [{"call_id", "content", "is_error"}]. Results are
+    # saved as sent, already cut to the size limit. Old chats have neither.
     messages: list[dict] = field(default_factory=list)
     # Set on a chat made by /branch: the id of the chat it was copied from, and how many of that
     # chat's messages it started with. Old chats have neither.
@@ -45,7 +48,7 @@ class ChatRecord:
 
     @property
     def turns(self) -> int:
-        return sum(1 for m in self.messages if m.get("role") == "user")
+        return sum(1 for m in self.messages if m.get("role") == "user" and "results" not in m)
 
 
 def chats_dir() -> Path:
@@ -446,6 +449,8 @@ def to_markdown(record: ChatRecord, cfg: Config | None = None) -> str:
     stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(record.created))
     lines = [f"# {record.title}", "", f"{record.model} · {stamp} · id {record.id}", ""]
     for m in record.messages:
+        if "results" in m or (m.get("calls") and not m.get("content")):
+            continue  # tool steps stay in the chat file, not in the export
         who = "You" if m.get("role") == "user" else "Assistant"
         lines += [f"## {who}", "", str(m.get("content", "")), ""]
         if note := image_note(m):

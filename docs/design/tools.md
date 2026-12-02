@@ -1,6 +1,7 @@
 # Tool calling and MCP: design
 
-Proposal from issue #61. Open questions were answered with the proposal defaults.
+Proposal from issue #61. Open questions were answered with the proposal defaults. Part 2 (tool loop, approval, built-in
+tools, history) is implemented as described below; tool results are saved, cut to the size sent.
 
 Design proposal for tool calling and MCP, since the issue asks for one before code. I read `providers/base.py`, `providers/openai_compat.py`, `providers/anthropic.py`, `engine.py`, `chat.py`, `attachments.py`, `config.py`, `cli.py` and `ui/components.py` at current main.
 

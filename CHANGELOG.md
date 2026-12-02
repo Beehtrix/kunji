@@ -7,6 +7,14 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Tools in chat (`kunji chat --tools`).** The model can read files with `read_file` and
+  `list_dir`, one provider request per step, each with its own usage row and budget check. Every
+  call asks first (Allow once, Always allow this session for read-only tools, Deny, Stop); there is
+  no way to auto-approve. Paths are limited to `tools.roots`, and `.env*`, keys and kunji's own
+  folders are never read. New: `/tools`, `/tools show`, `tools.*` settings (`tools.max_steps`
+  defaults to 8, at most 25), a `tools: N` toolbar entry and a step summary on the answer
+  (`3 steps · 14.2k in / 0.9k out · $0.0123`). Saved chats keep tool calls and results so
+  `--resume` continues them. Part of #61.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.

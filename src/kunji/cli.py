@@ -265,6 +265,15 @@ def resolve_system(system: str | None, system_file: str | None) -> str | None:
     return text
 
 
+ToolsOption = Annotated[
+    bool,
+    typer.Option(
+        "--tools",
+        help="Let the model read files here (read_file, list_dir). Each call asks you first.",
+    ),
+]
+
+
 @app.command()
 def chat(
     model: str = typer.Option(None, "--model", "-m", help="provider:model, e.g. openai:gpt-4o"),
@@ -275,6 +284,7 @@ def chat(
         False, "--no-history", help="Don't save this chat (overrides chat.history)."
     ),
     system_file: SystemFileOption = None,
+    tools: ToolsOption = False,
 ) -> None:
     """Interactive chat with streaming answers, /commands and a live cost meter."""
     from kunji import history
@@ -294,7 +304,7 @@ def chat(
         raise typer.Exit()
     require_interactive("Chat", 'For scripts use: kunji ask "your question"')
     _auto_prune(cfg, keep=[record.id] if record else [])
-    ChatSession(cfg, model, system, resume=record, no_history=no_history).run()
+    ChatSession(cfg, model, system, resume=record, no_history=no_history, tools=tools).run()
 
 
 def _auto_prune(cfg: Config, keep: list[str] | None = None) -> None:
@@ -1255,6 +1265,8 @@ def history_show(
             )
         )
     for m in record.messages:
+        if "results" in m or (m.get("calls") and not m.get("content")):
+            continue  # tool steps (see `history export` for the raw file)
         if m.get("role") == "user":
             console.print(Capped(Text.assemble(("› ", "k.accent"), str(m.get("content", "")))))
             if note := history.image_note(m):

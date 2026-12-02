@@ -412,6 +412,97 @@ class Steps:
         self._finish(label, ok=False, note=note)
 
 
+def _middle(text: str, room: int) -> str:
+    """Fit `text` into `room` cells, replacing the middle with an ellipsis."""
+    if cell_len(text) <= room:
+        return text
+    if room <= 1:
+        return "…"[:room]
+    head = (room - 1) // 2
+    tail = room - 1 - head
+    start = text[:head]
+    while cell_len(start) > head:
+        start = start[:-1]
+    end = text[len(text) - tail :] if tail else ""
+    while end and cell_len(end) > tail:
+        end = end[1:]
+    return f"{start}…{end}"
+
+
+class ToolStep:
+    """One tool call of a chat turn, as a single line that always fits the width:
+
+        ▸ read_file  src/kunji/cli.py          0.0s  18.4 KB
+        ✗ read_file  .env                      denied
+
+    `status` is "ok", or one of "error", "denied", "rejected", "stopped". When the line is too
+    wide the server tag goes first, then the time, then the note; the name stays and the target
+    is shortened in the middle.
+    """
+
+    MIN_TARGET = 8
+
+    def __init__(
+        self,
+        name: str,
+        target: str,
+        status: str = "ok",
+        elapsed: float = 0.0,
+        note: str = "",
+        server: str = "",
+    ):
+        self.name = name
+        self.target = " ".join(target.split())
+        self.status = status
+        self.elapsed = elapsed
+        self.note = note
+        self.server = server
+
+    def _right_options(self) -> list[str]:
+        if self.status in ("denied", "rejected", "stopped"):
+            word = self.note or self.status
+            return [f"{word}  [{self.server}]" if self.server else word, word]
+        time_text = fmt_elapsed(self.elapsed)
+        full = [time_text] + ([self.note] if self.note else [])
+        tag = f"[{self.server}]" if self.server else ""
+        return [
+            "  ".join([*full, tag] if tag else full),
+            "  ".join(full),
+            self.note,
+            "",
+        ]
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        width = fit(options)
+        ok = self.status == "ok"
+        mark_style = "k.ok" if ok else ("k.warn" if self.status == "stopped" else "k.err")
+        left = f"{'▸' if ok else '✗'} {self.name}"
+        target = self.target
+        right = ""
+        for option in self._right_options():
+            used = cell_len(left) + (2 + min(cell_len(target), self.MIN_TARGET) if target else 0)
+            used += 2 + cell_len(option) if option else 0
+            if used <= width:
+                right = option
+                break
+        room = width - cell_len(left) - (2 + cell_len(right) if right else 0) - 2
+        text = Text(no_wrap=True, overflow="ellipsis")
+        text.append(left[:2], style=mark_style)
+        text.append(left[2:], style="bold")
+        if target and room >= 1:
+            shown = _middle(target, room)
+            text.append("  " + shown)
+        else:
+            shown = ""
+        if right:
+            used = cell_len(left) + (2 + cell_len(shown) if shown else 0)
+            gap = max(2, width - used - cell_len(right))
+            text.append(" " * gap)
+            text.append(right, style="k.dim" if ok else mark_style)
+        text.truncate(width, overflow="ellipsis")
+        yield text
+
+
 def _short(exc: Exception, limit: int = 90) -> str:
     text = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
     return text if len(text) <= limit else text[: limit - 1] + "…"
