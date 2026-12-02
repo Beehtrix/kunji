@@ -30,6 +30,13 @@ DEFAULTS: dict[str, Any] = {
         "language": "en",
         "motion": True,
     },
+    "tools": {
+        "enabled": False,
+        "max_steps": 8,
+        "roots": ["."],
+        "builtin": ["read_file", "list_dir"],
+        "allow_paths": [],
+    },
     "budget": {"daily": {}},
     "updates": {"check": True},
     "network": {"catalog": True, "max_retry_wait": 10, "timeout": 180, "connect_timeout": 10},
@@ -170,6 +177,8 @@ def validate_setting(key: str, value: Any) -> None:
             f"chat.keep_days must be a whole number of days, 0 or more (got {value!r}). "
             "Use 0 to turn automatic pruning off."
         )
+    if key.startswith("tools."):
+        _validate_tools_setting(key, value)
     if key == "display.motion" and not isinstance(value, bool):
         raise ConfigError(f"display.motion must be true or false (got {value!r}).")
     if key in TIMEOUT_KEYS and _positive_seconds(value) is None:
@@ -206,6 +215,38 @@ def validate_setting(key: str, value: Any) -> None:
             raise ConfigError(
                 f"{key} must end in a price field: {', '.join(sorted(PRICE_FIELDS))} "
                 "(e.g. pricing.openai:gpt-4.1.input)."
+            )
+
+
+MAX_TOOL_STEPS = 25
+BUILTIN_TOOL_NAMES = ("read_file", "list_dir")
+
+
+def _validate_tools_setting(key: str, value: Any) -> None:
+    name = key[len("tools.") :]
+    if name == "enabled" and not isinstance(value, bool):
+        raise ConfigError(f"tools.enabled must be true or false (got {value!r}).")
+    if name == "max_steps" and (
+        isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_TOOL_STEPS
+    ):
+        raise ConfigError(
+            f"tools.max_steps must be a whole number from 1 to {MAX_TOOL_STEPS} (got {value!r})."
+        )
+    is_list = name in ("roots", "allow_paths", "builtin")
+    if is_list and (
+        not isinstance(value, list) or not all(isinstance(v, str) and v for v in value)
+    ):
+        raise ConfigError(
+            f'tools.{name} must be a list of text values, e.g. ["."] (got {value!r}).'
+        )
+    if name == "roots" and not value:
+        raise ConfigError('tools.roots needs at least one folder, e.g. ["."].')
+    if name == "builtin":
+        unknown = [v for v in value if v not in BUILTIN_TOOL_NAMES]
+        if unknown:
+            raise ConfigError(
+                f"tools.builtin: unknown tool {unknown[0]!r}. Choose from "
+                f"{', '.join(BUILTIN_TOOL_NAMES)}."
             )
 
 

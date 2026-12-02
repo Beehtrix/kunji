@@ -166,7 +166,12 @@ class Message:
         return "\n".join([self.content, *notes]) if self.content else "\n".join(notes)
 
     def estimated_tokens(self) -> int:
-        return estimate_tokens(self.wire_text()) + IMAGE_TOKEN_ESTIMATE * len(self.sent_images())
+        tokens = estimate_tokens(self.wire_text()) + IMAGE_TOKEN_ESTIMATE * len(self.sent_images())
+        for call in self.calls or []:
+            tokens += estimate_tokens(call.name + json.dumps(call.arguments, default=str))
+        for result in self.results or []:
+            tokens += estimate_tokens(result.content)
+        return tokens
 
 
 @dataclass

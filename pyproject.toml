@@ -77,13 +77,27 @@ ignore = ["S101", "S603", "S607", "B008", "SIM105"]
 # to `files`) as it is cleaned up.
 [tool.mypy]
 python_version = "3.11"
-files = ["src/kunji/providers", "src/kunji/ui"]
+files = [
+    "src/kunji/providers",
+    "src/kunji/ui",
+    "src/kunji/agent.py",
+    "src/kunji/tools.py",
+    "src/kunji/chat_tools.py",
+]
 follow_imports = "silent"
 warn_redundant_casts = true
 
 # Equivalent of `strict = true`, which mypy does not accept per module.
 [[tool.mypy.overrides]]
-module = ["kunji.providers", "kunji.providers.*", "kunji.ui", "kunji.ui.*"]
+module = [
+    "kunji.providers",
+    "kunji.providers.*",
+    "kunji.ui",
+    "kunji.ui.*",
+    "kunji.agent",
+    "kunji.tools",
+    "kunji.chat_tools",
+]
 disallow_any_generics = true
 disallow_subclassing_any = true
 disallow_untyped_calls = true

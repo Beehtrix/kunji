@@ -27,6 +27,7 @@ SLASH_COMMANDS: dict[str, str] = {
     "/tokens": "Size of this conversation and what the next message costs to send",
     "/file": "Attach a text file to your next message (/file clear to remove)",
     "/prompts": "List saved prompts; use one with @name <text>",
+    "/tools": "Tools the model can use in this chat (/tools show: last calls)",
     "/history": "Recent saved chats (/history <text> to search)",
     "/retry": "Regenerate the last answer (/retry openai:gpt-4o: once with that model)",
     "/edit": "Edit your last message in $EDITOR and resend it",

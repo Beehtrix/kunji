@@ -23,6 +23,11 @@ Don't want that? Install with `pip install kunji` instead.
 Kunji never sends API keys, prompts, answers, file contents or usage history to any kunji
 server.
 
+**Tools** (`kunji chat --tools`) make no network requests of their own. A file the model reads
+with `read_file`, after you approve that call, is sent to your AI provider as part of the chat,
+like any other message, and saved in the chat file in `data/chats` (cut to 20 KB). Turn them off
+with `kunji config set tools.enabled false` (the default) and do not pass `--tools`.
+
 ## What stays on your machine
 
 - API keys — in your OS keychain.

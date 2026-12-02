@@ -157,6 +157,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `/file path` | Attach a text file or an image (PNG/JPEG/WebP/GIF) to your next message (tab completes paths) |
 | `@name text` | Use a saved prompt, e.g. `@explain this error` |
 | `/prompts` · `/history` | List saved prompts · recent chats |
+| `/tools` · `/tools show` | Tools the model may use in this chat (started with `kunji chat --tools`) · the last calls, with arguments and results |
 | `/system …` | Set the system prompt |
 | `/retry [provider:model]` · `/new` / `/clear` · `/save [file]` | Regenerate (optionally with another model, once) · new conversation · export markdown |
 | `/edit` | Edit your last message in `$VISUAL` / `$EDITOR` and resend it |
@@ -192,6 +193,38 @@ Any OpenAI-compatible server (LM Studio, vLLM, LiteLLM proxy…):
 
 ```bash
 kunji providers add lmstudio --base-url http://localhost:1234/v1 --no-key
+```
+
+## Tools (let the model read files)
+
+`kunji chat --tools` (or `kunji config set tools.enabled true`) lets the model call two built-in
+read-only tools: `read_file` and `list_dir`. Nothing runs without your say-so. Before each call
+kunji shows the tool and its arguments and asks:
+
+- **Allow once**, **Always allow `<tool>` this session** (read-only tools only, kept in memory),
+- **Deny** (the default; the model is told "The user denied this call"), or
+- **Stop** (also Esc, Ctrl+C and end of input).
+
+There is no flag, setting or environment variable that approves calls for you.
+Tools only see the folder you started kunji in (`tools.roots`). Even when you approve, kunji
+refuses, without asking, paths outside those folders (symlinks are followed first) and private
+files: `.env*`, `*.pem`, `id_rsa*`, `.git/config`, `~/.ssh`, `~/.aws`, `~/.gnupg` and kunji's own
+config and data folders. List a path in `tools.allow_paths` to lift that deny list for it.
+
+Each step is a separate request to your provider with the whole conversation, tool results
+included, so cost grows with every step. Each step is its own line in `kunji usage`; the daily
+budget is checked before every step; `tools.max_steps` (default 8, at most 25) stops a runaway
+loop and asks whether to continue. A result is cut at 20 KB, and a chat's results at 200 KB.
+
+**Prompt injection.** A file the model reads can contain text that tries to steer it. Kunji
+cannot prevent that. It limits the damage: the built-in tools only read, tool output is sent
+as tool results (not as messages from you), and anything that writes or uses the network would
+need its own approval every time. Only approve reads of files you would be happy to send to the
+provider, because the contents go to it.
+
+```bash
+kunji config set tools.roots '["."]'          # folders the tools may read
+kunji config set tools.max_steps 8            # model requests per message (1-25)
 ```
 
 ## Security and privacy
