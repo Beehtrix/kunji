@@ -869,6 +869,8 @@ def providers_list(ctx: typer.Context) -> None:
         )
         if spec.custom:
             kind = "custom"
+        elif spec.kind == "plugin":
+            kind = "plugin"
         key, _ = key_for(spec)
         state = "LOCAL" if not spec.needs_key else ("KEY SET" if key else "—")
         rows.append(
@@ -1845,6 +1847,43 @@ class DoctorCheck:
     json_detail: str | None = None  # replaces detail in --json (e.g. versions the label shows)
 
 
+def _plugin_checks(cfg: Config) -> list[DoctorCheck]:
+    from kunji.providers import plugins as plugin_mod
+
+    statuses = plugin_mod.load_plugins(cfg)
+    if not statuses:
+        return [DoctorCheck("plugins", "Plugins: none installed", "ok", json_detail="none")]
+    checks = []
+    for st in statuses:
+        label = f"{st.name} {st.version}".strip()
+        if st.state == plugin_mod.LOADED:
+            checks.append(DoctorCheck("plugin", f"Plugin {label} loaded", "ok", json_detail=label))
+        elif st.state == plugin_mod.DISABLED:
+            checks.append(DoctorCheck("plugins", "Plugins are disabled", "ok", st.detail))
+        elif st.state == plugin_mod.NOT_ALLOWED:
+            checks.append(
+                DoctorCheck(
+                    "plugin",
+                    f"Plugin {label} not allowed",
+                    "ok",
+                    f"not loaded; to allow it: {st.detail}",
+                    json_detail=f"{label} not allowed",
+                )
+            )
+        else:
+            checks.append(
+                DoctorCheck(
+                    "plugin",
+                    f"Plugin {label} {st.state}",
+                    "warn",
+                    st.detail,
+                    mark="warn",
+                    json_detail=_private(f"{label} {st.state}: {st.detail}"),
+                )
+            )
+    return checks
+
+
 def _doctor_checks(
     cfg: Config,
     on_start: Callable[[str], None] | None = None,
@@ -1939,6 +1978,8 @@ def _doctor_checks(
                 "providers", "No providers yet", "warn", None, "run: kunji keys add", mark="warn"
             )
         )
+    for check in _plugin_checks(cfg):
+        add(check)
     if problem := cfg.proxy_problem():
         add(
             DoctorCheck(
