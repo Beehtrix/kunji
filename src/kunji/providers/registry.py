@@ -132,6 +132,14 @@ BUILTIN: dict[str, ProviderSpec] = {
             key_url="https://app.fireworks.ai/settings/users/api-keys",
         ),
         ProviderSpec(
+            "huggingface",
+            "Hugging Face",
+            "openai",
+            "https://router.huggingface.co/v1",
+            env_vars=("HF_TOKEN",),
+            key_url="https://huggingface.co/settings/tokens",
+        ),
+        ProviderSpec(
             "ollama",
             "Ollama (local)",
             "openai",
@@ -143,6 +151,7 @@ BUILTIN: dict[str, ProviderSpec] = {
 }
 
 _ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+_ALIAS_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 
 
 def valid_provider_id(value: str) -> bool:
@@ -184,6 +193,9 @@ def get_spec(cfg: Config, provider_id: str) -> ProviderSpec:
     specs = all_specs(cfg)
     if provider_id not in specs:
         known = ", ".join(sorted(specs))
+        aliases = cfg.get("aliases")
+        if isinstance(aliases, dict) and aliases:
+            known += f". Aliases: {', '.join(sorted(map(str, aliases)))}"
         raise ProviderError(f"Unknown provider '{provider_id}'.", hint=f"Known providers: {known}")
     return specs[provider_id]
 
@@ -196,6 +208,39 @@ def parse_ref(ref: str) -> tuple[str, str]:
     return provider.strip(), model.strip()
 
 
+def valid_alias_name(value: str) -> bool:
+    return bool(_ALIAS_RE.fullmatch(value))
+
+
+def valid_alias_target(value: object) -> bool:
+    """An alias points at a full provider:model; never at another alias."""
+    if not isinstance(value, str):
+        return False
+    provider, model = parse_ref(value)
+    return bool(provider and model and ":" in value)
+
+
+def expand_alias(cfg: Config, ref: str) -> str:
+    """Turn an alias from [aliases] into its provider:model; anything else comes back as given.
+
+    A ref with ':' is never an alias, and a provider id always beats an alias of the same name.
+    Aliases are one level deep: a target must be a full provider:model.
+    """
+    ref = ref.strip()
+    if not ref or ":" in ref:
+        return ref
+    aliases = cfg.get("aliases")
+    if not isinstance(aliases, dict) or ref not in aliases or ref in all_specs(cfg):
+        return ref
+    target = aliases[ref]
+    if not valid_alias_target(target):
+        raise ProviderError(
+            f"Alias '{ref}' must point to a provider:model (got {target!r}).",
+            hint=f"Fix it: kunji config set aliases.{ref} provider:model",
+        )
+    return str(target).strip()
+
+
 def resolve_ref(cfg: Config, ref: str | None) -> tuple[ProviderSpec, str]:
     ref = (ref or "").strip() or str(cfg.get("default_model") or "").strip()
     if not ref:
@@ -203,6 +248,7 @@ def resolve_ref(cfg: Config, ref: str | None) -> tuple[ProviderSpec, str]:
             "No model selected yet.",
             hint="Add a provider first: kunji keys add",
         )
+    ref = expand_alias(cfg, ref)
     provider_id, model = parse_ref(ref)
     spec = get_spec(cfg, provider_id)
     if not model:

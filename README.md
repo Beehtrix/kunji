@@ -32,7 +32,7 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
 ## Why kunji
 
 - **One tool, every provider.** OpenAI, Anthropic, Google Gemini, Groq, OpenRouter,
-  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Cerebras, Fireworks AI, Ollama (local), plus any OpenAI-compatible
+  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Cerebras, Fireworks AI, Hugging Face, Ollama (local), plus any OpenAI-compatible
   server.
 - **Switch models mid-conversation** with `/model` — the conversation carries over.
 - **Live cost meter.** Every reply shows tokens and cost. `/cost` and `kunji usage`
@@ -132,7 +132,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `kunji ask "…"` | One-shot answer. Reads piped input. `-f file` to attach, `--system-file` for a system prompt from a file, `--raw` for scripts |
 | `kunji @name "…"` | Run a saved prompt, e.g. `kunji @commit`, `git diff \| kunji @review` |
 | `kunji prompts` | List prompts; `add`, `edit`, `show`, `remove` your own |
-| `kunji history` | Saved chats; `search`, `show`, `export`, `delete` |
+| `kunji history` | Saved chats; `search`, `show`, `export` (Markdown, or `--format json`), `delete` |
 | `kunji compare "…" -m a -m b` | Same prompt to several models, side by side |
 | `kunji keys add [provider]` | Add or replace a key (verified, then saved to the keychain) |
 | `kunji keys list` / `test` / `remove` | Manage keys (always masked); `keys list --json` for scripts |
@@ -157,11 +157,14 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `@name text` | Use a saved prompt, e.g. `@explain this error` |
 | `/prompts` · `/history` | List saved prompts · recent chats |
 | `/system …` | Set the system prompt |
-| `/retry` · `/new` / `/clear` · `/save [file]` | Regenerate · new conversation · export markdown |
+| `/retry [provider:model]` · `/new` / `/clear` · `/save [file]` | Regenerate (optionally with another model, once) · new conversation · export markdown |
 | `/edit` | Edit your last message in `$VISUAL` / `$EDITOR` and resend it |
+| `/undo` | Remove your last question and its answer (repeat to go back further); spent cost is not refunded |
+| `/branch` | Save this chat and continue in a new copy; `kunji history show <id>` shows where it came from |
 | `/copy` | Copy the latest assistant response to the clipboard |
 | `/exit` · `/quit` · `/q` | Leave the chat |
 | `enter` · `alt+enter` / `ctrl+j` | Send · new line |
+| `ctrl+r` | Search earlier messages (Enter puts the match in the input) |
 | `ctrl+c` · `ctrl+d` | Stop the reply · quit |
 
 ## Providers
@@ -180,6 +183,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `deepinfra` | DeepInfra | `DEEPINFRA_API_KEY` |
 | `cerebras` | Cerebras | `CEREBRAS_API_KEY` |
 | `fireworks` | Fireworks AI | `FIREWORKS_API_KEY` |
+| `huggingface` | Hugging Face | `HF_TOKEN` |
 | `perplexity` | Perplexity | `PERPLEXITY_API_KEY` |
 | `ollama` | Ollama (local) | none |
 

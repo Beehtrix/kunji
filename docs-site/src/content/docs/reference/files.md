@@ -24,10 +24,11 @@ inside it).
 | --- | --- | --- |
 | `config.toml` | Settings | Your settings (no keys) |
 | `prompts/*.md` | Settings | Your saved prompts |
-| `chats/*.json` | Data | Saved chats, one file each, with the model, tokens, cost and time of each answer |
+| `chats/*.json` | Data | Saved chats, one file each, with the model, tokens, cost and time of each answer. A chat made with `/branch` also records the chat it was copied from (`parent_id`) and how many messages it started with (`branch_at`) |
 | `usage.jsonl` | Data | Tokens and cost of every request |
 | `history.txt` | Data | Messages you typed, for ↑ in chats |
 | `install_id` | Data | A random id (not linked to you or your hardware) |
+| `history-index.sqlite3` | Cache | Search index of your saved chats (a copy of their text); rebuilt automatically, or with `kunji history reindex` |
 | `*_prices.json`, `models_*.json`, `update.json` | Cache | Price lists, model lists, version check; safe to delete |
 
 **API keys are not in any of these files.** They're in your OS keychain (Windows Credential
