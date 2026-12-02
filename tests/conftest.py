@@ -1,3 +1,10 @@
+import os
+
+# Tests must never reach the real OS keychain (macOS Keychain, Windows Credential Manager, Secret
+# Service). Selecting the "fail" backend before keyring is imported means that even code that runs
+# outside the per-test in-memory keyring below (collection, import time) cannot read or write it.
+os.environ.setdefault("PYTHON_KEYRING_BACKEND", "keyring.backends.fail.Keyring")
+
 import keyring
 import pytest
 from keyring.backend import KeyringBackend

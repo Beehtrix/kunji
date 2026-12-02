@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import copy
 import json
+import math
+import os
 import shutil
 import time
 from datetime import datetime
@@ -13,13 +16,20 @@ from rich.cells import cell_len
 from rich.live import Live
 from rich.text import Text
 
-from kunji import attachments, checkin, editor, history, prompts, upgrade, usage
+from kunji import attachments, checkin, editor, history, history_index, prompts, upgrade, usage
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
 from kunji.engine import TurnResult, fallback_chain, stream_turn
-from kunji.providers import Message, ProviderError, ProviderSpec, make_provider, resolve_ref
-from kunji.providers.base import estimate_tokens
+from kunji.providers import (
+    ImagePart,
+    Message,
+    ProviderError,
+    ProviderSpec,
+    make_provider,
+    resolve_ref,
+)
+from kunji.providers.base import IMAGE_TOKEN_ESTIMATE, estimate_tokens
 from kunji.providers.registry import all_specs, key_for
 from kunji.ui import (
     Capped,
@@ -73,6 +83,14 @@ def answer_meta(result: TurnResult) -> dict:
 CONTEXT_WARN_AT = 0.75
 
 
+def saved_images(saved: dict) -> list[ImagePart]:
+    """Image references of a saved message (no data). Missing or malformed ones are skipped."""
+    refs = saved.get("images")
+    if not isinstance(refs, list):
+        return []
+    return [part for part in map(ImagePart.from_ref, refs) if part is not None]
+
+
 def fmt_tokens(count: int) -> str:
     """Rounded token count for messages: 110000 -> '110k', 1048576 -> '1M'."""
     count = max(0, min(count, MAX_TOKENS))  # integer maths only: huge values must not raise
@@ -103,6 +121,9 @@ def save_models_cache(provider_id: str, models: list[str]) -> None:
 
 def configured_refs(cfg: Config) -> list[str]:
     refs: list[str] = []
+    aliases = cfg.get("aliases")
+    if isinstance(aliases, dict):
+        refs += [name for name in aliases if isinstance(name, str) and name not in all_specs(cfg)]
     for pid in all_specs(cfg):
         entry = cfg.provider_entry(pid)
         if entry.get("default_model"):
@@ -119,6 +140,77 @@ def _shorten_middle(text: str, room: int) -> str:
     head = room // 2
     tail = room - 1 - head
     return text[:head] + "…" + (text[len(text) - tail :] if tail else "")
+
+
+TOOLBAR_CLASS = "class:bottom-toolbar.text"
+BAR_CELLS = 10
+_BAR_CLASS = {"ok": "class:bar-ok", "warn": "class:bar-warn", "block": "class:bar-error"}
+
+
+def _no_color() -> bool:
+    return bool(os.environ.get("NO_COLOR"))  # https://no-color.org: set and not empty
+
+
+def _fragments_text(fragments: list[tuple[str, str]]) -> str:
+    return "".join(text for _, text in fragments)
+
+
+def _join_fragments(parts: list[list[tuple[str, str]]]) -> list[tuple[str, str]]:
+    """Leading space, then the parts separated by `  ·  `, as one list of fragments."""
+    out: list[tuple[str, str]] = [(TOOLBAR_CLASS, " ")]
+    for i, part in enumerate(parts):
+        if i:
+            out.append((TOOLBAR_CLASS, "  ·  "))
+        out.extend(part)
+    return out
+
+
+def _budget_ratio(status: usage.BudgetStatus) -> float:
+    return status.spent / status.limit if status.limit > 0 else 0.0
+
+
+def _toolbar_budget(cfg: Config, provider: str) -> usage.BudgetStatus:
+    """The budget closest to its limit; on a tie of ratios the stricter state wins."""
+    order = {"ok": 1, "warn": 2, "block": 3}
+    statuses = usage.budget_statuses(cfg, provider)
+    if not statuses:
+        return usage.BudgetStatus("none")
+
+    def key(s: usage.BudgetStatus) -> tuple[float, int]:
+        r = _budget_ratio(s)
+        return (r if math.isfinite(r) else math.inf, order[s.state])
+
+    return max(statuses, key=key)
+
+
+def _budget_bar(status: usage.BudgetStatus, limit_text: str) -> list[tuple[str, str]]:
+    """`▰▰▰▱▱▱▱▱▱▱ 19% of $2.00`: accent below 80%, warn from 80%, error at 100%."""
+    ratio = _budget_ratio(status)
+    full = status.state == "block"
+    # Any spend shows at least one cell; the bar is only full once the budget is used up.
+    filled = BAR_CELLS if full else min(BAR_CELLS - 1, math.ceil(ratio * BAR_CELLS))
+    percent = int(ratio * 100)  # rounds down so 99.9% never reads as 100%
+    if full:
+        percent = max(percent, 100)
+    cls = _BAR_CLASS.get(status.state, _BAR_CLASS["ok"])
+    return [
+        (cls, "\u25b0" * filled),
+        ("class:bar-empty", "\u25b1" * (BAR_CELLS - filled)),
+        (TOOLBAR_CLASS, " "),
+        (cls, f"{percent}%"),
+        (TOOLBAR_CLASS, f" of {limit_text}"),
+    ]
+
+
+def _budget_percent(status: usage.BudgetStatus) -> tuple[str, str]:
+    """Style class and text of the percentage alone, e.g. `85%`."""
+    ratio = _budget_ratio(status)
+    cls = _BAR_CLASS.get(status.state, _BAR_CLASS["ok"])
+    ratio = _budget_ratio(status)
+    if not math.isfinite(ratio):
+        return cls, "?"
+    percent = max(int(ratio * 100), 100) if status.state == "block" else int(ratio * 100)
+    return cls, f"{percent}%"
 
 
 class ChatSession:
@@ -141,9 +233,9 @@ class ChatSession:
         self.record = resume
         self.resumed = resume is not None
         self.messages: list[Message] = [
-            Message(m["role"], m["content"], m.get("meta"))
+            Message(m["role"], m["content"], m.get("meta"), saved_images(m))
             for m in (resume.messages if resume else [])
-            if m.get("role") in ("user", "assistant") and m.get("content")
+            if m.get("role") in ("user", "assistant") and (m.get("content") or m.get("images"))
         ]
         self.pending: list[attachments.Attachment] = []
         self.no_history = no_history
@@ -169,32 +261,66 @@ class ChatSession:
     def ref(self) -> str:
         return f"{self.spec.id}:{self.model}"
 
-    def toolbar(self, width: int | None = None) -> str:
-        today = fmt_money(self.cfg, usage.spent_today_usd())
-        status = usage.check_budget(self.cfg, self.spec.id)
-        budget = ""
-        if status.state != "none":
-            budget = f" / {fmt_money(self.cfg, None, display_amount=status.limit)}"
-        # Lowest priority first: /help goes, then today's spend. The model and pending files stay.
-        help_part, today_part = "/help", f"today {today}{budget}"
+    def toolbar(self, width: int | None = None) -> list[tuple[str, str]]:
+        """Styled fragments for prompt_toolkit's bottom toolbar, fitted to `width` columns.
+
+        Dropped in this order as the terminal narrows: /help, then the bar (replaced by plain
+        `today $x / $y`), then that text (replaced by just the percentage), then the percentage.
+        Pending files outrank the budget because they are short and tell you what the next
+        message will send. The model stays; if it still does not fit it is shortened in the middle.
+        """
+        status = _toolbar_budget(self.cfg, self.spec.id)
+        if status.state == "none":
+            text = f"today {fmt_money(self.cfg, usage.spent_today_usd())}"
+            bar: list[tuple[str, str]] = [(TOOLBAR_CLASS, text)]
+            plain = compact = bar
+        else:
+            limit = fmt_money(self.cfg, None, display_amount=status.limit)
+            spent = fmt_money(self.cfg, None, display_amount=status.spent)
+            plain = [(TOOLBAR_CLASS, f"today {spent} / {limit}")]
+            bar = (
+                plain
+                if _no_color() or not math.isfinite(_budget_ratio(status))
+                else _budget_bar(status, limit)
+            )
+            cls, pct = _budget_percent(status)
+            compact = [(TOOLBAR_CLASS if _no_color() else cls, pct)]
         files = ""
         if self.pending:
             n = len(self.pending)
             files = f"\U0001f4ce {n} file{'' if n == 1 else 's'}"
+            pics = len(attachments.images_of(self.pending))
+            if pics:
+                files += f" ({pics} image{'' if pics == 1 else 's'})"
         if width is None:
             width = shutil.get_terminal_size().columns
+        help_part = [(TOOLBAR_CLASS, "/help")]
         ref = self.ref
-        for keep in ((today_part, help_part), (today_part,), ()):
-            parts = [ref, *keep, *([files] if files else [])]
-            if files and keep:
-                parts = [ref, *keep[:1], files, *keep[1:]]
-            line = " " + "  ·  ".join(parts)
-            if cell_len(line) <= width:
+        # (budget part, show /help) from most to least detail.
+        for budget, show_help in (
+            (bar, True),
+            (bar, False),
+            (plain, False),
+            (compact, False),
+            (None, False),
+        ):
+            parts = [[(TOOLBAR_CLASS, ref)]]
+            if budget:
+                parts.append(budget)
+            if files:
+                parts.append([(TOOLBAR_CLASS, files)])
+            if show_help:
+                parts.append(help_part)
+            line = _join_fragments(parts)
+            if cell_len(_fragments_text(line)) <= width:
                 return line
         # Still too wide with everything optional dropped: shorten the model name in the middle,
         # keeping the provider prefix and the end of the model id.
-        room = width - (cell_len(line) - cell_len(ref))
-        return line.replace(ref, _shorten_middle(ref, room), 1)
+        room = width - (cell_len(_fragments_text(line)) - cell_len(ref))
+        return [(c, _shorten_middle(ref, room) if t == ref else t) for c, t in line]
+
+    def toolbar_text(self, width: int | None = None) -> str:
+        return _fragments_text(self.toolbar(width))
 
     def header(self) -> None:
         _, source = key_for(self.spec)
@@ -237,6 +363,13 @@ class ChatSession:
                 f"  Resumed chat {self.record.id}: {self.record.title}  "
                 f"({n} earlier message{'s' if n != 1 else ''})"
             )
+            earlier = sum(len(m.images) for m in self.messages)
+            if earlier:
+                hint(
+                    f"  {earlier} image{'' if earlier == 1 else 's'} in this chat "
+                    "won't be sent again (only the file name and size are saved). "
+                    "Attach it again with /file if the model needs to see it."
+                )
             last = next((m for m in reversed(self.messages) if m.role == "assistant"), None)
             if last:
                 import re
@@ -334,8 +467,8 @@ class ChatSession:
         ):
             fresh = self.messages[self.known_messages :]
             known = min(self.known_tokens, MAX_TOKENS)
-            return known + sum(estimate_tokens(m.content) for m in fresh)
-        return estimate_tokens(self.system) + sum(estimate_tokens(m.content) for m in self.messages)
+            return known + sum(m.estimated_tokens() for m in fresh)
+        return estimate_tokens(self.system) + sum(m.estimated_tokens() for m in self.messages)
 
     def forget_token_count(self) -> None:
         """Drop the last real count after the history or system prompt changed under it."""
@@ -373,18 +506,33 @@ class ChatSession:
         hint(f"  Using @{prompt.name}: {prompt.description}")
         self.send(content, title=line)
 
-    def send(self, text: str, already_added: bool = False, title: str | None = None) -> None:
-        if not self.budget_allows(self.spec):
-            return
+    def send(
+        self,
+        text: str,
+        already_added: bool = False,
+        title: str | None = None,
+        using: tuple[ProviderSpec, str] | None = None,
+    ) -> bool:
+        """Send a message and return whether it was answered.
+
+        `using` answers this one turn with another model (no fallbacks). With `already_added`
+        the question is already in the history and stays there if the turn fails.
+        """
+        spec, model = using or (self.spec, self.model)
+        if not self.budget_allows(spec):
+            return False
         attached = list(self.pending)
         if not already_added:
             self.messages.append(Message("user", attachments.with_files(text, attached)))
-        self.warn_context()
-        result = self._answer_with_fallback()
+        self.warn_context(spec, model)
+        result = self._answer_with_fallback(using) if using else self._answer_with_fallback()
         if result is None:
+            if already_added:
+                hint("  Nothing was sent. Your chat is unchanged.")
+                return False
             self.messages.pop()
             hint("  Your message was not sent. Press ↑ to edit and try again.")
-            return
+            return False
         if attached:
             self.pending.clear()
         if self.record is None and self.save_history:
@@ -414,11 +562,15 @@ class ChatSession:
             self.unpriced += 1
         else:
             self.session_cost += result.cost_usd
+        return True
 
-    def _answer_with_fallback(self) -> TurnResult | None:
-        chain = fallback_chain(self.cfg, self.spec, self.model)
+    def _answer_with_fallback(
+        self, using: tuple[ProviderSpec, str] | None = None
+    ) -> TurnResult | None:
+        # An explicit one-turn model is asked for by name, so it never falls back to others.
+        chain = [using] if using else fallback_chain(self.cfg, self.spec, self.model)
         for index, (spec, model) in enumerate(chain):
-            view = StreamView()
+            view = StreamView(motion=self.cfg.motion)
             if index:  # the first model was checked in send(); fallbacks may have smaller windows
                 self.warn_context(spec, model)
             try:
@@ -444,21 +596,38 @@ class ChatSession:
                 return None
         return None
 
-    def save(self) -> None:
-        if not self.save_history or not self.messages:
-            return
+    def save(self) -> bool:
+        """Write the chat to disk. False means nothing was written (off, empty, or a disk error)."""
+        # An emptied chat (every question undone) is still saved, so the file matches the screen.
+        if not self.save_history or (not self.messages and self.record is None):
+            return False
         if self.record is None:
             self.record = history.new_record(self.ref, self.system)
         self.record.model = self.ref
         self.record.system = self.system
         self.record.messages = [
-            {"role": m.role, "content": m.content, **({"meta": m.meta} if m.meta else {})}
+            {
+                "role": m.role,
+                "content": m.content,
+                **({"images": [i.to_ref() for i in m.images]} if m.images else {}),
+                **({"meta": m.meta} if m.meta else {}),
+            }
             for m in self.messages
         ]
+        dirty: list[bool] = []
         try:
-            history.save(self.record)
+            history.save(self.record, dirty)
         except OSError as exc:
             warn(f"Could not save this chat: {exc}")
+            return
+        if dirty:
+            warn(
+                "The search index could not be cleaned, so it may still hold the removed text.",
+                f"Close other kunji processes and delete {history_index.index_path()}"
+                " (or run: kunji history reindex).",
+            )
+            return False
+        return True
 
     # Slash commands ------------------------------------------------------------
     COMMAND_HANDLERS: dict[str, str] = {
@@ -470,6 +639,8 @@ class ChatSession:
         "/tokens": "cmd_tokens",
         "/retry": "cmd_retry",
         "/edit": "cmd_edit",
+        "/undo": "cmd_undo",
+        "/branch": "cmd_branch",
         "/copy": "cmd_copy",
         "/clear": "cmd_clear",
         "/save": "cmd_save",
@@ -507,6 +678,7 @@ class ChatSession:
                         ("enter", "send"),
                         ("alt+enter / ctrl+j", "newline"),
                         ("↑", "history"),
+                        ("ctrl+r", "search history"),
                         ("ctrl+c", "stop reply"),
                         ("ctrl+d", "quit"),
                     ]
@@ -521,7 +693,7 @@ class ChatSession:
             hint(f"  Current: {self.ref}")
             if refs:
                 hint("  Try: " + "  ".join(refs[:6]))
-            hint("  Usage: /model provider:model   (tab completes)")
+            hint("  Usage: /model provider:model or an alias   (tab completes)")
             return
         try:
             spec, model = resolve_ref(self.cfg, arg)
@@ -609,6 +781,7 @@ class ChatSession:
         tokens = self.conversation_tokens()
         if self.pending:
             tokens += estimate_tokens(attachments.with_files("", self.pending))
+            tokens += IMAGE_TOKEN_ESTIMATE * len(attachments.images_of(self.pending))
         if tokens <= 0:
             hint("  Nothing in this conversation yet.")
             return
@@ -626,15 +799,30 @@ class ChatSession:
             hint(f"  {'<1' if share < 1 else share}% of the model's context window")
         hint("  Tip: /new starts a fresh conversation")
 
-    def cmd_retry(self, _: str) -> None:
+    def cmd_retry(self, arg: str) -> None:
         if not self.messages:
             hint("  Nothing to retry yet.")
             return
+        using = None
+        if arg.strip():  # check the model before touching the history
+            try:
+                using = resolve_ref(self.cfg, arg.strip())
+            except ProviderError as exc:
+                error(exc.message, exc.hint)
+                return
+            if using[0].needs_key and not key_for(using[0])[0]:
+                error(f"No API key for {using[0].name}", f"Add one: kunji keys add {using[0].id}")
+                return
+        old_answer = None
+        counts = (self.known_tokens, self.known_messages, self.known_ref)
         if self.messages[-1].role == "assistant":
-            self.messages.pop()
+            old_answer = self.messages.pop()
             self.forget_token_count()
         if self.messages and self.messages[-1].role == "user":
-            self.send(self.messages[-1].content, already_added=True)
+            sent = self.send(self.messages[-1].content, already_added=True, using=using)
+            if not sent and old_answer is not None:  # keep the old answer until a new one lands
+                self.messages.append(old_answer)
+                self.known_tokens, self.known_messages, self.known_ref = counts
 
     def cmd_edit(self, _: str) -> None:
         index = next(
@@ -650,21 +838,96 @@ class ChatSession:
         if self.edit_draft and self.edit_draft[0] is removed[0]:
             base = self.edit_draft[1]  # reopen the draft from the failed resend
         try:
-            edited = editor.edit_text(base)
+            edited = editor.edit_text(base, original=original)
         except editor.EditorError as exc:
             error(str(exc), "Set $VISUAL or $EDITOR to your editor, e.g. export EDITOR=nano")
+            return
+        except KeyboardInterrupt:
+            hint("  Edit cancelled.")
             return
         if edited is None:
             hint("  No changes, nothing sent.")
             return
         self.edit_draft = None
+        files = list(self.pending)  # send() clears these once it has an answer
         del self.messages[index:]
         self.forget_token_count()
         self.send(edited, title=edited)
-        if len(self.messages) == index:  # the send failed and dropped the message
+        if len(self.messages) <= index + 1:
+            # The send failed, or was stopped before any answer arrived. Put the old turn back
+            # so memory matches the saved chat, and keep the edit as a draft.
+            del self.messages[index:]
             self.messages.extend(removed)
+            self.pending[:] = files
+            self.forget_token_count()
             self.edit_draft = (removed[0], edited)
             hint("  Your edit is kept. Run /edit to reopen it.")
+
+    def cmd_undo(self, _: str) -> None:
+        index = next(
+            (i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].role == "user"),
+            None,
+        )
+        if index is None:
+            hint("  Nothing to undo yet.")
+            return
+        removed = self.messages[index:]
+        del self.messages[index:]
+        # Anything tied to the removed messages goes too: the token count covered them, and an
+        # unsent /edit draft belonged to the question. Pending /file attachments are for the next
+        # message, not for these, so they stay.
+        self.forget_token_count()
+        if self.edit_draft and any(self.edit_draft[0] is m for m in removed):
+            self.edit_draft = None
+        if self.record is not None and self.record.branch_at is not None:
+            self.record.branch_at = min(self.record.branch_at, len(self.messages))
+        self.save()
+        success(
+            "Removed your last question and its answer",
+            "Tokens and cost already spent stay in /cost and your usage history (not refunded)",
+        )
+
+    def cmd_branch(self, _: str) -> None:
+        if not self.save_history:
+            if self.no_history:
+                error(
+                    "Can't branch a private chat.",
+                    "Nothing is saved with --no-history, so there is no original to keep. "
+                    "Start without --no-history to use /branch.",
+                )
+            else:
+                error(
+                    "Can't branch while saving chats is turned off.",
+                    "Turn it on: kunji config set chat.history true",
+                )
+            return
+        if not self.messages:
+            hint("  Nothing to branch yet.")
+            return
+        if not self.save() or self.record is None:  # the original, exactly as it is now
+            error("Could not branch: the current chat could not be saved.", "Nothing changed.")
+            return
+        parent = self.record
+        branch = history.new_record(self.ref, self.system)
+        branch.title = parent.title
+        branch.messages = copy.deepcopy(parent.messages)
+        branch.parent_id = parent.id
+        branch.branch_at = len(branch.messages)
+        was_resumed = self.resumed
+        self.record = branch
+        self.resumed = False
+        if not self.save():
+            self.record = parent
+            self.resumed = was_resumed
+            error(
+                "Could not branch: the new chat could not be saved.",
+                f"Staying in the original chat ({parent.id}).",
+            )
+            return
+        success(
+            f"Branched into a new chat: {branch.id}",
+            f"The original stays as {parent.id}. See it with: kunji history show {branch.id}",
+        )
 
     def cmd_copy(self, _: str) -> None:
         for message in reversed(self.messages):
@@ -695,7 +958,7 @@ class ChatSession:
                 hint("  Usage: /file path/to/file.py   (tab completes paths; repeat for more)")
                 return
             for a in self.pending:
-                hint(f"  📎 {a.display}  {a.size / 1000:.1f} KB")
+                hint(f"  📎 {a.display}  {a.size / 1000:.1f} KB{' (image)' if a.image else ''}")
             hint("  These go with your next message. Remove them: /file clear")
             return
         if arg == "clear":
@@ -716,7 +979,19 @@ class ChatSession:
             return
         self.pending += items
         for a in items:
-            success(f"Attached {a.display}", f"{a.size / 1000:.1f} KB, sent with your next message")
+            kind = f"{a.image.media_type.removeprefix('image/').upper()} image, " if a.image else ""
+            success(
+                f"Attached {a.display}",
+                f"{kind}{a.size / 1000:.1f} KB, sent with your next message",
+            )
+        if attachments.images_of(items) and (
+            self.catalog.supports_images(self.spec.id, self.model, self.spec.openrouter_prefix)
+            is False
+        ):
+            warn(
+                f"{self.ref} cannot read images.",
+                "Switch to a model with vision first: /model provider:model",
+            )
 
     def cmd_history(self, arg: str) -> None:
         records = history.search(arg) if arg else None
@@ -776,6 +1051,8 @@ class ChatSession:
         lines = [f"# kunji chat · {self.ref} · {time.strftime('%Y-%m-%d %H:%M')}", ""]
         for m in self.messages:
             lines += [f"## {'You' if m.role == 'user' else 'Assistant'}", "", m.content, ""]
+            lines += [f"*[image: {i.name}, {i.media_type}]*" for i in m.images]
+            lines += [""] if m.images else []
         try:
             path.write_text("\n".join(lines), encoding="utf-8")
         except OSError as exc:

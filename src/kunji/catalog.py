@@ -158,8 +158,28 @@ def _parse_openrouter_context(data: Any) -> dict[str, int]:
     return out
 
 
+def _parse_openrouter_text_only(data: Any) -> list[str]:
+    """Ids of models OpenRouter lists as not accepting images (input modalities without 'image').
+
+    Models that do not say what they accept are left out, so they count as unknown.
+    """
+    out: list[str] = []
+    for item in (data or {}).get("data", []):
+        if not isinstance(item, dict):
+            continue
+        arch = item.get("architecture")
+        modalities = arch.get("input_modalities") if isinstance(arch, dict) else None
+        if isinstance(modalities, list) and modalities and "image" not in modalities:
+            out.append(str(item.get("id")))
+    return out
+
+
 def _openrouter_blob(data: Any) -> dict[str, Any]:
-    return {"prices": _parse_openrouter(data), "context": _parse_openrouter_context(data)}
+    return {
+        "prices": _parse_openrouter(data),
+        "context": _parse_openrouter_context(data),
+        "text_only": _parse_openrouter_text_only(data),
+    }
 
 
 def refresh(cfg: Config, force: bool = False) -> None:
@@ -272,6 +292,24 @@ class Catalog:
         self._load_context()
         or_id = model if prefix == "" else f"{prefix}/{model}"
         return self._context.get(or_id) or self._context_norm.get(normalize(or_id))
+
+    def supports_images(
+        self, provider_id: str, model: str, prefix: str | None = None
+    ) -> bool | None:
+        """False when OpenRouter's list says the model cannot read images, else None (unknown).
+
+        Never returns True: a model missing from the list may still accept images, so the
+        request is tried and the provider's refusal is explained instead (see engine).
+        """
+        if prefix is None:
+            return None
+        raw = (_read_cache("openrouter_prices.json") or {}).get("text_only", [])
+        if not isinstance(raw, list):
+            return None
+        or_id = model if prefix == "" else f"{prefix}/{model}"
+        wanted = {or_id, normalize(or_id)}
+        known = {str(k) for k in raw} | {normalize(str(k)) for k in raw}
+        return False if wanted & known else None
 
     def price_for(self, provider_id: str, model: str, prefix: str | None = None) -> Price | None:
         ref = f"{provider_id}:{model}"

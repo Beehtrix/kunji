@@ -31,6 +31,7 @@ from kunji.config import (
     DEFAULTS,
     Config,
     ConfigError,
+    atomic_write,
     coerce,
     config_path,
     data_dir,
@@ -39,7 +40,7 @@ from kunji.config import (
 from kunji.i18n import set_language
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
-from kunji.providers import Message, ProviderError, make_provider, resolve_ref
+from kunji.providers import Message, ProviderError, expand_alias, make_provider, resolve_ref
 from kunji.providers.registry import ProviderSpec, all_specs, get_spec, key_for, valid_provider_id
 from kunji.ui import (
     Capped,
@@ -253,7 +254,10 @@ def resolve_system(system: str | None, system_file: str | None) -> str | None:
         error("Use either --system or --system-file, not both.")
         raise typer.Exit(2)
     try:
-        text = attachments.load(system_file).text.replace("\r\n", "\n").strip()
+        loaded = attachments.load(system_file)
+        if loaded.image is not None:
+            raise attachments.AttachmentError(f"{system_file} is an image; use a text file.")
+        text = loaded.text.replace("\r\n", "\n").strip()
     except (attachments.AttachmentError, OSError) as exc:
         raise attachments.AttachmentError(f"--system-file: {exc}") from exc
     if not text:
@@ -315,23 +319,40 @@ def read_piped() -> str:
     return piped
 
 
-def combine(question: str, piped: str, files: list[str] | None) -> str:
+def combine_parts(
+    question: str, piped: str, files: list[str] | None
+) -> tuple[str, list[ImagePart]]:
+    """The message text, plus the images among `files` (text files are added to the text)."""
     from kunji import attachments
 
     content = question
     if piped.strip():
         content = f"{question}\n\n```\n{piped.rstrip()}\n```" if question else piped
+    images: list[ImagePart] = []
     if files:
-        content = attachments.with_files(content, attachments.load_many(files))
-    return content
+        items = attachments.load_many(files)
+        content = attachments.with_files(content, items)
+        images = attachments.images_of(items)
+    return content, images
 
 
-def one_shot(cfg: Config, content: str, model: str | None, system: str | None, raw: bool) -> None:
+def combine(question: str, piped: str, files: list[str] | None) -> str:
+    return combine_parts(question, piped, files)[0]
+
+
+def one_shot(
+    cfg: Config,
+    content: str,
+    model: str | None,
+    system: str | None,
+    raw: bool,
+    images: list[ImagePart] | None = None,
+) -> None:
     from kunji.engine import stream_turn
 
     spec, model_id = resolve_ref(cfg, model)
     sys_prompt = system if system is not None else str(cfg.get("chat.system_prompt") or "")
-    messages = [Message("user", content)]
+    messages = [Message("user", content, images=list(images or []))]
     if raw or not sys.stdout.isatty():
         stream_turn(
             cfg,
@@ -347,7 +368,7 @@ def one_shot(cfg: Config, content: str, model: str | None, system: str | None, r
 
     from kunji.chat import meta_line
 
-    view = StreamView()
+    view = StreamView(motion=cfg.motion)
     with Live(view, console=console, refresh_per_second=12, transient=True):
         result = stream_turn(
             cfg,
@@ -361,7 +382,12 @@ def one_shot(cfg: Config, content: str, model: str | None, system: str | None, r
     console.print(meta_line(result, cfg))
 
 
-FILE_OPTION = typer.Option(None, "--file", "-f", help="Attach a text file (repeat for more).")
+FILE_OPTION = typer.Option(
+    None,
+    "--file",
+    "-f",
+    help="Attach a text file or a PNG/JPEG/WebP/GIF image (repeat for more).",
+)
 
 
 @app.command()
@@ -381,7 +407,8 @@ def ask(
     if not question and not piped.strip() and not file:
         error("Nothing to ask.", 'Usage: kunji ask "your question"')
         raise typer.Exit(2)
-    one_shot(cfg, combine(question, piped, file), model, system, raw)
+    content, images = combine_parts(question, piped, file)
+    one_shot(cfg, content, model, system, raw, images)
 
 
 @app.command("run-prompt", hidden=True)
@@ -397,11 +424,11 @@ def run_prompt(
 
     cfg = load_config()
     prompt = prompts.get(name)
-    user_input = combine(" ".join(text or []).strip(), read_piped(), file)
-    content = prompts.render(prompt, user_input)
+    user_input, images = combine_parts(" ".join(text or []).strip(), read_piped(), file)
+    content = prompts.render(prompt, user_input, has_images=bool(images))
     if sys.stdout.isatty() and not raw:
         hint(f"  @{prompt.name}: {prompt.description}")
-    one_shot(cfg, content, model, None, raw)
+    one_shot(cfg, content, model, None, raw, images)
 
 
 @app.command()
@@ -418,7 +445,11 @@ def compare(
     from kunji.compare import collect_lanes, compare_json, default_refs, run_compare
 
     cfg = load_config()
-    refs = list(model or []) or default_refs(cfg)
+    try:
+        refs = list(dict.fromkeys(expand_alias(cfg, m) for m in model or [])) or default_refs(cfg)
+    except ProviderError as exc:
+        error(exc.message, exc.hint)
+        raise typer.Exit(2) from exc
     if len(refs) < 1:
         error("No models to compare.", "Add providers with: kunji keys add   or pass -m a -m b")
         raise typer.Exit(2)
@@ -457,6 +488,9 @@ def use(
         get_console().print(
             Capped(Text.assemble(("Default model: ", "k.dim"), (current, "k.accent")))
         )
+        expanded = expand_alias(cfg, current)
+        if expanded != current:
+            hint(f"  Alias {current} is {expanded}")
         hint("  Change it: kunji use provider:model")
         return
     spec, model = resolve_ref(cfg, ref)
@@ -468,6 +502,15 @@ def use(
     cfg.set(f"providers.{spec.id}", entry)
     cfg.save()
     success(f"Default model is now {spec.id}:{model}")
+
+
+def _default_ref(cfg: Config) -> str:
+    """default_model with an alias expanded (a broken alias counts as the raw text)."""
+    raw = str(cfg.get("default_model") or "")
+    try:
+        return expand_alias(cfg, raw)
+    except ProviderError:
+        return raw
 
 
 def _json_number(value: float) -> float | None:
@@ -500,7 +543,7 @@ def models(
     from kunji.providers.registry import parse_ref
 
     cfg = load_config()
-    pid = provider or parse_ref(str(cfg.get("default_model") or ""))[0]
+    pid = provider or parse_ref(_default_ref(cfg))[0]
     if not pid:
         error("Which provider?", "Usage: kunji models openai")
         raise typer.Exit(2)
@@ -666,7 +709,11 @@ def keys_add(
     )
     hint(
         "  Start chatting: kunji chat"
-        + ("" if cfg.get("default_model", "").startswith(spec.id) else f" -m {spec.id}:{chosen}")
+        + (
+            ""
+            if str(cfg.get("default_model") or "").startswith(spec.id)
+            else f" -m {spec.id}:{chosen}"
+        )
     )
 
 
@@ -679,7 +726,7 @@ def keys_list(
     cfg = load_config()
     rows = []
     providers = []
-    default_pid = str(cfg.get("default_model") or "").split(":", 1)[0]
+    default_pid = _default_ref(cfg).split(":", 1)[0]
     selected = None
     for pid, spec in all_specs(cfg).items():
         entry = cfg.provider_entry(pid)
@@ -754,7 +801,7 @@ def keys_remove(
             raise typer.Exit(1)
     removed = keystore.delete_key(spec.id)
     cfg.unset(f"providers.{spec.id}")
-    if str(cfg.get("default_model") or "").startswith(f"{spec.id}:"):
+    if _default_ref(cfg).startswith(f"{spec.id}:"):
         cfg.set("default_model", "")
     cfg.save()
     success(f"Removed {spec.name}", "key deleted from keychain" if removed else "no stored key")
@@ -994,6 +1041,86 @@ def prompts_remove(name: str = typer.Argument(..., help="Prompt name")) -> None:
         raise typer.Exit(1)
 
 
+@prompts_app.command("export")
+def prompts_export(
+    names: list[str] = typer.Argument(None, help="Prompts to export (default: all of yours)."),
+    output: str = typer.Option(None, "--output", "-o", help="Write to this file, not the screen."),
+) -> None:
+    """Print your prompts as TOML to share them. Redirect it: > my-prompts.toml"""
+    import tempfile
+
+    from kunji import prompts
+
+    try:
+        text = prompts.export_toml(names or [])
+    except prompts.PromptError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    if len(text.encode("utf-8")) > prompts.MAX_IMPORT_BYTES:
+        warn(
+            "That export is over 1 MB, so `kunji prompts import` will refuse it.",
+            "Export fewer prompts at a time: kunji prompts export <name> ...",
+        )
+    if output:
+        # Private (0600) like your prompt files, but leave the folder's permissions alone:
+        # it may be a shared project folder. Only a missing folder is created.
+        target = Path(output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".tmp-", suffix=target.suffix)
+        try:
+            with os.fdopen(fd, "wb") as fh:  # mkstemp creates the file as 0600
+                fh.write(text.encode("utf-8"))
+            os.replace(tmp, target)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
+        success(f"Exported to {output}")
+    else:
+        print(text, end="")
+
+
+@prompts_app.command("import")
+def prompts_import(
+    file: str = typer.Argument(..., help="A TOML file made by: kunji prompts export"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before replacing."),
+) -> None:
+    """Add prompts from a file. Nothing is imported unless every prompt is valid."""
+    from kunji import prompts
+
+    path = Path(file)
+    try:
+        incoming = prompts.parse_bundle(prompts.read_bundle_file(path))
+    except prompts.PromptError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    plan = prompts.plan_import(incoming)
+    labels = [
+        ("new", "Add"),
+        ("replace", "Replace (yours)"),
+        ("builtin", "Replace built-in"),
+        ("same", "Unchanged"),
+    ]
+    for key, label in labels:
+        if plan[key]:
+            console.print(f"{label}: " + ", ".join(f"@{n}" for n in plan[key]), markup=False)
+    if not (plan["new"] or plan["replace"] or plan["builtin"]):
+        hint("Nothing to import.")
+        return
+    if (plan["replace"] or plan["builtin"]) and not yes:
+        require_interactive("Confirmation", f"Use: kunji prompts import {file} --yes")
+        from kunji.ui.input import confirm
+
+        if not confirm("Replace the prompts above?", default=False):
+            raise typer.Exit(1)
+    count = 0
+    for key in ("new", "replace", "builtin"):
+        for name in plan[key]:
+            prompts.save(name, incoming[name].template, incoming[name].description)
+            count += 1
+    success(f"Imported {count} prompt{'s' if count != 1 else ''}")
+
+
 @prompts_app.command("path")
 def prompts_path() -> None:
     """Show the folder where your prompts are stored."""
@@ -1069,8 +1196,29 @@ def history_search(text: list[str] = typer.Argument(..., help="Words to look for
         [h.record for h in hits],
         f"Chats matching “{query}”",
         "Nothing matched.",
-        snippets={h.record.id: h.snippet for h in hits},
+        snippets={h.record.id: _highlight(h) for h in hits},
     )
+
+
+def _highlight(hit) -> Text:
+    """The matching snippet, with the searched text in bold accent colour."""
+    text = Text(hit.snippet)
+    if hit.match:
+        text.stylize("bold k.accent", *hit.match)
+    return text
+
+
+@history_app.command("reindex")
+def history_reindex() -> None:
+    """Rebuild the search index from your saved chats (it is only a cache, safe to delete)."""
+    from kunji import history
+
+    try:
+        count = history.reindex()
+    except history.HistoryError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    success(f"Search index rebuilt for {count} chat{'s' if count != 1 else ''}")
 
 
 @history_app.command("show")
@@ -1092,9 +1240,25 @@ def history_show(
             title=record.title,
         )
     )
+    if record.parent_id:
+        try:
+            history.find(record.parent_id)
+            parent_note = ""
+        except history.HistoryError:
+            parent_note = " (that chat has been deleted)"
+        at = record.branch_at
+        after = f" after message {at}" if isinstance(at, int) and not isinstance(at, bool) else ""
+        console.print(
+            Padding(
+                Text(f"Branched from chat {record.parent_id}{after}{parent_note}", style="k.dim"),
+                (0, 0, 1, 0),
+            )
+        )
     for m in record.messages:
         if m.get("role") == "user":
             console.print(Capped(Text.assemble(("› ", "k.accent"), str(m.get("content", "")))))
+            if note := history.image_note(m):
+                console.print(Capped(Text(f"  {note}", style="k.dim")))
         else:
             console.print(Capped(answer(str(m.get("content", "")))))
             if line := history.answer_meta_text(m.get("meta"), cfg):
@@ -1107,17 +1271,35 @@ def history_show(
 @history_app.command("export")
 def history_export(
     chat_id: str = typer.Argument(..., help="Chat id"),
-    output: str = typer.Option(None, "--output", "-o", help="File to write (default: <id>.md)"),
+    output: str = typer.Option(
+        None, "--output", "-o", help="File to write (default: kunji-chat-<id>.md or .json)"
+    ),
+    fmt: str = typer.Option("md", "--format", "-f", help="File format: 'md' or 'json'."),
 ) -> None:
-    """Save a chat as a markdown file."""
+    """Save a chat as a markdown or JSON file."""
     from pathlib import Path
 
     from kunji import history
 
+    fmt = fmt.strip().lower()
+    if fmt not in ("md", "json"):
+        error(f"Unknown --format value '{fmt}'.", "Use --format md or --format json.")
+        raise typer.Exit(2)
     record = history.find(chat_id)
-    path = Path(output or f"kunji-chat-{record.id}.md")
-    path.write_text(history.to_markdown(record, load_config()), encoding="utf-8")
+    path = Path(output or f"kunji-chat-{record.id}.{fmt}")
+    text = history.to_json(record) if fmt == "json" else history.to_markdown(record, load_config())
+    atomic_write(path, text.encode("utf-8"), create_dir=False)
     success(f"Exported to {path}")
+
+
+def _warn_index_dirty() -> None:
+    from kunji import history_index
+
+    warn(
+        "The search index could not be cleaned, so it may still hold the deleted text.",
+        f"Close other kunji processes and delete {history_index.index_path()}"
+        " (or run: kunji history reindex).",
+    )
 
 
 @history_app.command("delete")
@@ -1136,13 +1318,19 @@ def history_delete(
 
             if not confirm("Delete ALL saved chats? This can't be undone.", default=False):
                 raise typer.Exit(1)
-        success(f"Deleted {history.delete_all()} chats")
+        all_dirty: list[bool] = []
+        success(f"Deleted {history.delete_all(all_dirty)} chats")
+        if all_dirty:
+            _warn_index_dirty()
         return
     if not chat_id:
         error("Which chat?", "Usage: kunji history delete <id>   or   --all")
         raise typer.Exit(2)
-    record = history.delete(chat_id)
+    dirty: list[bool] = []
+    record = history.delete(chat_id, dirty)
     success(f"Deleted chat {record.id}", record.title)
+    if dirty:
+        _warn_index_dirty()
 
 
 @history_app.command("prune")
@@ -1179,6 +1367,8 @@ def history_prune(
             raise typer.Exit(1)
     result = history.prune(old)
     success(f"Deleted {result.deleted} chat{'s' if result.deleted != 1 else ''}")
+    if not result.index_clean:
+        _warn_index_dirty()
     if result.skipped:
         hint(f"  Kept {result.skipped} that changed while pruning.")
     if result.failed:
@@ -1585,7 +1775,7 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
         error(f"Unknown setting '{root}'.", "Known: " + ", ".join(sorted(DEFAULTS)))
         raise typer.Exit(2)
     cfg = load_config()
-    parsed = coerce(value)
+    parsed = value if root == "default_model" or key.startswith("aliases.") else coerce(value)
     try:
         validate_setting(key, parsed)
     except ConfigError as exc:
@@ -1598,6 +1788,12 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
     if key == "display.language":
         set_language(parsed)
     success(f"{key} = {cfg.get(key)!r}")
+    if key.startswith("aliases.") and key[len("aliases.") :] in all_specs(cfg):
+        warn(
+            f"'{key[len('aliases.') :]}' is also a provider id, so the provider wins "
+            "and this alias is never used.",
+            "Pick another alias name.",
+        )
 
 
 @config_app.command("unset")

@@ -13,13 +13,18 @@ from __future__ import annotations
 
 import re
 import subprocess
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+
+import tomli_w
 
 from kunji.config import atomic_write, config_dir
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 MAX_DIFF_CHARS = 120_000
+MAX_IMPORT_BYTES = 1_000_000
+BUNDLE_KEYS = {"description", "template"}
 
 
 class PromptError(Exception):
@@ -158,7 +163,7 @@ def user_prompts() -> dict[str, Prompt]:
             continue
         try:
             out[name] = _parse_file(name, path.read_text(encoding="utf-8"))
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             continue
     return out
 
@@ -204,6 +209,109 @@ def template_file(prompt: Prompt) -> str:
     return f"---\ndescription: {prompt.description}\n---\n\n{prompt.template}\n"
 
 
+def export_toml(names: list[str]) -> str:
+    """TOML text for your own prompts. No names means all of them."""
+    mine = user_prompts()
+    wanted = [n.lstrip("@").lower() for n in names] or list(mine)
+    if not wanted:
+        raise PromptError(
+            "You have no prompts of your own to export.",
+            hint="Create one: kunji prompts add <name>",
+        )
+    missing = [n for n in wanted if n not in mine]
+    if missing:
+        listed = ", ".join(f"@{n}" for n in missing)
+        if all(n in BUILTIN for n in missing):
+            raise PromptError(
+                f"{listed} is built in, so there is nothing of yours to export.",
+                hint="Change it first with: kunji prompts edit <name>",
+            )
+        raise PromptError(
+            f"No prompt of yours named {listed}.", hint="See yours with: kunji prompts"
+        )
+    data = {
+        n: {"description": mine[n].description, "template": mine[n].template}
+        for n in dict.fromkeys(wanted)
+    }
+    return tomli_w.dumps(data)
+
+
+def read_bundle_file(path: Path) -> str:
+    """Read an export file without loading more than the size limit into memory."""
+    try:
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_IMPORT_BYTES + 1)
+        text = raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise PromptError(f"Can't read {path}: {exc}") from exc
+    if len(raw) > MAX_IMPORT_BYTES:
+        raise PromptError("That file is too large to be a prompt list.")
+    return text
+
+
+def _bundle_problem(name: str, entry: object) -> str | None:
+    """Return what is wrong with one exported prompt, or None if it is valid."""
+    if not NAME_RE.match(name):
+        return f"{name!r}: use lowercase letters, numbers and dashes (max 32)"
+    if not isinstance(entry, dict):
+        return f"{name}: must be a [{name}] table"
+    if extra := sorted(set(entry) - BUNDLE_KEYS):
+        return f"{name}: unknown key {', '.join(extra)}"
+    if not isinstance(entry.get("template"), str) or not entry["template"].strip():
+        return f"{name}: needs a non-empty template"
+    if not isinstance(entry.get("description", ""), str):
+        return f"{name}: description must be text"
+    if len(entry.get("description", "").strip().splitlines()) > 1:
+        return f"{name}: description must be one line"
+    return None
+
+
+def parse_bundle(text: str) -> dict[str, Prompt]:
+    """Read and fully validate exported prompts. Raises one PromptError listing every problem."""
+    if len(text.encode("utf-8")) > MAX_IMPORT_BYTES:
+        raise PromptError("That file is too large to be a prompt list.")
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise PromptError(f"That is not valid TOML: {exc}") from exc
+    except RecursionError as exc:
+        raise PromptError("That file is nested too deeply to be a prompt list.") from exc
+    if not data:
+        raise PromptError("The file has no prompts in it.")
+    problems: list[str] = []
+    out: dict[str, Prompt] = {}
+    for name, entry in data.items():
+        problem = _bundle_problem(name, entry)
+        if problem:
+            problems.append(problem)
+        else:
+            description = entry.get("description", "").strip() or "Your prompt"
+            out[name] = Prompt(name, description, entry["template"].strip())
+    if problems:
+        raise PromptError(
+            "Nothing imported. Fix these first:\n  " + "\n  ".join(problems),
+        )
+    return out
+
+
+def plan_import(incoming: dict[str, Prompt]) -> dict[str, list[str]]:
+    """Sort names into new / replace (yours) / builtin (overrides a built-in) / same."""
+    mine = user_prompts()
+    plan: dict[str, list[str]] = {"new": [], "replace": [], "builtin": [], "same": []}
+    for name, prompt in incoming.items():
+        old = mine.get(name)
+        if old is not None:
+            same = (old.description, old.template) == (prompt.description, prompt.template)
+            plan["same" if same else "replace"].append(name)
+        elif path_for(name).exists():
+            plan["replace"].append(name)  # a file we can't read is still yours: ask first
+        elif name in BUILTIN:
+            plan["builtin"].append(name)
+        else:
+            plan["new"].append(name)
+    return plan
+
+
 def git_diff(cwd: Path | None = None) -> str:
     def run(*args: str) -> str:
         result = subprocess.run(
@@ -238,7 +346,9 @@ def git_diff(cwd: Path | None = None) -> str:
     return f"```diff\n{diff.rstrip()}\n```"
 
 
-def render(prompt: Prompt, user_input: str = "", cwd: Path | None = None) -> str:
+def render(
+    prompt: Prompt, user_input: str = "", cwd: Path | None = None, has_images: bool = False
+) -> str:
     """Fill a template. Plain replace (not str.format) so code with braces is safe."""
     text = prompt.template
     user_input = user_input.strip()
@@ -248,7 +358,7 @@ def render(prompt: Prompt, user_input: str = "", cwd: Path | None = None) -> str
         text = f"{text}\n\n{user_input}"
     if prompt.needs_git:
         text = text.replace("{git_diff}", git_diff(cwd))
-    if not user_input and "{input}" in prompt.template and not prompt.needs_git:
+    if not user_input and not has_images and "{input}" in prompt.template and not prompt.needs_git:
         raise PromptError(
             f"@{prompt.name} needs something to work on.",
             hint=f'Example: kunji @{prompt.name} "your text"   or pipe text in',

@@ -33,7 +33,8 @@ kunji config unset chat.system_prompt      # back to the default
 | `display.usd_rate` | `1.0` | How many units of your currency per 1 US dollar |
 | `display.max_width` | `100` | Widest that kunji draws content, in columns |
 | `display.theme` | `"dark"` | `"dark"`, `"light"` (for light terminal backgrounds) or `"auto"`. `auto` reads the `COLORFGBG` variable, which only some terminals set, and falls back to dark |
-| `display.language` | `"en"` | Language of kunji's own text: `"en"` (English) or `"hi"` (हिन्दी). Only the home menu is translated so far; every other screen stays in English until it is translated. Commands, flags and `provider:model` names are never translated |
+| `display.motion` | `true` | A soft light moves across "Thinking…" while you wait. `false` keeps it still. Also off when `NO_COLOR` is set or output is not a terminal |
+| `aliases.<name>` | — | Short name for a `provider:model`, usable in `-m`, `/model`, `kunji use`, `default_model` and `fallback`. The provider id wins on a name clash. |
 | `context_limits.<provider:model>` | — | Context window in tokens, for the chat warning at 75% |
 | `budget.daily.<provider>` | — | Daily limit for one provider, in your currency |
 | `budget.daily.all` | — | Daily limit for all providers together |
@@ -58,7 +59,7 @@ currency = "INR"
 usd_rate = 84
 max_width = 100
 theme = "dark"
-language = "en"
+motion = true
 
 [budget.daily]
 all = 400
@@ -83,6 +84,9 @@ needs_key = false
 input = 0.59
 output = 0.79
 
+[aliases]   # short names: kunji chat -m fast
+fast = "groq:llama-3.3-70b-versatile"
+
 [context_limits]   # your own context window, in tokens; kunji warns at 75% in chat
 "groq:llama-3.3-70b-versatile" = 128000
 ```
@@ -97,4 +101,5 @@ Window sizes otherwise come from OpenRouter's model list, cached with the prices
 kunji config set chat.history false
 kunji config set chat.max_tokens 8192
 kunji config set fallback '["groq:llama-3.3-70b-versatile"]'
+kunji config set aliases.fast groq:llama-3.3-70b-versatile
 ```

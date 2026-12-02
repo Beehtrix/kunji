@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import math
 import re
@@ -33,12 +34,86 @@ class ProviderSpec:
     custom: bool = False
 
 
+IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif")
+# Providers bill an image by its size in pixels. This flat guess is only used when a provider
+# reports no usage (see estimate_tokens); real usage from the provider is always preferred.
+IMAGE_TOKEN_ESTIMATE = 1000
+
+
+@dataclass
+class ImagePart:
+    """An image attached to a message.
+
+    `data` holds the bytes while the chat is running. A chat saved to history stores only the
+    reference (`to_ref()`), so an image read back from history has `data=None` and is not
+    sent again.
+    """
+
+    name: str
+    media_type: str
+    size: int
+    sha256: str
+    data: bytes | None = field(default=None, compare=False, repr=False)
+
+    @property
+    def sendable(self) -> bool:
+        return self.data is not None
+
+    def data_b64(self) -> str:
+        return base64.b64encode(self.data or b"").decode("ascii")
+
+    def data_url(self) -> str:
+        return f"data:{self.media_type};base64,{self.data_b64()}"
+
+    def to_ref(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "media_type": self.media_type,
+            "size": self.size,
+            "sha256": self.sha256,
+        }
+
+    @classmethod
+    def from_ref(cls, ref: object) -> ImagePart | None:
+        """Read a saved reference. None if it is not a well-formed one."""
+        if not isinstance(ref, dict):
+            return None
+        name, media, size, digest = (
+            ref.get("name"),
+            ref.get("media_type"),
+            ref.get("size"),
+            ref.get("sha256"),
+        )
+        if not (isinstance(name, str) and isinstance(digest, str)):
+            return None
+        if media not in IMAGE_TYPES or isinstance(size, bool) or not isinstance(size, int):
+            return None
+        return cls(name, media, size, digest)
+
+
 @dataclass
 class Message:
     role: str  # "user" | "assistant"
     content: str
     # Saved with the chat but never sent: which model wrote this answer, tokens, cost, time.
     meta: dict[str, Any] | None = field(default=None, compare=False, repr=False)
+    # Images sent with this message. `content` stays the plain text, so code and saved chats
+    # that only know about text keep working.
+    images: list[ImagePart] = field(default_factory=list)
+
+    def sent_images(self) -> list[ImagePart]:
+        return [i for i in self.images if i.sendable]
+
+    def wire_text(self) -> str:
+        """The text a provider receives: `content`, plus a note for each image that is only a
+        saved reference (e.g. after resuming a chat) so the model knows it was there."""
+        notes = [f"[Image attachment not re-sent: {i.name}]" for i in self.images if not i.sendable]
+        if not notes:
+            return self.content
+        return "\n".join([self.content, *notes]) if self.content else "\n".join(notes)
+
+    def estimated_tokens(self) -> int:
+        return estimate_tokens(self.wire_text()) + IMAGE_TOKEN_ESTIMATE * len(self.sent_images())
 
 
 @dataclass

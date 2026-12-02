@@ -9,6 +9,7 @@ wide screens.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -137,14 +138,23 @@ class Frame:
     """A thin square border around anything, with an optional chip title."""
 
     def __init__(
-        self, renderable: RenderableType, title: str | None = None, cap: int | None = None
+        self,
+        renderable: RenderableType,
+        title: str | None = None,
+        cap: int | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        padding: tuple[int, int] | None = None,
     ):
         self.renderable = renderable
         self.title = title
         self.cap = cap
+        self.width = width  # exact width, for frames laid out in a grid (skips the cap)
+        self.height = height  # exact height, so frames in a row can match
+        self.padding = padding  # overrides the width-based default
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
-        width = fit(options, self.cap)
+        width = self.width or fit(options, self.cap)
         narrow = width < NARROW
         body: RenderableType = self.renderable
         if self.title:
@@ -153,8 +163,9 @@ class Frame:
             body,
             box=box.SQUARE,
             border_style="k.border",
-            padding=(0, 1) if narrow else (1, 2),
+            padding=self.padding or ((0, 1) if narrow else (1, 2)),
             width=width,
+            height=self.height,
         )
 
 
@@ -421,15 +432,52 @@ class Tail:
             yield Segment.line()
 
 
+SHIMMER_PERIOD = 1.8  # seconds for the light band to cross the word and come back around
+
+
+def shimmer_text(text: str, now: float, period: float = SHIMMER_PERIOD) -> Text:
+    """`text` with a soft light band (about 3 letters wide) sliding left to right.
+
+    A pure function of `now`: the same time always gives the same styles, and the characters
+    never change. The band starts and ends just outside the word so it glides in and out.
+    """
+    out = Text()
+    shades = palette().shimmer  # read now so a theme switch is picked up
+    reach = len(text) + 4  # 2 cells of lead-in and 2 of lead-out
+    centre = (now % period) / period * reach - 2
+    for i, char in enumerate(text):
+        distance = abs(i - centre)
+        grey = shades[2] if distance < 0.75 else shades[1] if distance < 1.75 else shades[0]
+        out.append(char, style=grey)
+    return out
+
+
 class StreamView:
     """What you see while a model is answering."""
 
-    def __init__(self, label: str = "Thinking"):
+    def __init__(
+        self,
+        label: str = "Thinking",
+        motion: bool = True,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.motion = motion  # display.motion; False keeps the label still
+        self.clock = clock
         self.text = ""
         self.label = label
         self.countdown: int | None = None  # seconds left while waiting out a rate limit
-        self.started = time.monotonic()
+        self.started = clock()
         self.spinner = Spinner("dots", style="k.accent")
+        self._answer = _LiveAnswer()
+
+    def _shimmers(self, console: Console) -> bool:
+        """Off for display.motion = false, NO_COLOR, pipes and terminals without colour."""
+        return (
+            self.motion
+            and console.is_terminal
+            and not console.no_color
+            and console.color_system is not None
+        )
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
         if not self.text:
@@ -442,14 +490,172 @@ class StreamView:
                     style="k.warn",
                 )
             else:
-                line = Text.assemble(
-                    (f"{self.label}… {fmt_elapsed(time.monotonic() - self.started)}", "k.dim"),
-                    ("   ctrl+c to stop", "k.dim"),
-                )
+                now = self.clock()
+                elapsed = f" {fmt_elapsed(now - self.started)}"
+                if self._shimmers(console):
+                    word: Text = shimmer_text(f"{self.label}…", now)
+                    word.append(elapsed, style="k.dim")
+                else:
+                    word = Text(f"{self.label}…{elapsed}", style="k.dim")
+                line = Text.assemble(word, ("   ctrl+c to stop", "k.dim"))
             grid.add_row(self.spinner, line)
             yield grid
             return
-        yield Tail(Capped(answer(self.text)))
+        yield Tail(Capped(self._answer.update(self.text)))
+
+
+class _LiveAnswer:
+    """The Markdown answer as it streams in, without re-rendering text that is already settled.
+
+    The text is cut at blank lines outside code fences, where the next line starts a new top-level
+    paragraph, heading, quote or fence. The blocks before the last cut are rendered once and
+    their lines kept. Only the open block after it is rendered on each frame. If that block is a
+    long unfinished code fence, only its last lines are drawn, which is all that is on screen.
+
+    This is for the live view only. The final answer is printed with `answer()` on the full text.
+    """
+
+    def __init__(self) -> None:
+        self.text = ""
+        self._done = ""  # text[: len(_done)] is rendered into _lines
+        self._lines: list[list[Segment]] = []
+        self._width = 0
+        self._defs = False  # a reference definition showed up: links in any block may need it
+
+    def update(self, text: str) -> _LiveAnswer:
+        self.text = text
+        return self
+
+    def _cut(self) -> int:
+        """Index just after the last blank line that safely ends a block, at or past `_done`."""
+        text = self.text
+        pos = len(self._done)
+        cut = pos
+        fence: tuple[str, int] | None = None
+        blank = False  # the previous line was blank, outside a fence
+        head: str | None = None  # first line of the block being scanned
+        while pos < len(text):
+            end = text.find("\n", pos)
+            if end < 0:
+                break  # the last line may still grow, so it decides nothing
+            line = text[pos:end]
+            stripped = line.strip()
+            if fence:
+                if _closes_fence(line, fence):
+                    fence = None
+            elif not stripped:
+                blank = True
+            else:
+                if blank and head is not None and _can_cut(head, line):
+                    cut = pos
+                if blank or head is None:
+                    head = line
+                blank = False
+                fence = _opens_fence(line)
+            pos = end + 1
+        return cut
+
+    def _tail_text(self, start: int, height: int) -> str:
+        """Text from `start`; an unfinished code fence is trimmed to its last `height` lines."""
+        rest = self.text[start:]
+        lines = rest.split("\n")
+        if len(lines) <= 3 * height:
+            return rest
+        fence = _opens_fence(lines[0])
+        if not fence:
+            return rest
+        if any(_closes_fence(line, fence) for line in lines[1:-1]):
+            return rest  # the fence closes inside this block
+        return "\n".join([lines[0], *lines[-height:]])
+
+    @staticmethod
+    def _render(
+        console: Console, options: ConsoleOptions, markdown_text: str, gap: bool
+    ) -> list[list[Segment]]:
+        """Render one block; `gap` puts the blank line Markdown leaves between two blocks first
+        (unless the block, like a table, already starts with a blank line)."""
+        lines = console.render_lines(answer(markdown_text), options, pad=False)
+        if gap and not (lines and all(_is_blank(seg) for seg in lines[0])):
+            lines = [
+                *console.render_lines(Padding(Text(""), (0, 0, 0, 2)), options, pad=False),
+                *lines,
+            ]
+        return lines
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        width = options.max_width
+        height = max(3, console.size.height)
+        if width != self._width or not self.text.startswith(self._done):
+            self._done, self._lines, self._width, self._defs = "", [], width, False
+        if not self._defs and _has_ref_def(self.text, len(self._done)):
+            self._defs = True
+            self._done, self._lines = "", []
+        cut = 0 if self._defs else self._cut()
+        if cut > len(self._done):
+            block = self.text[len(self._done) : cut]
+            self._lines += self._render(console, options, block, gap=bool(self._lines))
+            self._done = self.text[:cut]
+        start = len(self._done)
+        tail = self._tail_text(start, height) if start < len(self.text) else ""
+        lines = self._lines[-height:]
+        if tail.strip():
+            rendered = self._render(console, options, tail, gap=bool(self._lines))
+            lines = [*lines, *rendered][-height:]
+        for line in lines:
+            yield from line
+            yield Segment.line()
+
+
+def _is_blank(segment: Segment) -> bool:
+    return not segment.text.strip() and not (segment.style and segment.style.bgcolor)
+
+
+_REF_DEF = re.compile(r" {0,3}\[[^\]]+\]:")
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
+def _opens_fence(line: str) -> tuple[str, int] | None:
+    """(character, length) of the code fence that `line` opens, if any."""
+    match = _FENCE.match(line)
+    if not match or (match[1][0] == "`" and "`" in match[2]):
+        return None
+    return match[1][0], len(match[1])
+
+
+def _has_ref_def(text: str, start: int) -> bool:
+    """True if a reference definition appears from `start` on, outside fenced code.
+
+    `start` is a block boundary, so it is outside any fence."""
+    fence: tuple[str, int] | None = None
+    for line in text[start:].split("\n"):
+        if fence:
+            if _closes_fence(line, fence):
+                fence = None
+        elif _REF_DEF.match(line):
+            return True
+        else:
+            fence = _opens_fence(line)
+    return False
+
+
+def _closes_fence(line: str, fence: tuple[str, int]) -> bool:
+    """A closing fence repeats the opening character at least as many times, then only spaces."""
+    match = _FENCE.match(line)
+    return bool(
+        match and match[1][0] == fence[0] and len(match[1]) >= fence[1] and not match[2].strip()
+    )
+
+
+_RULE = re.compile(r"^ {0,3}([-*_])( *\1){2,} *$")
+
+
+def _can_cut(before: str, after: str) -> bool:
+    """True if a block starting with `before` and a following one starting with `after` render
+    the same apart from a blank line, whether the two are drawn together or on their own."""
+    for line in (before, after):
+        if line[0] in " \t\u3000><[=" or _RULE.match(line):
+            return False  # indented, quote, html, reference, setext underline, rule
+    return not after[0].isdigit() and after[0] not in "-*+"  # a list continues the one before
 
 
 def answer(markdown_text: str) -> RenderableType:
