@@ -28,6 +28,7 @@ from kunji.providers import (
     make_provider,
 )
 from kunji.tools import (
+    MAX_ERROR_CHARS,
     Tool,
     ToolError,
     ToolRun,
@@ -283,7 +284,9 @@ def _one_call(
     def fail(text: str, status: str, note: str = "") -> ToolResult:
         run.status, run.note = status, note
         # Error text can echo a key too (a server's error, a bad argument): mask it like results.
-        return ToolResult(call.id, redact_text(text, session.secrets), is_error=True)
+        # Mask first, then cut, so a secret that straddles the cut leaves no fragment.
+        masked = redact_text(text, session.secrets)[:MAX_ERROR_CHARS]
+        return ToolResult(call.id, masked, is_error=True)
 
     if stopping:
         return fail(STOPPED_TEXT, "stopped", "not run")

@@ -32,6 +32,7 @@ MAX_RESULT_BYTES = 20_000  # one tool result sent to the model
 MAX_TOTAL_RESULT_BYTES = 200_000  # all tool results of one chat, like attachments.MAX_TOTAL_BYTES
 MAX_LIST_ENTRIES = 200
 DEFAULT_MAX_STEPS = 8
+MAX_ERROR_CHARS = 2000  # an error is cut to this (after masking) before it reaches the model
 
 # File names that are never read, even inside the roots (matched on the lower-cased name).
 DENIED_NAMES = (".env*", "*.pem", "id_rsa*")

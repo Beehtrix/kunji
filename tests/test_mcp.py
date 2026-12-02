@@ -603,6 +603,31 @@ def test_error_text_from_any_failed_call_is_masked(fake):
     assert saved and all(TOKEN not in c for c in saved)
 
 
+def test_error_text_is_masked_before_the_length_cut(fake, monkeypatch):
+    from kunji.mcp_client import McpError
+    from kunji.tools import MAX_ERROR_CHARS
+
+    secret = "plain-credential-with-no-key-shape-731"
+    text = "e" * (MAX_ERROR_CHARS - 12) + secret + "tail"
+
+    def boom(self, name, args, timeout=None):
+        raise McpError(text)
+
+    monkeypatch.setattr(fake, "call_tool", boom)
+    s = session()
+    mcp_tools.attach(s, server_cfg(), lambda *a: True, lambda t: None, fake)
+    s.secrets.add(secret)
+    messages = [Message("user", "go")]
+    server = Server(call_step(("c0", "stub__echo", {})), text_step("done"))
+    run_tool_turn(
+        Config.load(), BUILTIN["ollama"], "llama", messages, "", s, lambda r: Decision.ALLOW,
+        transport=server.transport,
+    )  # fmt: skip
+    saved = [r.content for m in messages if m.results for r in m.results]
+    assert saved and all("plain-credential" not in c and "credential-with" not in c for c in saved)
+    assert all(len(c) <= MAX_ERROR_CHARS for c in saved)
+
+
 def test_stderr_tail_reads_only_a_bounded_suffix():
     import io
 

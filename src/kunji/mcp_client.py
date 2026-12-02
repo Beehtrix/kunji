@@ -26,7 +26,6 @@ DEFAULT_INIT_TIMEOUT = 30.0
 DEFAULT_CALL_TIMEOUT = 60.0
 MAX_TOOL_PAGES = 20  # pages of tools/list followed before the rest is ignored
 STDERR_TAIL_BYTES = 2048  # how much of a server's stderr is ever read back
-MAX_ERROR_CHARS = 2000  # a server-reported error is cut to this before it reaches the model
 
 # The only variables a server inherits from kunji's environment, besides what the user lists in
 # `env` and `env_from`. API keys (KUNJI_*_API_KEY) are never among them.
@@ -251,7 +250,8 @@ class McpConnection:
         result = self._run(call, timeout or self.call_timeout)
         text, is_error = _text_of(result)
         if is_error:
-            raise McpError(text[:MAX_ERROR_CHARS] or "The tool reported an error.")
+            # Not cut here: the agent masks secrets first and then cuts (see MAX_ERROR_CHARS).
+            raise McpError(text or "The tool reported an error.")
         return text
 
 
