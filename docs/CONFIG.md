@@ -12,6 +12,7 @@ system_prompt = ""        # default system prompt
 max_tokens = 4096         # max tokens per answer
 history = true            # save chats on this computer (kunji history)
 keep_days = 0             # delete chats unused for this many days, when starting a chat or the menu (0 = off)
+encrypt = false           # encrypt newly saved chats (set it with: kunji config set chat.encrypt true)
 
 [display]
 currency = "USD"          # USD, INR, EUR, GBP, JPY, BRL, CNY, KRW, IDR, AUD, CAD, CHF, SGD, AED,
@@ -134,5 +135,6 @@ See [Custom providers](CUSTOM_PROVIDERS.md) for a short guide on adding LM Studi
 | --- | --- |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … | Provider keys (override the keychain) |
 | `KUNJI_<PROVIDER>_API_KEY` | Key for any provider, e.g. `KUNJI_LMSTUDIO_API_KEY` |
+| `KUNJI_CHAT_KEY` | Key for encrypted chats (base64, 32 bytes) where there is no keychain. Wins over the keychain |
 | `KUNJI_HOME` | Keep config, data and cache in one folder |
 | `NO_COLOR` | Disable colours |
