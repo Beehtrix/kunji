@@ -242,3 +242,57 @@ def test_git_global_option_value_is_not_the_subcommand():
 )
 def test_other_wrappers_do_not_hide_the_command(command):
     assert "destructive" in assess(command, "posix").labels
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "timeout 5 rm -rf x",
+        "timeout -s KILL 5 rm -rf x",
+        "timeout --signal=KILL 5 rm -rf x",
+        "timeout --signal KILL --kill-after 2 5 rm -rf x",
+        "timeout -k 2 5s rm -rf x",
+        "timeout --preserve-status --foreground 5 rm -rf x",
+        "timeout -- 5 rm -rf x",
+        "nice -n 5 rm -rf x",
+        "ionice -c 3 rm -rf x",
+        "ionice -c2 -n7 rm -rf x",
+        "chrt -i 0 rm -rf x",
+        "chrt -f 10 rm -rf x",
+        "taskset 0x1 rm -rf x",
+        "taskset -c 0,1 rm -rf x",
+        "stdbuf -oL rm -rf x",
+        "stdbuf -o L -e0 rm -rf x",
+        "setsid rm -rf x",
+        "setsid -f rm -rf x",
+        "flock /tmp/lock rm -rf x",
+        "flock -n /tmp/lock rm -rf x",
+        "flock -w 5 -x /tmp/lock rm -rf x",
+        "watch -n 5 rm -rf x",
+        "watch -x rm -rf x",
+        "unbuffer rm -rf x",
+        "sudo timeout 5 rm -rf x",
+    ],
+)
+def test_positional_wrappers_do_not_hide_the_command(command):
+    assert "destructive" in assess(command, "posix").labels
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "timeout --bogus 5 rm x",
+        "ionice -Z rm x",
+        "chrt --bogus 1 rm x",
+        "taskset -Z 1 rm x",
+        "stdbuf -Z rm x",
+        "setsid --bogus rm x",
+        "flock --bogus f rm x",
+        "watch --bogus rm x",
+        "unbuffer -Z rm x",
+    ],
+)
+def test_unknown_option_on_positional_wrappers_is_high(command):
+    risk = assess(command, "posix")
+    assert risk.level == "high"
+    assert "unknown" in risk.labels
