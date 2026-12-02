@@ -1508,7 +1508,12 @@ def history_key_delete(
     yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask for confirmation."),
 ) -> None:
     """Remove the chat key from the keychain. Encrypted chats can't be opened without it."""
-    if keystore.chat_key_source() != "keychain":
+    try:
+        stored = keystore.chat_key_in_keychain()  # the env override doesn't hide it
+    except KeyStoreError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    if not stored:
         hint("There is no chat key in the keychain.")
         return
     warn(

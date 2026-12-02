@@ -625,3 +625,89 @@ def test_conversion_does_not_lose_a_save_made_while_it_runs(isolated, monkeypatc
     monkeypatch.setattr(chatcrypto, "encrypt", real_encrypt)
     (loaded,) = history.list_all()
     assert "newer-message" in [m["content"] for m in loaded.messages]
+
+
+def test_save_waiting_on_conversion_writes_encrypted_not_plain(isolated, monkeypatch):
+    record = chat("first")
+    real_encrypt = chatcrypto.encrypt
+    started = threading.Event()
+
+    def save_while_converting() -> None:
+        record.messages.append({"role": "user", "content": "newer-message"})
+        history.save(record)
+
+    def slow_encrypt(data, key):
+        thread = threading.Thread(target=save_while_converting, daemon=True)
+        thread.start()
+        started.set()
+        time.sleep(0.3)
+        return real_encrypt(data, key)
+
+    monkeypatch.setattr(chatcrypto, "encrypt", slow_encrypt)
+    assert history.convert(True).converted == 1
+    time.sleep(0.5)
+    monkeypatch.setattr(chatcrypto, "encrypt", real_encrypt)
+    assert files(".json") == [] and len(files(".kenc")) == 1
+
+
+@pytest.mark.parametrize("to_encrypted", [True, False])
+def test_resumed_conversion_keeps_a_newer_destination(isolated, to_encrypted):
+    keystore.create_chat_key()
+    record = chat("old")
+    if not to_encrypted:
+        history.convert(True)
+        (loaded,) = history.list_all()
+        record = loaded
+    # Source is the older copy; write a newer copy in the destination format by hand.
+    key = keystore.get_chat_key()
+    source = history.chats_dir() / f"{record.id}{'.json' if to_encrypted else '.kenc'}"
+    dest = history.chats_dir() / f"{record.id}{'.kenc' if to_encrypted else '.json'}"
+    newer = history.asdict(record) | {"updated": record.updated + 100}
+    newer["messages"] = [*newer["messages"], {"role": "user", "content": "newer-message"}]
+    if to_encrypted:
+        dest.write_bytes(chatcrypto.encrypt(newer, key))
+    else:
+        dest.write_text(json.dumps(newer), encoding="utf-8")
+    assert source.exists()
+    result = history.convert(to_encrypted)
+    assert not result.failed and not source.exists()
+    (loaded,) = history.list_all()
+    assert "newer-message" in [m["content"] for m in loaded.messages]
+
+
+def test_prune_keeps_a_chat_whose_other_copy_is_recent(encrypted):
+    record = chat()
+    keep = history.chats_dir() / f"{record.id}.json"
+    old = history.asdict(record) | {"updated": time.time() - 90 * 86400}
+    sealed = history.chats_dir() / f"{record.id}.kenc"
+    sealed.write_bytes(chatcrypto.encrypt(old, keystore.get_chat_key()))
+    keep.write_text(json.dumps(history.asdict(record) | {"updated": time.time()}))
+    result = history.prune(history.older_than(30 * 86400))
+    assert result.deleted == 0
+    assert keep.exists() and sealed.exists()
+
+
+def test_keychain_read_failure_is_an_error_not_absence(isolated, monkeypatch):
+    keystore.create_chat_key()
+    before = keyring.get_password(KEYRING_SERVICE, "_chat_key")
+
+    def broken(*_a):
+        raise keyring.errors.KeyringError("locked")
+
+    monkeypatch.setattr(keyring, "get_password", broken)
+    with pytest.raises(keystore.KeyStoreError):
+        keystore.get_chat_key()
+    with pytest.raises(keystore.KeyStoreError):
+        keystore.create_chat_key()
+    with pytest.raises(keystore.KeyStoreError):
+        keystore.import_chat_key(other_key())
+    monkeypatch.undo()
+    assert keyring.get_password(KEYRING_SERVICE, "_chat_key") == before
+
+
+def test_key_delete_removes_keychain_key_even_with_env_override(encrypted, monkeypatch):
+    monkeypatch.setenv("KUNJI_CHAT_KEY", other_key())
+    result = runner.invoke(app, ["history", "key", "delete", "--yes"])
+    assert result.exit_code == 0
+    assert keyring.get_password(KEYRING_SERVICE, "_chat_key") is None
+    assert os.environ.get("KUNJI_CHAT_KEY")

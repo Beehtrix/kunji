@@ -132,17 +132,33 @@ def chat_key_source() -> str:
         return "none"
 
 
-def get_chat_key() -> bytes | None:
-    """The chat key, or None if there is none. The environment variable wins over the keychain."""
-    value = os.environ.get(CHAT_KEY_ENV, "").strip()
-    if value:
-        return _decode_chat_key(value, CHAT_KEY_ENV)
+def _stored_chat_key() -> str | None:
+    """The keychain entry, whatever KUNJI_CHAT_KEY says. None only when it is known to be absent;
+    a keychain that can't be read raises, so a failed read is never taken for "no key"."""
     if not backend_available():
         return None
     try:
-        stored = keyring.get_password(KEYRING_SERVICE, CHAT_KEY_ACCOUNT)
-    except KeyringError:
-        return None
+        return keyring.get_password(KEYRING_SERVICE, CHAT_KEY_ACCOUNT) or None
+    except KeyringError as exc:
+        raise KeyStoreError(
+            f"Could not read the chat key from the keychain: {exc}",
+            hint="Try again once the keychain is unlocked and available.",
+        ) from exc
+
+
+def chat_key_in_keychain() -> bool:
+    """True if the keychain holds a chat key, whatever KUNJI_CHAT_KEY says."""
+    return _stored_chat_key() is not None
+
+
+def get_chat_key() -> bytes | None:
+    """The chat key, or None if there is none. The environment variable wins over the keychain.
+
+    Raises KeyStoreError if the keychain can't be read, since absence isn't established then."""
+    value = os.environ.get(CHAT_KEY_ENV, "").strip()
+    if value:
+        return _decode_chat_key(value, CHAT_KEY_ENV)
+    stored = _stored_chat_key()
     return _decode_chat_key(stored, "the keychain") if stored else None
 
 
@@ -202,10 +218,7 @@ def import_chat_key(text: str, replace: bool = False) -> None:
     if not replace:
         # The keychain itself is checked, whatever KUNJI_CHAT_KEY says: removing the variable
         # later would otherwise reveal a key that chats were encrypted under and that is now gone.
-        try:
-            stored = keyring.get_password(KEYRING_SERVICE, CHAT_KEY_ACCOUNT)
-        except KeyringError:
-            stored = None
+        stored = _stored_chat_key()  # unreadable: refuse rather than risk replacing it
         current = _decode_chat_key(stored, "the keychain") if stored else None
         if current is not None and current != key:
             raise KeyStoreError(
