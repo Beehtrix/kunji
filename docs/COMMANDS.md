@@ -26,6 +26,7 @@ all its options.
 | `kunji chat -s "Answer in Hindi"` | Chat with a system prompt |
 | `kunji chat --system-file reviewer.md` | Read the system prompt from a text file (UTF-8, up to 200 KB, not empty). Can't be combined with `-s` |
 | `kunji chat --no-history` | Private chat: nothing is saved to your chats folder, and your typed prompts are not added to the saved ↑ input history (↑ recalls them only until the chat ends) |
+| `kunji do "find files over 100 MB"` | Propose one shell command, show it with its risks, and run it only if you choose Run (Edit or Cancel otherwise). `--dry-run`, `--shell`, `-m`, `--no-history`. See [shell-mode.md](shell-mode.md) |
 | `kunji ask "What is a closure?"` | One question, one answer, no chat |
 | `kunji ask -f app.py "What does this do?"` | Ask about a file |
 | `kunji ask -f error.png "What's wrong here?"` | Ask about an image (PNG, JPEG, WebP or GIF; needs a vision model) |
