@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Live race lanes in `kunji compare`.** Each model gets one row: a spinner while waiting, a bar
+  and a growing token count while streaming (relative to the longest answer so far), then the
+  time with a "fastest" badge for the quickest model, or a short reason if it failed. Rows fit
+  from 40 to 200 columns (two lines per model below 64).
 - **Full-screen Settings form.** Choosing Settings in the menu now opens one screen with every
   setting: ↑/↓ or Tab to move, Space to toggle or change a list (currency, theme), text fields
   that show an error as you type, and Save / Cancel (Ctrl+S / Esc). It works from 40 to 200
