@@ -196,8 +196,14 @@ def import_chat_key(text: str, replace: bool = False) -> None:
             "No secure OS keychain is available to keep the chat key in.",
             hint=f"Set {CHAT_KEY_ENV} to the key instead.",
         )
-    if not replace and CHAT_KEY_ENV not in os.environ:
-        current = get_chat_key()
+    if not replace:
+        # The keychain itself is checked, whatever KUNJI_CHAT_KEY says: removing the variable
+        # later would otherwise reveal a key that chats were encrypted under and that is now gone.
+        try:
+            stored = keyring.get_password(KEYRING_SERVICE, CHAT_KEY_ACCOUNT)
+        except KeyringError:
+            stored = None
+        current = _decode_chat_key(stored, "the keychain") if stored else None
         if current is not None and current != key:
             raise KeyStoreError(
                 "A different chat key is already in the keychain.",

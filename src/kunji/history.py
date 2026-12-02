@@ -9,14 +9,16 @@ import json
 import re
 import secrets
 import sqlite3
+import sys
 import time
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from kunji import chatcrypto, history_index, keystore
 from kunji.catalog import fmt_money
-from kunji.config import Config, ConfigError, atomic_write, data_dir
+from kunji.config import Config, ConfigError, atomic_write, data_dir, ensure_dir
 
 PLAIN = ".json"
 ENCRYPTED = ".kenc"  # a chat encrypted with chat.encrypt; older kunji versions ignore the suffix
@@ -69,17 +71,59 @@ def _paths_for(chat_id: str) -> list[Path]:
     return [p for p in (chats_dir() / f"{chat_id}{s}" for s in (ENCRYPTED, PLAIN)) if p.exists()]
 
 
+def _encrypt_setting() -> bool:
+    """chat.encrypt, raising ConfigError if the settings file can't be read."""
+    return Config.load().get("chat.encrypt", False) is True
+
+
 def encrypt_enabled() -> bool:
     try:
-        return Config.load().get("chat.encrypt", False) is True
+        return _encrypt_setting()
     except ConfigError:
         return False
+
+
+@contextmanager
+def _chats_lock() -> Iterator[None]:
+    """Serialize saving a chat with converting chats, across processes. Without it a conversion
+    could delete a plain chat that a running session had just saved more messages to."""
+    folder = chats_dir()
+    ensure_dir(folder)
+    with open(folder / ".chats.lock", "a+b") as fh:
+        if sys.platform == "win32":
+            import msvcrt
+
+            fh.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    continue
+            try:
+                yield
+            finally:
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 def _index_allowed() -> bool:
     """The search index keeps chat text in plain SQLite, so it is not used with encryption: not
     while chat.encrypt is on and not while any encrypted chat exists (it would miss them)."""
-    return not encrypt_enabled() and not any(p.suffix == ENCRYPTED for p in chat_files())
+    try:
+        if _encrypt_setting():
+            return False
+    except ConfigError:
+        return False  # can't tell, so keep chat text out of the index
+    return not any(p.suffix == ENCRYPTED for p in chat_files())
 
 
 def new_record(model: str, system: str = "") -> ChatRecord:
@@ -113,27 +157,37 @@ def save(record: ChatRecord, index_dirty: list[bool] | None = None) -> None:
     folder = chats_dir()
     plain, sealed = folder / f"{record.id}{PLAIN}", folder / f"{record.id}{ENCRYPTED}"
     # A chat that is already encrypted stays encrypted, even if chat.encrypt was turned off since.
-    encrypt = encrypt_enabled() or sealed.exists()
-    path = sealed if encrypt else plain
-    old = None
-    if index_dirty is not None and _paths_for(record.id):
-        old = _read(_paths_for(record.id)[0])
-    if encrypt:
-        try:
-            key = keystore.get_chat_key()
-        except keystore.KeyStoreError as exc:
-            raise HistoryError(str(exc), hint=exc.hint) from exc
-        if key is None:
+    try:
+        encrypt = _encrypt_setting() or sealed.exists()
+    except ConfigError as exc:
+        # Fail closed: guessing "off" would write this chat as plain text.
+        if not sealed.exists():
             raise HistoryError(
-                "This chat can't be saved: chat.encrypt is on but there is no chat key.",
-                hint="Restore it with: kunji history key import   (or set KUNJI_CHAT_KEY)",
-            )
-        data = chatcrypto.encrypt(asdict(record), key)
-    else:
-        data = json.dumps(asdict(record), ensure_ascii=False).encode("utf-8")
-    atomic_write(path, data)
-    if encrypt:
-        plain.unlink(missing_ok=True)  # an older plain copy of this chat is now out of date
+                f"This chat can't be saved: the settings can't be read ({exc}).",
+                hint="Fix the settings file (kunji config path), then keep chatting.",
+            ) from exc
+        encrypt = True
+    with _chats_lock():
+        path = sealed if encrypt else plain
+        old = None
+        if index_dirty is not None and _paths_for(record.id):
+            old = _read(_paths_for(record.id)[0])
+        if encrypt:
+            try:
+                key = keystore.get_chat_key()
+            except keystore.KeyStoreError as exc:
+                raise HistoryError(str(exc), hint=exc.hint) from exc
+            if key is None:
+                raise HistoryError(
+                    "This chat can't be saved: chat.encrypt is on but there is no chat key.",
+                    hint="Restore it with: kunji history key import   (or set KUNJI_CHAT_KEY)",
+                )
+            data = chatcrypto.encrypt(asdict(record), key)
+        else:
+            data = json.dumps(asdict(record), ensure_ascii=False).encode("utf-8")
+        atomic_write(path, data)
+        if encrypt:
+            plain.unlink(missing_ok=True)  # an older plain copy of this chat is now out of date
     if not _index_update(path, record) and _drops_text(old, record) and index_dirty is not None:
         index_dirty.append(True)
 
@@ -386,8 +440,9 @@ def _index_forget(stems: list[str]) -> bool:
         return history_index.drop()
 
 
-def drop_index() -> None:
-    history_index.drop()
+def drop_index() -> bool:
+    """Delete the search index. False if it could not be removed (it may hold chat text)."""
+    return history_index.drop()
 
 
 def reindex() -> int:
@@ -428,7 +483,14 @@ def convert(to_encrypted: bool) -> Conversion:
     """
     result = Conversion()
     if to_encrypted:
-        history_index.drop()  # the index holds chat text in plain SQLite, so it goes first
+        # The index holds chat text in plain SQLite, so it goes first. If it can't be removed,
+        # converting would leave readable copies of the chats behind, so stop.
+        if not history_index.drop():
+            raise HistoryError(
+                "The search index could not be deleted, so it still holds your chat text.",
+                hint=f"Close other kunji processes and delete {history_index.index_path()}, "
+                "then run this again.",
+            )
         try:
             key = keystore.create_chat_key()
         except keystore.KeyStoreError as exc:
@@ -447,30 +509,31 @@ def convert(to_encrypted: bool) -> Conversion:
             if path.suffix == new_form and not path.with_suffix(old_form).exists():
                 result.skipped += 1
             continue
-        record, locked = _load(path, box)
-        if record is None:
-            result.failed.append((path.name, "can't be opened" if locked else "can't be read"))
-            continue
-        target = path.with_suffix(new_form)
-        try:
-            if to_encrypted:
-                assert key is not None
-                data = chatcrypto.encrypt(asdict(record), key)
-            else:
-                data = json.dumps(asdict(record), ensure_ascii=False).encode("utf-8")
-            existing = _read(target, box) if target.exists() else None
-            if target.exists() and existing is None:
-                result.failed.append((path.name, f"{target.name} exists and can't be opened"))
+        with _chats_lock():
+            record, locked = _load(path, box)
+            if record is None:
+                result.failed.append((path.name, "can't be opened" if locked else "can't be read"))
                 continue
-            if existing != record:
-                atomic_write(target, data)
-                if _read(target, box) != record:
-                    target.unlink(missing_ok=True)
-                    raise OSError("the copy did not read back the same")
-            path.unlink()
-            result.converted += 1
-        except OSError as exc:
-            result.failed.append((path.name, exc.strerror or str(exc)))
+            target = path.with_suffix(new_form)
+            try:
+                if to_encrypted:
+                    assert key is not None
+                    data = chatcrypto.encrypt(asdict(record), key)
+                else:
+                    data = json.dumps(asdict(record), ensure_ascii=False).encode("utf-8")
+                existing = _read(target, box) if target.exists() else None
+                if target.exists() and existing is None:
+                    result.failed.append((path.name, f"{target.name} exists and can't be opened"))
+                    continue
+                if existing != record:
+                    atomic_write(target, data)
+                    if _read(target, box) != record:
+                        target.unlink(missing_ok=True)
+                        raise OSError("the copy did not read back the same")
+                path.unlink()
+                result.converted += 1
+            except OSError as exc:
+                result.failed.append((path.name, exc.strerror or str(exc)))
     return result
 
 
