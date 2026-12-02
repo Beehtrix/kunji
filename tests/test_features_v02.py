@@ -1,6 +1,7 @@
 """Saved prompts, chat history and file attachments."""
 
 import json
+import os
 import subprocess
 
 import httpx
@@ -182,6 +183,145 @@ def test_history_cli():
     assert rec.id in listed.output
     assert rec.id in runner.invoke(app, ["history", "search", "hello"]).output
     assert runner.invoke(app, ["history", "delete", rec.id]).exit_code == 0
+
+
+def _saved_chat():
+    rec = history.new_record("groq:llama")
+    rec.system = "Be brief."
+    rec.messages = [
+        {"role": "user", "content": "Say नमस्ते"},
+        {"role": "assistant", "content": "नमस्ते! 👋"},
+    ]
+    history.save(rec)
+    return rec
+
+
+def test_history_export_defaults_to_markdown(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id])
+
+    assert result.exit_code == 0, result.output
+    text = (tmp_path / f"kunji-chat-{rec.id}.md").read_text(encoding="utf-8")
+    assert "## You" in text
+    assert "नमस्ते" in text
+    assert not (tmp_path / f"kunji-chat-{rec.id}.json").exists()
+
+
+def test_history_export_json_writes_the_whole_record(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id[:4], "--format", "json"])
+
+    assert result.exit_code == 0, result.output
+    path = tmp_path / f"kunji-chat-{rec.id}.json"
+    assert not (tmp_path / f"kunji-chat-{rec.id}.md").exists()
+    raw = path.read_text(encoding="utf-8")
+    assert "नमस्ते" in raw  # not \u-escaped
+    data = json.loads(raw)
+    assert data["id"] == rec.id
+    assert data["model"] == "groq:llama"
+    assert data["system"] == "Be brief."
+    assert data["title"] == rec.title
+    assert data["messages"] == rec.messages
+    assert set(data) == {"id", "model", "created", "updated", "title", "system", "messages"}
+
+
+def test_history_export_json_respects_output_and_short_flag(tmp_path):
+    rec = _saved_chat()
+    target = tmp_path / "chat.json"
+
+    result = runner.invoke(app, ["history", "export", rec.id, "-f", "JSON", "-o", str(target)])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(target.read_text(encoding="utf-8"))["id"] == rec.id
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+@pytest.mark.parametrize("fmt", ["md", "json"])
+def test_history_export_is_private_to_the_user(tmp_path, monkeypatch, fmt):
+    monkeypatch.chdir(tmp_path)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id, "--format", fmt])
+
+    assert result.exit_code == 0, result.output
+    mode = (tmp_path / f"kunji-chat-{rec.id}.{fmt}").stat().st_mode & 0o777
+    assert mode == 0o600
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+def test_history_export_leaves_the_folder_and_an_existing_file_mode_alone(tmp_path, monkeypatch):
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    folder.chmod(0o755)
+    target = folder / "chat.json"
+    target.write_text("old", encoding="utf-8")
+    target.chmod(0o644)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id, "-f", "json", "-o", str(target)])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(target.read_text(encoding="utf-8"))["id"] == rec.id
+    assert target.stat().st_mode & 0o777 == 0o600
+    assert folder.stat().st_mode & 0o777 == 0o755
+
+
+@pytest.mark.skipif(os.name != "posix", reason="symbolic links")
+def test_history_export_replaces_a_symlink_instead_of_writing_through_it(tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep me", encoding="utf-8")
+    link = tmp_path / "chat.json"
+    link.symlink_to(victim)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id, "-f", "json", "-o", str(link)])
+
+    assert result.exit_code == 0, result.output
+    assert victim.read_text(encoding="utf-8") == "keep me"
+    assert not link.is_symlink()
+    assert json.loads(link.read_text(encoding="utf-8"))["id"] == rec.id
+
+
+def test_history_export_does_not_create_missing_folders(tmp_path):
+    rec = _saved_chat()
+    target = tmp_path / "missing" / "chat.md"
+
+    result = runner.invoke(app, ["history", "export", rec.id, "-o", str(target)])
+
+    assert result.exit_code != 0
+    assert not target.parent.exists()
+
+
+def test_history_export_rejects_unknown_format(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rec = _saved_chat()
+
+    result = runner.invoke(app, ["history", "export", rec.id, "--format", "xml"])
+
+    assert result.exit_code == 2
+    assert "--format" in result.output
+    assert "json" in result.output
+    assert list(tmp_path.glob("kunji-chat-*")) == []
+
+
+def test_home_history_menu_exports_markdown(tmp_path, monkeypatch):
+    from kunji import home as home_mod
+
+    monkeypatch.chdir(tmp_path)
+    rec = _saved_chat()
+    answers = iter([rec.id, "export"])
+    monkeypatch.setattr(home_mod, "select", lambda *a, **k: next(answers))
+    monkeypatch.setattr(home_mod.checkin, "check_updates_in_background", lambda cfg: None)
+
+    home_mod.Home().do_history()
+
+    text = (tmp_path / f"kunji-chat-{rec.id}.md").read_text(encoding="utf-8")
+    assert "## You" in text
+    assert not (tmp_path / f"kunji-chat-{rec.id}.json").exists()
 
 
 def test_history_limit_rejects_zero_and_negative():

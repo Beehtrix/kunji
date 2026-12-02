@@ -45,7 +45,8 @@ capped by `display.max_width` (default 100). Live views (`Steps`, `StreamView`, 
 lanes) re-render about 12 times per second, so resizing the window re-flows them
 immediately. `Card` stacks label/value below 56 columns; `ResponsiveTable` hides
 low-priority columns that don't fit. `Tail` keeps only the lines that fit on screen while an
-answer streams; the full answer is printed when it finishes.
+answer streams; the full answer is printed when it finishes. `kunji compare` prints its answers
+side by side (rows of up to 3) from 140 columns, ignoring `display.max_width`, and stacked below that.
 
 ## Data on disk
 

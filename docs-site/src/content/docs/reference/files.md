@@ -24,7 +24,7 @@ inside it).
 | --- | --- | --- |
 | `config.toml` | Settings | Your settings (no keys) |
 | `prompts/*.md` | Settings | Your saved prompts |
-| `chats/*.json` | Data | Saved chats, one file each, with the model, tokens, cost and time of each answer |
+| `chats/*.json` | Data | Saved chats, one file each, with the model, tokens, cost and time of each answer. A chat made with `/branch` also records the chat it was copied from (`parent_id`) and how many messages it started with (`branch_at`) |
 | `usage.jsonl` | Data | Tokens and cost of every request |
 | `history.txt` | Data | Messages you typed, for ↑ in chats |
 | `install_id` | Data | A random id (not linked to you or your hardware) |
