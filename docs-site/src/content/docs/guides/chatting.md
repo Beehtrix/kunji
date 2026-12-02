@@ -28,6 +28,7 @@ shows the model, tokens, cost and time:
 | Enter | Send |
 | Alt+Enter or Ctrl+J | New line (for longer messages or pasted code) |
 | ↑ / ↓ | Bring back a message you typed earlier |
+| Ctrl+R | Search earlier messages: type part of one, press Enter to put it back in the input (Enter again to send, Esc or Ctrl+C to cancel) |
 | Tab | Complete commands, model names, prompt names and file paths |
 | Ctrl+C | Stop the answer that's being written (what's written so far is kept) |
 | Ctrl+D | Leave the chat |
@@ -44,6 +45,7 @@ Type `/` to see them all. The most useful ones:
 | `/cost` | What this chat and today have cost |
 | `/tokens` | Roughly how many tokens the next message sends, and what that input costs |
 | `/retry` | Get a new answer to your last message |
+| `/retry openai:gpt-4o` | Get a second opinion from another model for this one answer (Tab completes) |
 | `/edit` | Edit your last message in `$VISUAL` or `$EDITOR` and resend it |
 | `/undo` | Remove your last question and its answer (repeat to go further back). Cost already spent is not refunded |
 | `/branch` | Save this chat and continue in a new copy, keeping the original. Needs saved chats (not `--no-history`) |

@@ -22,7 +22,13 @@ DEFAULTS: dict[str, Any] = {
     "default_model": "",
     "fallback": [],
     "chat": {"system_prompt": "", "max_tokens": 4096, "history": True, "keep_days": 0},
-    "display": {"currency": "USD", "usd_rate": 1.0, "max_width": 100, "theme": "dark"},
+    "display": {
+        "currency": "USD",
+        "usd_rate": 1.0,
+        "max_width": 100,
+        "theme": "dark",
+        "motion": True,
+    },
     "budget": {"daily": {}},
     "updates": {"check": True},
     "network": {"catalog": True, "max_retry_wait": 10, "timeout": 180, "connect_timeout": 10},
@@ -31,6 +37,7 @@ DEFAULTS: dict[str, Any] = {
     "custom_providers": {},
     "pricing": {},
     "context_limits": {},
+    "aliases": {},
 }
 
 
@@ -68,9 +75,14 @@ def ensure_dir(path: Path) -> Path:
     return path
 
 
-def atomic_write(path: Path, data: bytes) -> None:
-    """Write a file atomically so a crash never leaves a half-written config."""
-    ensure_dir(path.parent)
+def atomic_write(path: Path, data: bytes, *, create_dir: bool = True) -> None:
+    """Write a file atomically so a crash never leaves a half-written config.
+
+    With create_dir=False the folder must already exist and its permissions are left alone
+    (kunji's own folders are created private; a folder the user picked is not ours to change).
+    """
+    if create_dir:
+        ensure_dir(path.parent)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=path.suffix)
     try:
         with os.fdopen(fd, "wb") as fh:
@@ -157,6 +169,8 @@ def validate_setting(key: str, value: Any) -> None:
             f"chat.keep_days must be a whole number of days, 0 or more (got {value!r}). "
             "Use 0 to turn automatic pruning off."
         )
+    if key == "display.motion" and not isinstance(value, bool):
+        raise ConfigError(f"display.motion must be true or false (got {value!r}).")
     if key in TIMEOUT_KEYS and _positive_seconds(value) is None:
         raise ConfigError(
             f"{key} must be a positive number of seconds, at most {MAX_TIMEOUT_SECONDS:g} "
@@ -169,6 +183,20 @@ def validate_setting(key: str, value: Any) -> None:
             validate_proxy(value)
         except ValueError as exc:
             raise ConfigError(str(exc)) from exc
+    if key.startswith("aliases."):
+        from kunji.providers.registry import valid_alias_name, valid_alias_target
+
+        name = key[len("aliases.") :]
+        if not valid_alias_name(name):
+            raise ConfigError(
+                f"Alias name '{name}' is not valid. Use lowercase letters, digits, '-' or '_' "
+                "(up to 32 characters, no dots or colons), e.g. aliases.fast."
+            )
+        if not valid_alias_target(value):
+            raise ConfigError(
+                f"{key} must be a provider:model (got {value!r}), "
+                "e.g. groq:llama-3.3-70b-versatile. An alias cannot point to another alias."
+            )
     if key.startswith("pricing."):
         ref, _, field = key[len("pricing.") :].rpartition(".")
         if not ref.strip('"') or field not in PRICE_FIELDS:
@@ -251,6 +279,11 @@ class Config:
             return max(40, int(self.get("display.max_width", 100)))
         except (TypeError, ValueError):
             return 100
+
+    @property
+    def motion(self) -> bool:
+        """False when display.motion is off; anything but a real boolean means on."""
+        return self.get("display.motion", True) is not False
 
     @property
     def keep_days(self) -> int:

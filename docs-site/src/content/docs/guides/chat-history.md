@@ -41,6 +41,7 @@ Inside a chat: `/history` shows recent chats and `/history docker` searches.
 kunji history show 3fa2c1
 kunji history export 3fa2c1            # writes kunji-chat-3fa2c1.md
 kunji history export 3fa2c1 -o notes.md
+kunji history export 3fa2c1 --format json   # writes kunji-chat-3fa2c1.json
 kunji history delete 3fa2c1
 kunji history delete --all             # asks before deleting everything
 ```

@@ -290,3 +290,7 @@ def to_markdown(record: ChatRecord, cfg: Config | None = None) -> str:
         if m.get("role") != "user" and (line := answer_meta_text(m.get("meta"), cfg)):
             lines += [f"<sub>{line}</sub>", ""]
     return "\n".join(lines)
+
+
+def to_json(record: ChatRecord) -> str:
+    return json.dumps(asdict(record), ensure_ascii=False, indent=2) + "\n"
