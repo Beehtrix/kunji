@@ -530,6 +530,69 @@ def test_cerebras_models_and_stream_use_openai_path_and_bearer_auth():
     )
 
 
+NEW_PROVIDERS = [
+    ("moonshot", "Moonshot AI (Kimi)", "https://api.moonshot.ai/v1", "MOONSHOT_API_KEY"),
+    (
+        "qwen",
+        "Alibaba Qwen",
+        "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        "DASHSCOPE_API_KEY",
+    ),
+    ("zai", "Z.ai (GLM)", "https://api.z.ai/api/paas/v4", "ZAI_API_KEY"),
+    ("minimax", "MiniMax", "https://api.minimax.io/v1", "MINIMAX_API_KEY"),
+    ("cohere", "Cohere", "https://api.cohere.ai/compatibility/v1", "COHERE_API_KEY"),
+    ("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY"),
+    ("nebius", "Nebius Token Factory", "https://api.tokenfactory.nebius.com/v1", "NEBIUS_API_KEY"),
+    ("vercel", "Vercel AI Gateway", "https://ai-gateway.vercel.sh/v1", "AI_GATEWAY_API_KEY"),
+]
+
+
+@pytest.mark.parametrize(("pid", "name", "base_url", "env_var"), NEW_PROVIDERS)
+def test_more_builtins_listed_in_cli(pid, name, base_url, env_var):
+    from typer.testing import CliRunner
+
+    from kunji.cli import app
+
+    spec = BUILTIN[pid]
+    assert spec.kind == "openai"
+    assert spec.name == name
+    assert spec.base_url == base_url
+    assert spec.env_vars == (env_var,)
+    assert spec.key_url.startswith("https://")
+    assert spec.openrouter_prefix is None
+    result = CliRunner().invoke(app, ["providers"])
+    assert result.exit_code == 0 and name in result.output
+
+
+@pytest.mark.parametrize(("pid", "name", "base_url", "env_var"), NEW_PROVIDERS)
+def test_more_builtins_models_and_stream_use_openai_path_and_bearer_auth(
+    pid, name, base_url, env_var
+):
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, str(request.url), request.headers["authorization"]))
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200, json={"object": "list", "data": [{"id": "model-b"}, {"id": "model-a"}]}
+            )
+        body = sse(
+            {"choices": [{"delta": {"content": "Hi"}}]},
+            {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 1}},
+            "[DONE]",
+        )
+        return httpx.Response(200, content=body)
+
+    p = make_provider(
+        BUILTIN[pid], api_key="test-key-123456789", transport=httpx.MockTransport(handler)
+    )
+    assert p.list_models() == ["model-a", "model-b"]
+    events = list(p.stream("model-a", [Message("user", "hi")]))
+    assert "".join(e.text for e in events if e.text) == "Hi"
+    assert seen[0] == ("GET", f"{base_url}/models", "Bearer test-key-123456789")
+    assert seen[1] == ("POST", f"{base_url}/chat/completions", "Bearer test-key-123456789")
+
+
 # --- provider:model parsing edge cases (parse_ref / resolve_ref) ---
 
 
