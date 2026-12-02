@@ -145,13 +145,15 @@ _BIDI = set("\u200e\u200f\u061c\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\
 
 
 def has_unsafe_chars(text: str) -> bool:
-    """True when `text` has a line break, a control character or a bidi override.
+    """True when `text` has a line break, a control or invisible format character
+    (zero-width space, bidi override).
 
     The card must show exactly what runs. Rich hides some control characters and passes
     escape sequences to the terminal, so none of them are allowed in a command (tab is fine).
     """
     return any(
-        (unicodedata.category(c) in ("Cc", "Zl", "Zp") and c != "\t") or c in _BIDI for c in text
+        (unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") and c != "\t") or c in _BIDI
+        for c in text
     )
 
 

@@ -335,7 +335,17 @@ def test_describe_exit_codes():
 
 @pytest.mark.parametrize(
     "command",
-    ["ls\x08\x08rm -rf ~", "ls\x1b[8m x", "ls\x0bz", "ls\x00", "ls \u202e txt.sh", "a\u2028b"],
+    [
+        "ls\x08\x08rm -rf ~",
+        "ls\x1b[8m x",
+        "ls\x0bz",
+        "ls\x00",
+        "ls \u202e txt.sh",
+        "a\u2028b",
+        "r\u200bm -rf x",
+        "ls\u2060",
+        "ls\ufeff",
+    ],
 )
 def test_control_characters_in_the_reply_are_refused(cfg, executed, monkeypatch, command):
     assert shell.parse_reply(reply(command)) is None

@@ -104,6 +104,15 @@ def test_redirect_to_dev_null_and_fd_duplication_are_fine():
         "nice -n 10 rm x",
         "env -u HOME rm x",
         "sudo -u bob rm x",
+        "ls | xargs -i rm {}",
+        "ls | xargs -p rm",
+        "ls | xargs -l rm",
+        "ls | xargs -i{} rm {}",
+        "ls | xargs -0rt rm",
+        "ls | xargs --max-args 1 rm",
+        "ls | xargs --max-args=1 rm",
+        "sudo --user bob rm x",
+        "nice -10 rm x",
     ],
 )
 def test_wrapper_options_with_a_value_do_not_hide_the_command(command):
@@ -127,3 +136,10 @@ def test_git_checkout_of_a_branch_is_not_destructive():
 def test_model_read_only_label_does_not_reassure_for_unrecognised_commands(command):
     risk = assess(command, "posix", ["read-only"])
     assert risk.labels == set()
+
+
+@pytest.mark.parametrize("command", ["ls | xargs --bogus rm", "sudo --bogus rm x", "xargs -Z rm"])
+def test_unknown_wrapper_option_is_not_rated_low(command):
+    risk = assess(command, "posix")
+    assert risk.level != "low"
+    assert "unknown" in risk.labels
