@@ -226,7 +226,17 @@ def test_history_export_json_writes_the_whole_record(tmp_path, monkeypatch):
     assert data["system"] == "Be brief."
     assert data["title"] == rec.title
     assert data["messages"] == rec.messages
-    assert set(data) == {"id", "model", "created", "updated", "title", "system", "messages"}
+    assert set(data) == {
+        "id",
+        "model",
+        "created",
+        "updated",
+        "title",
+        "system",
+        "messages",
+        "parent_id",
+        "branch_at",
+    }
 
 
 def test_history_export_json_respects_output_and_short_flag(tmp_path):
