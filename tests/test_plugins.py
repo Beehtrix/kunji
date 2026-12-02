@@ -654,3 +654,40 @@ def test_the_example_plugin_streams_an_answer(install, monkeypatch):
 
     with make_provider(spec, cfg=cfg) as provider:
         assert provider.list_models() == ["echo", "shout"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"pid": None},
+        {"pid": 5},
+        {"name": 7},
+        {"base_url": None},
+        {"env_vars": "ECHO_API_KEY"},
+        {"env_vars": (1,)},
+        {"needs_key": "yes"},
+    ],
+)
+def test_a_plugin_with_a_wrongly_typed_spec_is_skipped_and_the_rest_still_list(
+    install, monkeypatch, bad
+):
+    def malformed():
+        spec = spec_for("bad")
+        for field, value in bad.items():
+            object.__setattr__(spec, "id" if field == "pid" else field, value)
+        return ProviderPlugin(API_VERSION, spec, EchoProvider)
+
+    install(FakeEntryPoint("bad", malformed), FakeEntryPoint("good", good_plugin("good")))
+    cfg = cfg_with(allow=["bad", "good"])
+
+    specs = all_specs(cfg)  # does not raise
+
+    assert "good" in specs and "openai" in specs
+    infos = {i.name: i for i in plugin_infos(cfg)}
+    assert infos["bad"].status == plugins.SKIPPED
+    assert "malformed" in infos["bad"].reason
+    assert infos["good"].status == plugins.LOADED
+
+    cfg.save()
+    out = runner.invoke(app, ["providers"])
+    assert out.exit_code == 0 and "Echo Cloud" in out.output

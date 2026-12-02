@@ -92,6 +92,21 @@ def _problem(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
 
 
+def _spec_problem(spec: ProviderSpec) -> str:
+    """Dataclasses do not check types, so make sure a plugin's spec holds what kunji expects."""
+    for field in ("id", "name", "base_url", "key_url"):
+        if not isinstance(getattr(spec, field), str):
+            return f"{field} must be a string"
+    env_vars = spec.env_vars
+    if not isinstance(env_vars, tuple) or not all(isinstance(v, str) for v in env_vars):
+        return "env_vars must be a tuple of strings"
+    if not isinstance(spec.needs_key, bool):
+        return "needs_key must be true or false"
+    if spec.openrouter_prefix is not None and not isinstance(spec.openrouter_prefix, str):
+        return "openrouter_prefix must be a string or None"
+    return ""
+
+
 def _load(ep: Any) -> PluginInfo:
     name, version = ep.name, _version(ep)
     try:
@@ -113,6 +128,9 @@ def _load(ep: Any) -> PluginInfo:
         isinstance(cls, type) and issubclass(cls, Provider)
     ):
         return PluginInfo(name, version, FAILED, "needs a ProviderSpec and a Provider subclass")
+    problem = _spec_problem(plugin.spec)
+    if problem:
+        return PluginInfo(name, version, SKIPPED, f"its provider spec is malformed: {problem}")
     # The spec is always a plugin spec, whatever the plugin wrote in `kind` or `custom`.
     spec = replace(plugin.spec, kind=PLUGIN_KIND, custom=False)
     return PluginInfo(name, version, LOADED, "", spec, cls)

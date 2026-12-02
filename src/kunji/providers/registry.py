@@ -185,7 +185,7 @@ def plugin_infos(cfg: Config) -> list[plugins.PluginInfo]:
     for info in plugins.discover(cfg):
         if info.status == plugins.LOADED and info.spec is not None:
             pid = info.spec.id
-            if not valid_provider_id(pid):
+            if not isinstance(pid, str) or not valid_provider_id(pid):
                 info = plugins.skip(info, f"'{pid}' is not a valid provider id")
             elif pid in taken:
                 info = plugins.skip(info, f"the id '{pid}' is already used by another provider")
