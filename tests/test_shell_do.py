@@ -378,3 +378,28 @@ def test_joiners_in_indic_text_are_allowed_but_other_format_chars_are_not():
     assert not has_unsafe_chars("echo क\u200cष")
     assert has_unsafe_chars("echo क\u200bष")
     assert has_unsafe_chars("echo \u202e x")
+
+
+@pytest.mark.parametrize(
+    "explanation",
+    [
+        "list\r\x1b[2Kfiles",
+        "ok\x1b[8mhidden",
+        "a\u202eb",
+        "x\u200by",
+        "line1\nline2",
+        "bell\x07",
+    ],
+)
+def test_control_characters_in_the_explanation_are_removed(explanation):
+    proposal = shell.parse_reply(reply("ls", explanation=explanation))
+    assert proposal is not None
+    assert not shell.has_unsafe_chars(proposal.explanation)
+    assert "\x1b" not in proposal.explanation
+    assert proposal.explanation.strip() != ""
+
+
+def test_a_clean_explanation_is_unchanged():
+    assert (
+        shell.parse_reply(reply("ls", explanation="क\u200dष list")).explanation == "क\u200dष list"
+    )

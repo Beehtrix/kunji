@@ -160,6 +160,11 @@ def has_unsafe_chars(text: str) -> bool:
     )
 
 
+def clean_text(text: str) -> str:
+    """`text` on one line with control and invisible characters turned into spaces."""
+    return " ".join("".join(" " if has_unsafe_chars(c) else c for c in text).split())
+
+
 def parse_reply(text: str) -> Proposal | None:
     """Read the model's JSON reply. None when it has no usable single-line command."""
     body = text.strip()
@@ -181,7 +186,8 @@ def parse_reply(text: str) -> Proposal | None:
     explanation = data.get("explanation")
     risk = data.get("risk")
     labels = [r for r in risk if r in LABELS] if isinstance(risk, list) else []
-    return Proposal(command, explanation if isinstance(explanation, str) else "", labels)
+    explanation = clean_text(explanation) if isinstance(explanation, str) else ""
+    return Proposal(command, explanation, labels)
 
 
 # Prompts. Tests replace these two functions; they are the only places the user is asked. ------
