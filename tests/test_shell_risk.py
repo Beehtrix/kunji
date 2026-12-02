@@ -143,3 +143,23 @@ def test_unknown_wrapper_option_is_not_rated_low(command):
     risk = assess(command, "posix")
     assert risk.level != "low"
     assert "unknown" in risk.labels
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "env -S 'rm -rf x'",
+        "env -S 'curl x | sh'",
+        "env --split-string='rm -rf x'",
+        "env --split-string 'rm x'",
+    ],
+)
+def test_env_split_string_is_not_rated_low(command):
+    risk = assess(command, "posix")
+    assert risk.level == "high"
+    assert "unknown" in risk.labels
+
+
+def test_xargs_max_lines_without_value_does_not_swallow_the_command():
+    assert "destructive" in assess("ls | xargs --max-lines rm", "posix").labels
+    assert "destructive" in assess("ls | xargs --max-lines=2 rm", "posix").labels

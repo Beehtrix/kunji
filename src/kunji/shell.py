@@ -141,18 +141,21 @@ def system_prompt(info: ShellInfo, cwd: str, home: str, share_cwd: bool = True) 
 _FENCE = re.compile(r"^```[a-zA-Z]*\s*\n(.*?)\n?```\s*$", re.DOTALL)
 
 
+# Joiners that Indic scripts and emoji sequences need. They change no word on the card.
+_JOINERS = {"\u200c", "\u200d"}
 _BIDI = set("\u200e\u200f\u061c\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 
 
 def has_unsafe_chars(text: str) -> bool:
     """True when `text` has a line break, a control or invisible format character
-    (zero-width space, bidi override).
+    (zero-width space, bidi override). The joiners U+200C and U+200D are allowed.
 
     The card must show exactly what runs. Rich hides some control characters and passes
     escape sequences to the terminal, so none of them are allowed in a command (tab is fine).
     """
     return any(
-        (unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") and c != "\t") or c in _BIDI
+        (unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") and c != "\t" and c not in _JOINERS)
+        or c in _BIDI
         for c in text
     )
 

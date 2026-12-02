@@ -369,3 +369,12 @@ def test_signal_death_becomes_128_plus_signal(cfg, monkeypatch):
     monkeypatch.setattr(shellrun, "execute", lambda c, s, **kw: shellrun.RunResult(-9, 0.5))
     answers(monkeypatch, "run")
     assert do(cfg) == 137
+
+
+def test_joiners_in_indic_text_are_allowed_but_other_format_chars_are_not():
+    from kunji.shell import has_unsafe_chars
+
+    assert not has_unsafe_chars("echo क\u200dष")
+    assert not has_unsafe_chars("echo क\u200cष")
+    assert has_unsafe_chars("echo क\u200bष")
+    assert has_unsafe_chars("echo \u202e x")
