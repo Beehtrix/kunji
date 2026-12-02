@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **"Thinking…" shimmers while you wait.** A soft light band moves across the word using
+  three greys from the theme, about one pass every two seconds, drawn on the existing refresh.
+  It is off when `NO_COLOR` is set, when output is not a terminal, and with the new
+  `display.motion = false` setting (default `true`).
 - **Budget bar in the chat toolbar.** With a daily budget set, the toolbar shows
   `▰▰▰▱▱▱▱▱▱▱ 19% of $2.00` instead of `today $0.38 / $2.00`. The bar is green below 80%, orange
   from 80% and red at 100% (past 100% it stays full and the number keeps counting, e.g. `120%`).

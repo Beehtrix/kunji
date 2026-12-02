@@ -344,7 +344,7 @@ def one_shot(cfg: Config, content: str, model: str | None, system: str | None, r
 
     from kunji.chat import meta_line
 
-    view = StreamView()
+    view = StreamView(motion=cfg.motion)
     with Live(view, console=console, refresh_per_second=12, transient=True):
         result = stream_turn(
             cfg,

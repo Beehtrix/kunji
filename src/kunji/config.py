@@ -22,7 +22,13 @@ DEFAULTS: dict[str, Any] = {
     "default_model": "",
     "fallback": [],
     "chat": {"system_prompt": "", "max_tokens": 4096, "history": True, "keep_days": 0},
-    "display": {"currency": "USD", "usd_rate": 1.0, "max_width": 100, "theme": "dark"},
+    "display": {
+        "currency": "USD",
+        "usd_rate": 1.0,
+        "max_width": 100,
+        "theme": "dark",
+        "motion": True,
+    },
     "budget": {"daily": {}},
     "updates": {"check": True},
     "network": {"catalog": True, "max_retry_wait": 10, "timeout": 180, "connect_timeout": 10},
@@ -163,6 +169,8 @@ def validate_setting(key: str, value: Any) -> None:
             f"chat.keep_days must be a whole number of days, 0 or more (got {value!r}). "
             "Use 0 to turn automatic pruning off."
         )
+    if key == "display.motion" and not isinstance(value, bool):
+        raise ConfigError(f"display.motion must be true or false (got {value!r}).")
     if key in TIMEOUT_KEYS and _positive_seconds(value) is None:
         raise ConfigError(
             f"{key} must be a positive number of seconds, at most {MAX_TIMEOUT_SECONDS:g} "
@@ -271,6 +279,11 @@ class Config:
             return max(40, int(self.get("display.max_width", 100)))
         except (TypeError, ValueError):
             return 100
+
+    @property
+    def motion(self) -> bool:
+        """False when display.motion is off; anything but a real boolean means on."""
+        return self.get("display.motion", True) is not False
 
     @property
     def keep_days(self) -> int:

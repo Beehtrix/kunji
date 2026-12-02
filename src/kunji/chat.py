@@ -544,7 +544,7 @@ class ChatSession:
         # An explicit one-turn model is asked for by name, so it never falls back to others.
         chain = [using] if using else fallback_chain(self.cfg, self.spec, self.model)
         for index, (spec, model) in enumerate(chain):
-            view = StreamView()
+            view = StreamView(motion=self.cfg.motion)
             if index:  # the first model was checked in send(); fallbacks may have smaller windows
                 self.warn_context(spec, model)
             try:
