@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 import shutil
 import time
 from datetime import datetime
@@ -103,6 +105,9 @@ def save_models_cache(provider_id: str, models: list[str]) -> None:
 
 def configured_refs(cfg: Config) -> list[str]:
     refs: list[str] = []
+    aliases = cfg.get("aliases")
+    if isinstance(aliases, dict):
+        refs += [name for name in aliases if isinstance(name, str) and name not in all_specs(cfg)]
     for pid in all_specs(cfg):
         entry = cfg.provider_entry(pid)
         if entry.get("default_model"):
@@ -119,6 +124,77 @@ def _shorten_middle(text: str, room: int) -> str:
     head = room // 2
     tail = room - 1 - head
     return text[:head] + "…" + (text[len(text) - tail :] if tail else "")
+
+
+TOOLBAR_CLASS = "class:bottom-toolbar.text"
+BAR_CELLS = 10
+_BAR_CLASS = {"ok": "class:bar-ok", "warn": "class:bar-warn", "block": "class:bar-error"}
+
+
+def _no_color() -> bool:
+    return bool(os.environ.get("NO_COLOR"))  # https://no-color.org: set and not empty
+
+
+def _fragments_text(fragments: list[tuple[str, str]]) -> str:
+    return "".join(text for _, text in fragments)
+
+
+def _join_fragments(parts: list[list[tuple[str, str]]]) -> list[tuple[str, str]]:
+    """Leading space, then the parts separated by `  ·  `, as one list of fragments."""
+    out: list[tuple[str, str]] = [(TOOLBAR_CLASS, " ")]
+    for i, part in enumerate(parts):
+        if i:
+            out.append((TOOLBAR_CLASS, "  ·  "))
+        out.extend(part)
+    return out
+
+
+def _budget_ratio(status: usage.BudgetStatus) -> float:
+    return status.spent / status.limit if status.limit > 0 else 0.0
+
+
+def _toolbar_budget(cfg: Config, provider: str) -> usage.BudgetStatus:
+    """The budget closest to its limit; on a tie of ratios the stricter state wins."""
+    order = {"ok": 1, "warn": 2, "block": 3}
+    statuses = usage.budget_statuses(cfg, provider)
+    if not statuses:
+        return usage.BudgetStatus("none")
+
+    def key(s: usage.BudgetStatus) -> tuple[float, int]:
+        r = _budget_ratio(s)
+        return (r if math.isfinite(r) else math.inf, order[s.state])
+
+    return max(statuses, key=key)
+
+
+def _budget_bar(status: usage.BudgetStatus, limit_text: str) -> list[tuple[str, str]]:
+    """`▰▰▰▱▱▱▱▱▱▱ 19% of $2.00`: accent below 80%, warn from 80%, error at 100%."""
+    ratio = _budget_ratio(status)
+    full = status.state == "block"
+    # Any spend shows at least one cell; the bar is only full once the budget is used up.
+    filled = BAR_CELLS if full else min(BAR_CELLS - 1, math.ceil(ratio * BAR_CELLS))
+    percent = int(ratio * 100)  # rounds down so 99.9% never reads as 100%
+    if full:
+        percent = max(percent, 100)
+    cls = _BAR_CLASS.get(status.state, _BAR_CLASS["ok"])
+    return [
+        (cls, "\u25b0" * filled),
+        ("class:bar-empty", "\u25b1" * (BAR_CELLS - filled)),
+        (TOOLBAR_CLASS, " "),
+        (cls, f"{percent}%"),
+        (TOOLBAR_CLASS, f" of {limit_text}"),
+    ]
+
+
+def _budget_percent(status: usage.BudgetStatus) -> tuple[str, str]:
+    """Style class and text of the percentage alone, e.g. `85%`."""
+    ratio = _budget_ratio(status)
+    cls = _BAR_CLASS.get(status.state, _BAR_CLASS["ok"])
+    ratio = _budget_ratio(status)
+    if not math.isfinite(ratio):
+        return cls, "?"
+    percent = max(int(ratio * 100), 100) if status.state == "block" else int(ratio * 100)
+    return cls, f"{percent}%"
 
 
 class ChatSession:
@@ -169,32 +245,63 @@ class ChatSession:
     def ref(self) -> str:
         return f"{self.spec.id}:{self.model}"
 
-    def toolbar(self, width: int | None = None) -> str:
-        today = fmt_money(self.cfg, usage.spent_today_usd())
-        status = usage.check_budget(self.cfg, self.spec.id)
-        budget = ""
-        if status.state != "none":
-            budget = f" / {fmt_money(self.cfg, None, display_amount=status.limit)}"
-        # Lowest priority first: /help goes, then today's spend. The model and pending files stay.
-        help_part, today_part = "/help", f"today {today}{budget}"
+    def toolbar(self, width: int | None = None) -> list[tuple[str, str]]:
+        """Styled fragments for prompt_toolkit's bottom toolbar, fitted to `width` columns.
+
+        Dropped in this order as the terminal narrows: /help, then the bar (replaced by plain
+        `today $x / $y`), then that text (replaced by just the percentage), then the percentage.
+        Pending files outrank the budget because they are short and tell you what the next
+        message will send. The model stays; if it still does not fit it is shortened in the middle.
+        """
+        status = _toolbar_budget(self.cfg, self.spec.id)
+        if status.state == "none":
+            text = f"today {fmt_money(self.cfg, usage.spent_today_usd())}"
+            bar: list[tuple[str, str]] = [(TOOLBAR_CLASS, text)]
+            plain = compact = bar
+        else:
+            limit = fmt_money(self.cfg, None, display_amount=status.limit)
+            spent = fmt_money(self.cfg, None, display_amount=status.spent)
+            plain = [(TOOLBAR_CLASS, f"today {spent} / {limit}")]
+            bar = (
+                plain
+                if _no_color() or not math.isfinite(_budget_ratio(status))
+                else _budget_bar(status, limit)
+            )
+            cls, pct = _budget_percent(status)
+            compact = [(TOOLBAR_CLASS if _no_color() else cls, pct)]
         files = ""
         if self.pending:
             n = len(self.pending)
             files = f"\U0001f4ce {n} file{'' if n == 1 else 's'}"
         if width is None:
             width = shutil.get_terminal_size().columns
+        help_part = [(TOOLBAR_CLASS, "/help")]
         ref = self.ref
-        for keep in ((today_part, help_part), (today_part,), ()):
-            parts = [ref, *keep, *([files] if files else [])]
-            if files and keep:
-                parts = [ref, *keep[:1], files, *keep[1:]]
-            line = " " + "  ·  ".join(parts)
-            if cell_len(line) <= width:
+        # (budget part, show /help) from most to least detail.
+        for budget, show_help in (
+            (bar, True),
+            (bar, False),
+            (plain, False),
+            (compact, False),
+            (None, False),
+        ):
+            parts = [[(TOOLBAR_CLASS, ref)]]
+            if budget:
+                parts.append(budget)
+            if files:
+                parts.append([(TOOLBAR_CLASS, files)])
+            if show_help:
+                parts.append(help_part)
+            line = _join_fragments(parts)
+            if cell_len(_fragments_text(line)) <= width:
                 return line
         # Still too wide with everything optional dropped: shorten the model name in the middle,
         # keeping the provider prefix and the end of the model id.
-        room = width - (cell_len(line) - cell_len(ref))
-        return line.replace(ref, _shorten_middle(ref, room), 1)
+        room = width - (cell_len(_fragments_text(line)) - cell_len(ref))
+        return [(c, _shorten_middle(ref, room) if t == ref else t) for c, t in line]
+
+    def toolbar_text(self, width: int | None = None) -> str:
+        return _fragments_text(self.toolbar(width))
 
     def header(self) -> None:
         _, source = key_for(self.spec)
@@ -373,18 +480,33 @@ class ChatSession:
         hint(f"  Using @{prompt.name}: {prompt.description}")
         self.send(content, title=line)
 
-    def send(self, text: str, already_added: bool = False, title: str | None = None) -> None:
-        if not self.budget_allows(self.spec):
-            return
+    def send(
+        self,
+        text: str,
+        already_added: bool = False,
+        title: str | None = None,
+        using: tuple[ProviderSpec, str] | None = None,
+    ) -> bool:
+        """Send a message and return whether it was answered.
+
+        `using` answers this one turn with another model (no fallbacks). With `already_added`
+        the question is already in the history and stays there if the turn fails.
+        """
+        spec, model = using or (self.spec, self.model)
+        if not self.budget_allows(spec):
+            return False
         attached = list(self.pending)
         if not already_added:
             self.messages.append(Message("user", attachments.with_files(text, attached)))
-        self.warn_context()
-        result = self._answer_with_fallback()
+        self.warn_context(spec, model)
+        result = self._answer_with_fallback(using) if using else self._answer_with_fallback()
         if result is None:
+            if already_added:
+                hint("  Nothing was sent. Your chat is unchanged.")
+                return False
             self.messages.pop()
             hint("  Your message was not sent. Press ↑ to edit and try again.")
-            return
+            return False
         if attached:
             self.pending.clear()
         if self.record is None and self.save_history:
@@ -414,9 +536,13 @@ class ChatSession:
             self.unpriced += 1
         else:
             self.session_cost += result.cost_usd
+        return True
 
-    def _answer_with_fallback(self) -> TurnResult | None:
-        chain = fallback_chain(self.cfg, self.spec, self.model)
+    def _answer_with_fallback(
+        self, using: tuple[ProviderSpec, str] | None = None
+    ) -> TurnResult | None:
+        # An explicit one-turn model is asked for by name, so it never falls back to others.
+        chain = [using] if using else fallback_chain(self.cfg, self.spec, self.model)
         for index, (spec, model) in enumerate(chain):
             view = StreamView(motion=self.cfg.motion)
             if index:  # the first model was checked in send(); fallbacks may have smaller windows
@@ -507,6 +633,7 @@ class ChatSession:
                         ("enter", "send"),
                         ("alt+enter / ctrl+j", "newline"),
                         ("↑", "history"),
+                        ("ctrl+r", "search history"),
                         ("ctrl+c", "stop reply"),
                         ("ctrl+d", "quit"),
                     ]
@@ -521,7 +648,7 @@ class ChatSession:
             hint(f"  Current: {self.ref}")
             if refs:
                 hint("  Try: " + "  ".join(refs[:6]))
-            hint("  Usage: /model provider:model   (tab completes)")
+            hint("  Usage: /model provider:model or an alias   (tab completes)")
             return
         try:
             spec, model = resolve_ref(self.cfg, arg)
@@ -626,15 +753,30 @@ class ChatSession:
             hint(f"  {'<1' if share < 1 else share}% of the model's context window")
         hint("  Tip: /new starts a fresh conversation")
 
-    def cmd_retry(self, _: str) -> None:
+    def cmd_retry(self, arg: str) -> None:
         if not self.messages:
             hint("  Nothing to retry yet.")
             return
+        using = None
+        if arg.strip():  # check the model before touching the history
+            try:
+                using = resolve_ref(self.cfg, arg.strip())
+            except ProviderError as exc:
+                error(exc.message, exc.hint)
+                return
+            if using[0].needs_key and not key_for(using[0])[0]:
+                error(f"No API key for {using[0].name}", f"Add one: kunji keys add {using[0].id}")
+                return
+        old_answer = None
+        counts = (self.known_tokens, self.known_messages, self.known_ref)
         if self.messages[-1].role == "assistant":
-            self.messages.pop()
+            old_answer = self.messages.pop()
             self.forget_token_count()
         if self.messages and self.messages[-1].role == "user":
-            self.send(self.messages[-1].content, already_added=True)
+            sent = self.send(self.messages[-1].content, already_added=True, using=using)
+            if not sent and old_answer is not None:  # keep the old answer until a new one lands
+                self.messages.append(old_answer)
+                self.known_tokens, self.known_messages, self.known_ref = counts
 
     def cmd_edit(self, _: str) -> None:
         index = next(

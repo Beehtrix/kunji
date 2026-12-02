@@ -10,6 +10,8 @@ import questionary
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import CompleteEvent, Completer, Completion, PathCompleter
 from prompt_toolkit.document import Document
+from prompt_toolkit.formatted_text import FormattedText
+from prompt_toolkit.filters import is_searching
 from prompt_toolkit.history import FileHistory, InMemoryHistory
 from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 from prompt_toolkit.styles import Style
@@ -26,7 +28,7 @@ SLASH_COMMANDS: dict[str, str] = {
     "/file": "Attach a text file to your next message (/file clear to remove)",
     "/prompts": "List saved prompts; use one with @name <text>",
     "/history": "Recent saved chats (/history <text> to search)",
-    "/retry": "Regenerate the last answer",
+    "/retry": "Regenerate the last answer (/retry openai:gpt-4o: once with that model)",
     "/edit": "Edit your last message in $EDITOR and resend it",
     "/copy": "Copy the latest assistant response to the clipboard",
     "/new": "Start a new conversation",
@@ -46,6 +48,10 @@ def prompt_style() -> Style:
             "continuation": p.dim,
             "bottom-toolbar": f"noreverse {p.dim}",
             "bottom-toolbar.text": f"noreverse {p.dim}",
+            "bar-ok": f"noreverse {p.accent}",
+            "bar-warn": f"noreverse {p.warn}",
+            "bar-error": f"noreverse {p.error}",
+            "bar-empty": f"noreverse {p.border}",
             "completion-menu": f"bg:{p.menu_bg} {p.menu_fg}",
             "completion-menu.completion": f"bg:{p.menu_bg} {p.menu_fg}",
             "completion-menu.completion.current": f"bg:{p.chip_bg} {p.chip_fg}",
@@ -106,8 +112,10 @@ class SlashCompleter(Completer):
                 if cmd.startswith(text):
                     yield Completion(cmd, start_position=-len(text), display_meta=desc)
             return
-        if text.startswith("/model "):
-            arg = text[len("/model ") :]
+        for prefix in ("/model ", "/retry "):
+            if not text.startswith(prefix):
+                continue
+            arg = text[len(prefix) :]
             for ref in self.model_refs():
                 if arg.lower() in ref.lower():
                     yield Completion(ref, start_position=-len(arg))
@@ -116,7 +124,9 @@ class SlashCompleter(Completer):
 def _bindings() -> KeyBindings:
     kb = KeyBindings()
 
-    @kb.add("enter")
+    # While Ctrl+R search is active, Enter must reach prompt_toolkit's own search binding
+    # (it puts the match in the input instead of sending it), so this binding steps aside.
+    @kb.add("enter", filter=~is_searching)
     def _submit(event: KeyPressEvent) -> None:
         buf = event.current_buffer
         state = buf.complete_state
@@ -139,7 +149,7 @@ def _bindings() -> KeyBindings:
 def chat_prompt(
     history_file: str | None,
     model_refs: Callable[[], Iterable[str]],
-    toolbar: Callable[[], str],
+    toolbar: Callable[[], list[tuple[str, str]]],
     prompt_names: Callable[[], Iterable[str]] | None = None,
 ) -> PromptSession[str]:
     try:
@@ -153,7 +163,7 @@ def chat_prompt(
         key_bindings=_bindings(),
         multiline=True,
         style=prompt_style(),
-        bottom_toolbar=lambda: [("class:bottom-toolbar.text", toolbar())],
+        bottom_toolbar=lambda: FormattedText(toolbar()),
         prompt_continuation=lambda width, line_number, is_soft_wrap: [("class:continuation", "  ")],
         reserve_space_for_menu=6,
     )

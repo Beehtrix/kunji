@@ -58,7 +58,29 @@ output = 0.60
 
 [context_limits]   # your own context window size, in tokens (whole number above 0)
 "openai:gpt-4o-mini" = 128000
+
+[aliases]          # short names for provider:model
+fast = "groq:llama-3.3-70b-versatile"
+smart = "anthropic:claude-sonnet-4-5"
 ```
+
+### Model aliases
+An alias is a short name for a `provider:model`. Use it anywhere a model is accepted:
+`kunji chat -m fast`, `kunji ask -m fast "…"`, `/model smart` in a chat, `kunji use fast`,
+`kunji compare "…" -m fast -m smart`, `default_model = "fast"` and the entries in `fallback`.
+Tab completion in chat lists your aliases.
+
+- Names use lowercase letters, digits, `-` and `_` (up to 32 characters, no dots or colons).
+- A target must be a full `provider:model`. An alias cannot point to another alias.
+- A name with a `:` is always a `provider:model`, never an alias. If an alias has the same name
+  as a provider id (say `groq`), the provider wins and the alias is never used.
+  `kunji config set aliases.groq …` warns about this.
+- Prices (`[pricing]`) and context sizes (`[context_limits]`) are looked up by the resolved
+  `provider:model`, so write those with the real ref, not the alias.
+- `kunji use fast` saves the resolved `groq:llama-3.3-70b-versatile` as your default, so
+  changing the alias later does not move a default you already picked. To follow the alias,
+  run `kunji config set default_model fast`.
+- Saved chats and the usage log record the resolved `provider:model`.
 
 ### Rate limits (HTTP 429)
 When a provider answers 429 with a `Retry-After` header (whole seconds or an HTTP date) and the wait is no longer than `network.max_retry_wait` seconds (default 10), `kunji chat` shows a countdown ("Rate limited, retrying in 4 s… (ctrl+c to skip)") and repeats the same request once. Press ctrl+c to skip the wait and go straight to your fallback model. A second 429, a longer wait, a missing or invalid header all fall back immediately. A `Retry-After` of 0 (or a date already past) retries once immediately. Set `max_retry_wait = 0` to turn this off: kunji never waits or retries. The `x-ratelimit-reset-*` headers are not used.
@@ -97,6 +119,7 @@ kunji config set chat.max_tokens 8192
 kunji config set fallback '["groq:llama-3.3-70b-versatile"]'
 kunji config set updates.check false
 kunji config set context_limits.openai:gpt-4.1 100000
+kunji config set aliases.fast groq:llama-3.3-70b-versatile
 kunji config unset chat.system_prompt
 ```
 

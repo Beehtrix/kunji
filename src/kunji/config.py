@@ -37,6 +37,7 @@ DEFAULTS: dict[str, Any] = {
     "custom_providers": {},
     "pricing": {},
     "context_limits": {},
+    "aliases": {},
 }
 
 
@@ -74,9 +75,14 @@ def ensure_dir(path: Path) -> Path:
     return path
 
 
-def atomic_write(path: Path, data: bytes) -> None:
-    """Write a file atomically so a crash never leaves a half-written config."""
-    ensure_dir(path.parent)
+def atomic_write(path: Path, data: bytes, *, create_dir: bool = True) -> None:
+    """Write a file atomically so a crash never leaves a half-written config.
+
+    With create_dir=False the folder must already exist and its permissions are left alone
+    (kunji's own folders are created private; a folder the user picked is not ours to change).
+    """
+    if create_dir:
+        ensure_dir(path.parent)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=path.suffix)
     try:
         with os.fdopen(fd, "wb") as fh:
@@ -177,6 +183,20 @@ def validate_setting(key: str, value: Any) -> None:
             validate_proxy(value)
         except ValueError as exc:
             raise ConfigError(str(exc)) from exc
+    if key.startswith("aliases."):
+        from kunji.providers.registry import valid_alias_name, valid_alias_target
+
+        name = key[len("aliases.") :]
+        if not valid_alias_name(name):
+            raise ConfigError(
+                f"Alias name '{name}' is not valid. Use lowercase letters, digits, '-' or '_' "
+                "(up to 32 characters, no dots or colons), e.g. aliases.fast."
+            )
+        if not valid_alias_target(value):
+            raise ConfigError(
+                f"{key} must be a provider:model (got {value!r}), "
+                "e.g. groq:llama-3.3-70b-versatile. An alias cannot point to another alias."
+            )
     if key.startswith("pricing."):
         ref, _, field = key[len("pricing.") :].rpartition(".")
         if not ref.strip('"') or field not in PRICE_FIELDS:

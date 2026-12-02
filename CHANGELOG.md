@@ -11,6 +11,32 @@ All notable changes are listed here. The format follows
   three greys from the theme, about one pass every two seconds, drawn on the existing refresh.
   It is off when `NO_COLOR` is set, when output is not a terminal, and with the new
   `display.motion = false` setting (default `true`).
+- **Budget bar in the chat toolbar.** With a daily budget set, the toolbar shows
+  `▰▰▰▱▱▱▱▱▱▱ 19% of $2.00` instead of `today $0.38 / $2.00`. The bar is green below 80%, orange
+  from 80% and red at 100% (past 100% it stays full and the number keeps counting, e.g. `120%`).
+  With both a provider and an `all` budget, the one that is closer to its limit is shown. On
+  narrow terminals it shrinks to `today $0.38 / $2.00`, then to just the percentage, and
+  `/help` goes first. With `NO_COLOR` set the toolbar keeps the plain text.
+- **Ctrl+R searches your earlier messages.** Press `Ctrl+R` in a chat, type part of a message you
+  sent before and press Enter to put it back in the input (Enter again sends it). Multi-line
+  messages come back whole. Searching also works in a `--no-history` chat, over that chat's
+  messages only. Enter used to do nothing while a search was open; it now accepts the match.
+- **Model aliases.** Give a model a short name in `[aliases]` (for example
+  `fast = "groq:llama-3.3-70b-versatile"`) and use it anywhere a `provider:model` works:
+  `-m fast`, `/model smart`, `kunji use fast`, `kunji compare -m fast -m smart`, `default_model`
+  and `fallback`. Set one with `kunji config set aliases.fast groq:llama-3.3-70b-versatile`.
+  A provider id beats an alias of the same name, and an alias cannot point to another alias.
+  Chat tab completion lists your aliases. See `docs/CONFIG.md`.
+- **Share saved prompts.** `kunji prompts export standup review-pr > my-prompts.toml` writes
+  your prompts as TOML (no names: all of yours), and `kunji prompts import my-prompts.toml`
+  adds them on another machine. Import checks every prompt first and imports nothing if one is
+  invalid, shows what it will add or replace, and asks before replacing (`--yes` skips the
+  question). Files only, there is no import from a URL.
+- **`/retry` with another model.** `/retry openai:gpt-4o` asks your last question again with
+  that model for this one answer, then goes back to your current model. The answer line and the
+  cost show the model that answered. An unknown model or a missing key is reported and your
+  chat is left as it was. This one-off request does not use your fallback models. Tab completes
+  the model name.
 - **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
   `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
   save and close, the last question and its answer are replaced and the edited message is sent.
@@ -33,6 +59,10 @@ All notable changes are listed here. The format follows
 - **Light theme.** `display.theme = "light"` (or Settings, Colour theme) switches every colour to a
   palette that is readable on a white background: chat, toolbar, menus, tables, code blocks and
   `kunji config show`. `"auto"` reads `COLORFGBG` and falls back to dark. The default stays `"dark"`.
+- **`kunji compare` shows answers side by side on wide terminals.** At 140 columns or more, 2 or 3
+  answers sit next to each other, each in its own frame with its time, tokens and cost under it. With
+  4 or more answers they wrap into rows of up to 3. Narrower terminals keep the stacked layout.
+  The side-by-side layout uses the terminal width and ignores `display.max_width`.
 - **Pending files show in the chat toolbar.** After `/file app.py` the bottom toolbar reads
   `📎 1 file` (or `📎 2 files`) until the next message sends them. On narrow terminals `/help` and
   then today's spend are dropped first, so the model and the file count stay visible. A model name that still does not fit is shortened
@@ -119,6 +149,8 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- `/retry` no longer loses your question and the previous answer when the new request fails (a
+  rejected model, a network error) or is stopped by the daily budget. Your chat stays as it was.
 - Streamed answers no longer break when the text contains a Unicode line separator (such as U+2028
   or U+0085). The stream reader cut the reply at that character and the rest was lost or garbled.
 - A blank model (for example `kunji ask -m " "`) now uses your default model, like leaving `-m`
