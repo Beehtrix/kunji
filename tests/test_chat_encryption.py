@@ -711,3 +711,47 @@ def test_key_delete_removes_keychain_key_even_with_env_override(encrypted, monke
     assert result.exit_code == 0
     assert keyring.get_password(KEYRING_SERVICE, "_chat_key") is None
     assert os.environ.get("KUNJI_CHAT_KEY")
+
+
+# Third review round -----------------------------------------------------------
+
+
+@pytest.mark.skipif(not history_index.available(), reason="SQLite has no FTS5 trigram")
+def test_search_during_conversion_cannot_leave_a_plain_index(isolated, monkeypatch):
+    chat("some plain words here")
+    chat("more plain words there")
+    real_load = history._load
+    calls = []
+
+    def load_and_search(path, box):
+        if not calls:  # a search lands after the index drop, before the first .kenc write
+            calls.append(1)
+            history.search("plain words")
+        return real_load(path, box)
+
+    monkeypatch.setattr(history, "_load", load_and_search)
+    result = history.convert(True)
+    assert result.converted == 2 and not result.failed
+    assert not history_index.exists()
+
+
+@pytest.mark.skipif(not history_index.available(), reason="SQLite has no FTS5 trigram")
+def test_search_does_not_build_index_once_encrypted_chat_exists(encrypted):
+    chat()
+    set_encrypt(False)
+    history.search("plain words")
+    assert not history_index.exists()
+
+
+def test_key_export_from_keychain_ignores_env_key(encrypted, monkeypatch):
+    stored = keystore.export_chat_key()
+    env_key = other_key()
+    monkeypatch.setenv(keystore.CHAT_KEY_ENV, env_key)
+    assert keystore.export_chat_key() == env_key
+    assert keystore.export_chat_key(from_keychain=True) == stored
+    result = runner.invoke(app, ["history", "key", "export", "--from", "keychain"])
+    assert result.exit_code == 0, result.output
+    assert stored in result.output and env_key not in result.output
+    with pytest.raises(keystore.KeyStoreError) as info:
+        keystore.import_chat_key(other_key())
+    assert "--from keychain" in info.value.hint

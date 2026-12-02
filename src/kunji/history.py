@@ -361,7 +361,7 @@ def search(text: str, limit: int = 30) -> list[Hit]:
             return _search_indexed(needle, limit)
         except sqlite3.Error as exc:
             _index_failed(exc)
-        except OSError:
+        except (OSError, _IndexNotAllowed):
             pass
     return _search_scan(needle, limit)
 
@@ -376,11 +376,20 @@ def _search_scan(needle: str, limit: int) -> list[Hit]:
     return hits
 
 
+class _IndexNotAllowed(Exception):
+    pass
+
+
 def _search_indexed(needle: str, limit: int) -> list[Hit]:
     folder = chats_dir()
     hits: list[Hit] = []
     with closing(history_index.connect()) as conn:
-        history_index.sync(conn, folder, _read)
+        # Building the index holds the chats lock and re-checks eligibility under it, so it can't
+        # run between a conversion dropping the index and writing the first encrypted chat.
+        with _chats_lock():
+            if not _index_allowed():
+                raise _IndexNotAllowed
+            history_index.sync(conn, folder, _read)
         for stem in history_index.candidates(conn, needle):
             record = _read(folder / f"{stem}.json")
             # The file is the truth: skip chats that changed or vanished since they were indexed.
@@ -541,6 +550,15 @@ def convert(to_encrypted: bool) -> Conversion:
                 result.converted += 1
             except OSError as exc:
                 result.failed.append((path.name, exc.strerror or str(exc)))
+    if to_encrypted:
+        # A search may have rebuilt the index from plain chats before the first encrypted one was
+        # written. Once one exists no search builds it again, so drop it now, under the lock.
+        with _chats_lock():
+            if not history_index.drop():
+                raise HistoryError(
+                    "The search index could not be deleted, so it still holds your chat text.",
+                    hint=f"Close other kunji processes and delete {history_index.index_path()}.",
+                )
     return result
 
 
