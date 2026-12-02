@@ -163,3 +163,82 @@ def test_env_split_string_is_not_rated_low(command):
 def test_xargs_max_lines_without_value_does_not_swallow_the_command():
     assert "destructive" in assess("ls | xargs --max-lines rm", "posix").labels
     assert "destructive" in assess("ls | xargs --max-lines=2 rm", "posix").labels
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo hi>important.txt",
+        "echo hi>>important.txt",
+        "echo hi 2>important.txt",
+        "echo hi2>important.txt",
+        "echo hi&>important.txt",
+        "echo hi&>>important.txt",
+        "echo hi>&important.txt",
+        "echo hi>|important.txt",
+        "echo hi >| important.txt",
+        'echo hi>"important.txt"',
+        "echo hi<>important.txt",
+        "echo hi <> important.txt",
+        "echo 'a b'>important.txt",
+        "echo $(echo hi>important.txt)",
+        "ls&&echo hi>important.txt",
+    ],
+)
+def test_redirections_attached_to_a_word_are_found(command):
+    risk = assess(command, "posix")
+    assert "changes files" in risk.labels
+    assert risk.level != "low"
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["echo hi>/dev/null", "echo hi 2>&1", "echo hi>&2", "echo hi 2>/dev/null", "echo 2>&1 hi"],
+)
+def test_attached_redirections_to_null_or_fd_are_fine(command):
+    assert assess(command, "posix").level == "low"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -C /path reset --hard",
+        "git -C /path -c core.x=1 reset --hard",
+        "git -c user.name=x reset --hard",
+        "git --git-dir /x/.git reset --hard",
+        "git --git-dir=/x/.git reset --hard",
+        "git --work-tree /x reset --hard",
+        "git --work-tree=/x reset --hard",
+        "git --namespace ns reset --hard",
+        "git --no-pager reset --hard",
+        "git -p reset --hard",
+        "git -C /path push --force",
+        "git -C /path clean -fd",
+        "git -C/path reset --hard",
+        "git --exec-path=/x reset --hard",
+        "git --config-env name=VAR reset --hard",
+    ],
+)
+def test_git_global_options_do_not_hide_the_subcommand(command):
+    risk = assess(command, "posix")
+    assert "destructive" in risk.labels
+    assert risk.level == "high"
+
+
+def test_git_global_option_value_is_not_the_subcommand():
+    assert assess("git -C status log", "posix").level == "low"
+    assert "read-only" in assess("git -C /repo status", "posix").labels
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "exec -a name rm x",
+        "exec -c rm x",
+        "command -p rm x",
+        "nohup rm x",
+        "time -p rm x",
+    ],
+)
+def test_other_wrappers_do_not_hide_the_command(command):
+    assert "destructive" in assess(command, "posix").labels

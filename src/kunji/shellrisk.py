@@ -166,9 +166,22 @@ def _split(command: str, family: str, depth: int = 0) -> list[_Segment] | None:
             end_segment(";")
         elif c in "()":
             end_segment(sep)
+        elif c in "<>" or (c == "&" and command[i + 1 : i + 2] == ">"):
+            # A redirection operator starts a new word, unless it only follows a file
+            # descriptor number (2>file).
+            joined = i > 0 and command[i - 1] in "<>&" and bare and bare[-1] == command[i - 1]
+            if started and not joined and not ("".join(bare).isdigit() and value == bare):
+                end_word()
+            value.append(c)
+            bare.append(c)
+            started = True
+            if c == "<" and command[i + 1 : i + 2] == ">":
+                value.append(">")
+                bare.append(">")
+                i += 1
         elif c in "&|":
             after_redirect = i > 0 and command[i - 1] in "<>"
-            glued = c == "&" and (after_redirect or command[i + 1 : i + 2] == ">")
+            glued = after_redirect and not (c == "|" and command[i - 1] == "<")
             if glued:
                 value.append(c)
                 bare.append(c)
@@ -261,6 +274,7 @@ WRAPPER_VALUE_OPTIONS = {
     },
     "doas": {"-u", "-C"},
     "time": {"-f", "-o", "--format", "--output"},
+    "exec": {"-a"},
 }
 # Options that take no separate value. Short ones may be combined (-nE) or carry an attached
 # value (xargs -i{}, -l2, -eEOF).
@@ -328,6 +342,9 @@ WRAPPER_FLAG_OPTIONS = {
     },
     "doas": {"-n", "-s", "-L"},
     "time": {"-p", "-v", "-a", "--portability", "--verbose", "--append", "--help", "--version"},
+    "exec": {"-c", "-l"},
+    "command": {"-p", "-v", "-V"},
+    "nohup": {"--help", "--version"},
 }
 _ATTACHED_FLAGS = {"xargs": {"-i", "-l", "-e"}}
 
@@ -402,6 +419,21 @@ def _wide_target(args: list[str]) -> bool:
     return False
 
 
+# Options of git itself (before the subcommand). Those in the first set take a value.
+_GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+_GIT_VALUE_OPTIONS |= {"--super-prefix", "--config-env", "--attr-source", "--list-cmds"}
+
+
+def _git_args(args: list[str]) -> list[str]:
+    """`args` without git's own options, so the subcommand comes first."""
+    i = 0
+    while i < len(args) and args[i].startswith("-") and args[i] != "--":
+        name = args[i].partition("=")[0]
+        takes_value = name in _GIT_VALUE_OPTIONS and "=" not in args[i]
+        i += 2 if takes_value else 1
+    return args[i:]
+
+
 def _posix(name: str, args: list[str], risk: Risk) -> None:
     flags = _flags(args)
     low = [a.lower() for a in args]
@@ -433,6 +465,9 @@ def _posix(name: str, args: list[str], risk: Risk) -> None:
         if "-l" not in args:
             risk.add("changes files", "medium", "crontab changes scheduled jobs")
     elif name == "git":
+        args = _git_args(args)
+        flags = _flags(args)
+        low = [a.lower() for a in args]
         sub = next((a for a in args if not a.startswith("-")), "")
         if (
             (sub == "reset" and "--hard" in low)
@@ -551,7 +586,8 @@ def _cmd(name: str, args: list[str], risk: Risk) -> None:
 
 _RULES = {"posix": _posix, "powershell": _powershell, "cmd": _cmd}
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-_REDIRECT = re.compile(r"^(\d*>>?|&>>?)(?!&)(.*)$")
+_REDIRECT = re.compile(r"^(\d*(?:>>?\|?|<>)|&>>?)(.*)$")
+_FD_TARGET = re.compile(r"^(\d+-?|-)$")
 _NULL = {"/dev/null", "nul", "$null", "$()"}
 
 
@@ -565,7 +601,12 @@ def _redirects(segment: _Segment, family: str, risk: Risk) -> None:
         if not m or not value.startswith(bare[: len(m.group(1))]):
             continue
         target = value[len(m.group(1)) :] or (words[index + 1][0] if index + 1 < len(words) else "")
-        if target.lower() in _NULL or target.startswith("&"):
+        if target.startswith("&") and m.group(1)[-1] == ">":
+            # >&2 and >&- duplicate or close a descriptor. >&file writes the file.
+            target = target[1:] or (words[index + 1][0] if index + 1 < len(words) else "")
+            if _FD_TARGET.match(target):
+                continue
+        if target.lower() in _NULL:
             continue
         overwrite = ">>" not in m.group(1)
         note = "redirects output over a file" if overwrite else "redirects output into a file"
