@@ -104,3 +104,31 @@ kunji prompts path             # folder where your prompts are stored
 Your prompts are plain Markdown files in that folder, so you can edit them with any editor,
 back them up or share them. A file with a built-in's name replaces the built-in; delete it to
 get the original back.
+
+## Share prompts
+
+Export your own prompts to a TOML file and send it to a teammate or paste it in a Discussion:
+
+```bash
+kunji prompts export standup review-pr > my-prompts.toml   # named prompts
+kunji prompts export -o all-mine.toml                      # all of yours
+kunji prompts import my-prompts.toml
+```
+
+Only prompts you created are exported. A built-in is exported only after you have edited it.
+The file looks like this:
+
+```toml
+[standup]
+description = "Standup update"
+template = "Turn these notes into a short standup update: {input}"
+```
+
+Import checks every prompt first. If any name is not lowercase letters, numbers and dashes
+(max 32), or a template is empty, or there is a key other than `description` and `template`,
+nothing is imported. Then kunji lists what it will add, replace and leave unchanged, and asks
+before replacing anything (default no). Use `--yes` in scripts; without it, replacing needs an
+interactive terminal. A prompt named like a built-in replaces that built-in for you.
+
+Import reads local files only. Importing from a URL is not supported; download the file first
+and read it before you import it.

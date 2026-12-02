@@ -43,21 +43,31 @@ def editor_command() -> list[str]:
     raise EditorError("No editor found. Set $EDITOR, for example: export EDITOR=nano")
 
 
-def edit_text(text: str) -> str | None:
+def edit_text(text: str, original: str | None = None) -> str | None:
     """Open ``text`` in the editor and return the edited text.
 
-    Returns None when the file is unchanged or empty after editing. Raises EditorError when the
-    editor is missing or exits with an error.
+    Returns None when the file is empty or equal to ``original`` after editing (``original``
+    defaults to ``text``). Pass the message being replaced as ``original`` when ``text`` is a
+    retained draft, so saving the draft unchanged still returns it. Raises EditorError when the
+    editor is missing, cannot be started, or the draft file cannot be created.
     """
+    if original is None:
+        original = text
     cmd = editor_command()
     # A private 0700 directory keeps the draft unreadable to other users even if the editor
     # saves by rename and recreates the file with the default umask.
-    tmpdir = tempfile.mkdtemp(prefix="kunji-edit-")
+    try:
+        tmpdir = tempfile.mkdtemp(prefix="kunji-edit-")
+    except OSError as exc:
+        raise EditorError(f"Could not create a temporary file for editing: {exc}") from exc
     path = Path(tmpdir) / "message.md"
     name = str(path)
     try:
-        with open(path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
+        try:
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        except OSError as exc:
+            raise EditorError(f"Could not write the draft for editing: {exc}") from exc
         try:
             proc = subprocess.run([*cmd, name], check=False)
         except FileNotFoundError as exc:
@@ -73,6 +83,6 @@ def edit_text(text: str) -> str | None:
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
     edited = edited.replace("\r\n", "\n")
-    if not edited.strip() or edited.rstrip("\n") == text.rstrip("\n"):
+    if not edited.strip() or edited.rstrip("\n") == original.rstrip("\n"):
         return None
     return edited.rstrip("\n")
