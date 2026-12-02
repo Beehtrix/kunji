@@ -73,6 +73,9 @@ CI runs the same checks on Windows, macOS and Linux.
 3. Add tests with recorded/mocked streaming responses.
 4. Add it to the providers table in `README.md`.
 
+A provider that lives in its own package (not in kunji's source) is a plugin. See
+`docs/PROVIDER_PLUGINS.md` and `examples/kunji-provider-example`.
+
 ## Commit messages
 
 Short imperative subject (`Add xAI provider`, `Fix budget warning on day change`).

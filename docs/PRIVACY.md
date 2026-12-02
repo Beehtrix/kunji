@@ -23,6 +23,10 @@ Don't want that? Install with `pip install kunji` instead.
 Kunji never sends API keys, prompts, answers, file contents or usage history to any kunji
 server.
 
+**Provider plugins** add no network calls of their own to kunji. A plugin is code you install and
+allow yourself (`plugins.allow`), and it runs with your user's access, so it can contact whatever
+its author wrote. Allow only plugins you trust. See [Write a provider plugin](PROVIDER_PLUGINS.md).
+
 ## What stays on your machine
 
 - API keys — in your OS keychain.

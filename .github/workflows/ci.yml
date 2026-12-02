@@ -108,3 +108,33 @@ jobs:
       - run: python -m pip install build twine
       - run: python -m build
       - run: python -m twine check dist/*
+
+  # Installs the example plugin for real, so the entry point mechanism itself is tested.
+  plugin-example:
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KUNJI_HOME: ${{ runner.temp }}/kunji-home
+      EXAMPLE_API_KEY: ci-not-a-real-key
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]"
+      - run: python -m pip install -e examples/kunji-provider-example
+      - name: Not loaded until allowed
+        run: |
+          kunji providers | grep -q "Example plugin" && exit 1
+          kunji doctor | grep -i "not allowed" || true
+      - run: kunji config set plugins.allow example
+      - name: Listed in kunji providers
+        run: kunji providers | grep "Example plugin"
+      - name: Key from the environment is used
+        run: kunji keys test example
+      - name: Streamed answer
+        run: kunji ask -m example:echo-1 --raw "hello" | grep "echo: hello"
+      - run: python -m pytest tests/test_example_plugin.py tests/test_plugins.py

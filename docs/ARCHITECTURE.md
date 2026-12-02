@@ -23,6 +23,15 @@ src/kunji/
     └── input.py        prompt_toolkit chat input, questionary pickers
 ```
 
+## Provider plugins
+
+`providers/plugins.py` finds packages that register a `kunji.providers` entry point. It imports
+only the ones listed in `plugins.allow`, caches the result, and records a status for
+`kunji doctor`. `registry.all_specs()` merges the loaded specs (never replacing a built-in or
+custom id), and `make_provider()` builds a plugin's class wrapped so a crash becomes a
+`ProviderError`. The only module a plugin should import is `plugin_api.py`. See
+[Write a provider plugin](PROVIDER_PLUGINS.md).
+
 ## Request flow
 
 ```

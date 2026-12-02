@@ -217,7 +217,7 @@ kunji budget set all 200                      # ₹200/day across every provider
 kunji config set fallback '["groq:llama-3.3-70b-versatile", "ollama:qwen2.5"]'
 ```
 
-All options: [docs/CONFIG.md](docs/CONFIG.md). Every command with examples: [docs/COMMANDS.md](docs/COMMANDS.md). Full documentation: **[kunji.iamsuraj.me/docs](https://kunji.iamsuraj.me/docs/)**.
+All options: [docs/CONFIG.md](docs/CONFIG.md). Every command with examples: [docs/COMMANDS.md](docs/COMMANDS.md). Adding a provider from another package: [docs/PROVIDER_PLUGINS.md](docs/PROVIDER_PLUGINS.md). Full documentation: **[kunji.iamsuraj.me/docs](https://kunji.iamsuraj.me/docs/)**.
 
 ## Free and Pro
 

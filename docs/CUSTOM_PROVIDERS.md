@@ -67,7 +67,7 @@ base_url = "https://my-server.example.com/v1"
 needs_key = true
 ```
 
-See also [Configuration](CONFIG.md).
+See also [Configuration](CONFIG.md). For a provider that is not OpenAI-compatible, see [Write a provider plugin](PROVIDER_PLUGINS.md).
 
 ## Notes
 
