@@ -27,7 +27,7 @@ SLASH_COMMANDS: dict[str, str] = {
     "/file": "Attach a text file to your next message (/file clear to remove)",
     "/prompts": "List saved prompts; use one with @name <text>",
     "/history": "Recent saved chats (/history <text> to search)",
-    "/retry": "Regenerate the last answer",
+    "/retry": "Regenerate the last answer (/retry openai:gpt-4o: once with that model)",
     "/edit": "Edit your last message in $EDITOR and resend it",
     "/copy": "Copy the latest assistant response to the clipboard",
     "/new": "Start a new conversation",
@@ -107,8 +107,10 @@ class SlashCompleter(Completer):
                 if cmd.startswith(text):
                     yield Completion(cmd, start_position=-len(text), display_meta=desc)
             return
-        if text.startswith("/model "):
-            arg = text[len("/model ") :]
+        for prefix in ("/model ", "/retry "):
+            if not text.startswith(prefix):
+                continue
+            arg = text[len(prefix) :]
             for ref in self.model_refs():
                 if arg.lower() in ref.lower():
                     yield Completion(ref, start_position=-len(arg))

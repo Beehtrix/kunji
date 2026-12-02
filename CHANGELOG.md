@@ -11,6 +11,22 @@ All notable changes are listed here. The format follows
   sent before and press Enter to put it back in the input (Enter again sends it). Multi-line
   messages come back whole. Searching also works in a `--no-history` chat, over that chat's
   messages only. Enter used to do nothing while a search was open; it now accepts the match.
+- **Model aliases.** Give a model a short name in `[aliases]` (for example
+  `fast = "groq:llama-3.3-70b-versatile"`) and use it anywhere a `provider:model` works:
+  `-m fast`, `/model smart`, `kunji use fast`, `kunji compare -m fast -m smart`, `default_model`
+  and `fallback`. Set one with `kunji config set aliases.fast groq:llama-3.3-70b-versatile`.
+  A provider id beats an alias of the same name, and an alias cannot point to another alias.
+  Chat tab completion lists your aliases. See `docs/CONFIG.md`.
+- **Share saved prompts.** `kunji prompts export standup review-pr > my-prompts.toml` writes
+  your prompts as TOML (no names: all of yours), and `kunji prompts import my-prompts.toml`
+  adds them on another machine. Import checks every prompt first and imports nothing if one is
+  invalid, shows what it will add or replace, and asks before replacing (`--yes` skips the
+  question). Files only, there is no import from a URL.
+- **`/retry` with another model.** `/retry openai:gpt-4o` asks your last question again with
+  that model for this one answer, then goes back to your current model. The answer line and the
+  cost show the model that answered. An unknown model or a missing key is reported and your
+  chat is left as it was. This one-off request does not use your fallback models. Tab completes
+  the model name.
 - **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
   `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
   save and close, the last question and its answer are replaced and the edited message is sent.
@@ -119,6 +135,8 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- `/retry` no longer loses your question and the previous answer when the new request fails (a
+  rejected model, a network error) or is stopped by the daily budget. Your chat stays as it was.
 - Streamed answers no longer break when the text contains a Unicode line separator (such as U+2028
   or U+0085). The stream reader cut the reply at that character and the rest was lost or garbled.
 - A blank model (for example `kunji ask -m " "`) now uses your default model, like leaving `-m`

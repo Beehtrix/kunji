@@ -45,6 +45,7 @@ Type `/` to see them all. The most useful ones:
 | `/cost` | What this chat and today have cost |
 | `/tokens` | Roughly how many tokens the next message sends, and what that input costs |
 | `/retry` | Get a new answer to your last message |
+| `/retry openai:gpt-4o` | Get a second opinion from another model for this one answer (Tab completes) |
 | `/edit` | Edit your last message in `$VISUAL` or `$EDITOR` and resend it |
 | `/new` | Start a fresh conversation |
 | `/save notes.md` | Export the chat as Markdown |
