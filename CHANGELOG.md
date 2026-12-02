@@ -155,6 +155,10 @@ All notable changes are listed here. The format follows
   or U+0085). The stream reader cut the reply at that character and the rest was lost or garbled.
 - A blank model (for example `kunji ask -m " "`) now uses your default model, like leaving `-m`
   out. It used to fail with "No model selected yet." even when a default was set.
+- Long answers stream smoothly. While an answer was arriving, kunji redrew the whole answer about
+  12 times a second, so a 5,000-word reply made the terminal stutter, most on Windows. It now
+  draws only the part still being written, and keeps what is finished. The answer printed at the
+  end is unchanged. `scripts/bench_stream.py` measures it.
 - `kunji providers add` no longer accepts a provider id that ends in a newline, such as
   `"proxy\n"`. The check let it through, so the id could end up in your config.
 - Relative times in `kunji keys list` no longer crash on a timestamp without a time zone, such
