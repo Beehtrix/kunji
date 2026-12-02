@@ -36,6 +36,29 @@ server.
   `chat.keep_days`), or stop saving with `kunji config set chat.history false`
   (or for one chat: `kunji chat --no-history`, which also keeps prompts out of the saved
   ↑ input history; ↑ recalls them only until the chat ends).
+- Encrypted chats (optional, off by default) — with `kunji config set chat.encrypt true`, new chats
+  are saved as `<id>.kenc` files, encrypted with AES-256-GCM using a random key kept in your OS
+  keychain (or in `KUNJI_CHAT_KEY` where there is no keychain). Turn on the setting, then run
+  `kunji history encrypt` to convert chats you already have; `kunji history decrypt` reverses it.
+  What this protects: someone who reads or copies your data folder (a shared computer, a backup,
+  a synced folder) sees no titles, prompts, answers, model names or timestamps of creation.
+  What it does not protect:
+  - Malware running as you, or anyone logged in as you with the keychain unlocked. They can ask
+    the keychain for the key like kunji does.
+  - The chat id, the time of the last message and the approximate size of each chat stay visible
+    (sorting and `prune` need them), so the number of chats and when they were used show.
+  - The ↑ input history (`history.txt`) keeps your typed prompts in plain text. Use
+    `kunji chat --no-history` to keep prompts out of it.
+  - `kunji history export` and `/save` write plain files by design.
+  - Plain copies from before you encrypted can survive in free disk blocks, on an SSD, or in
+    backups. Encrypting later does not scrub them.
+  - **No key, no chats.** If the keychain entry is lost, the chats can't be opened by anyone,
+    including us. Back it up with `kunji history key export` and store it somewhere private.
+    Kunji never deletes or overwrites a chat it can't open; `kunji history` tells you how many
+    there are, and `kunji history key import` brings them back.
+  - The search index (below) keeps chat text in plain SQLite, so it is not built or used while
+    encryption is on, and turning encryption on deletes it. `kunji history search` then reads
+    each chat, which is slower with very large histories.
 - A search index of your saved chats — `history-index.sqlite3` in the cache folder. It holds a
   copy of the chat text so `kunji history search` is fast. It is rebuilt from the chat files
   whenever it is missing, so deleting it loses nothing; `kunji history delete`, `prune` and

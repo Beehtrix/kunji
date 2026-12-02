@@ -99,6 +99,11 @@ staged git changes.
 | `kunji history show 3fa2c1` | Print a chat (and, for a chat made with `/branch`, which chat and message it branched from) |
 | `kunji history export 3fa2c1` | Save a chat as a Markdown file (`kunji-chat-3fa2c1.md`) |
 | `kunji history export 3fa2c1 --format json` | Save the whole chat as JSON for other tools (`id`, `model`, `created`, `updated`, `title`, `system`, `messages`) in `kunji-chat-3fa2c1.json`. `--format md` is the default; `-o` picks the file name. Exported files are readable only by you (mode 0600 on macOS and Linux) |
+| `kunji history encrypt` | Encrypt the chats you already have (turn on new ones with `kunji config set chat.encrypt true`). Safe to repeat or interrupt; each chat is checked after it is written, and any that can't be converted are listed and left as they were |
+| `kunji history decrypt` | Turn encrypted chats back into plain files |
+| `kunji history key export` | Print the key that protects encrypted chats, for a backup. Without the key encrypted chats can't be opened |
+| `kunji history key import` | Restore the key from a backup (asks for it, hidden) |
+| `kunji history key delete` | Remove the key from the keychain (warns first) |
 | `kunji history delete 3fa2c1` | Delete one chat (`--all` deletes every chat) |
 | `kunji history prune --older-than 30d` | Delete chats with no new messages for 30 days. Shows how many and asks first; add `--yes` to skip the question (required in scripts and cron, where kunji can't ask) |
 
