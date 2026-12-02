@@ -73,8 +73,13 @@ jobs:
         include:
           - os: windows-latest
             python: "3.12"
+          # macOS runners are sometimes unavailable ("job was not acquired by Runner"), so this
+          # job must not block merges. Tests use an in-memory keyring (tests/conftest.py).
+          - os: macos-latest
+            python: "3.12"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@v7
         with:

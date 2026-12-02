@@ -94,11 +94,20 @@ don't have it) in its own folder, and adds `kunji` to your PATH. Open a new term
 | uv | `uv tool install kunji` |
 | pipx | `pipx install kunji` |
 | pip (Python 3.11+) | `python -m pip install kunji` (Windows: `py -m pip install kunji`) |
-| Single file, no install | `kunji-windows-x64.exe` or `kunji-linux-x64` from the [latest release](https://github.com/testwithsuraj/kunji/releases/latest) |
+| Single file, no install | `kunji-windows-x64.exe`, `kunji-linux-x64` or `kunji-macos-arm64` (Apple silicon) from the [latest release](https://github.com/testwithsuraj/kunji/releases/latest) |
 
 With pip, if `kunji` isn't found afterwards ("not recognized" / "command not found"), pip put
 it in a folder that isn't on your PATH. `python -m kunji` always works, or use the installer
 above. The command is lowercase: `kunji`.
+
+**macOS single file:** the download is not signed yet, so Gatekeeper blocks it ("cannot be
+opened because the developer cannot be verified"). Download only from the official
+[GitHub release page](https://github.com/testwithsuraj/kunji/releases/latest), and first check
+the file against `SHA256SUMS.txt` from the same release: run `shasum -a 256 kunji-macos-arm64`
+and compare the result with the matching line (or run
+`shasum -a 256 -c SHA256SUMS.txt --ignore-missing` in the folder with both files). Only if it
+matches, either right-click the file in Finder and choose **Open**, or run
+`xattr -d com.apple.quarantine kunji-macos-arm64` and then `chmod +x kunji-macos-arm64`. The installer above is not affected.
 
 </details>
 

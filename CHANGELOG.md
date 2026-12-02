@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **macOS single-file download.** Releases include `kunji-macos-arm64` for Apple silicon Macs,
+  listed in `SHA256SUMS.txt`. It is not signed yet, so the install docs explain how to get past
+  Gatekeeper (right-click, Open, or `xattr -d com.apple.quarantine`). If GitHub has no Mac
+  machine free at release time, the release is published without it.
 - **Faster `kunji history search`.** Search now uses a SQLite full-text index (built into
   Python) kept in the cache folder, so it stays quick with thousands of saved chats. Results
   come best match first, with the match highlighted. The chat files remain the source of truth:
