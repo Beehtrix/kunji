@@ -16,6 +16,7 @@ from kunji.providers.base import (
     timeout_from_config,
 )
 from kunji.providers.openai_compat import OpenAICompatProvider
+from kunji.providers.plugins import build_provider, plugin_for, plugin_specs
 
 BUILTIN: dict[str, ProviderSpec] = {
     spec.id: spec
@@ -171,6 +172,9 @@ def all_specs(cfg: Config) -> dict[str, ProviderSpec]:
             needs_key=bool(entry.get("needs_key", True)),
             custom=True,
         )
+    # Plugins never replace a built-in or custom id (plugins.py skips those and tells doctor).
+    for pid, spec in plugin_specs(cfg).items():
+        specs.setdefault(pid, spec)
     # Allow overriding the base URL of built-ins (e.g. remote Ollama, proxies).
     for pid, entry in (cfg.get("providers") or {}).items():
         if pid in specs and isinstance(entry, dict) and entry.get("base_url"):
@@ -280,7 +284,11 @@ def make_provider(
                 f"No API key found for {spec.name}.",
                 hint=f"Add one with: kunji keys add {spec.id}",
             )
-    cls = AnthropicProvider if spec.kind == "anthropic" else OpenAICompatProvider
     timeout = timeout_from_config(cfg) if cfg is not None else None
     proxy = cfg.proxy if cfg is not None else None
+    if spec.kind == "plugin":
+        return build_provider(
+            plugin_for(spec, cfg), api_key, transport=transport, timeout=timeout, proxy=proxy
+        )
+    cls = AnthropicProvider if spec.kind == "anthropic" else OpenAICompatProvider
     return cls(spec, api_key, transport=transport, timeout=timeout, proxy=proxy)

@@ -34,6 +34,10 @@ class ProviderSpec:
     custom: bool = False
 
 
+# Version of the plugin interface in kunji.plugin_api. Only a breaking change raises the major.
+API_VERSION = 1
+
+
 IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif")
 # Providers bill an image by its size in pixels. This flat guess is only used when a provider
 # reports no usage (see estimate_tokens); real usage from the provider is always preferred.
@@ -376,3 +380,12 @@ def iter_sse_data(response: httpx.Response) -> Iterator[str]:
             continue
         if line.startswith("data:"):
             yield line[5:].strip()
+
+
+@dataclass(frozen=True)
+class ProviderPlugin:
+    """What a plugin's entry point function returns (see kunji.plugin_api)."""
+
+    api_version: int
+    spec: ProviderSpec  # spec.kind must be "plugin"
+    provider_class: type[Provider]

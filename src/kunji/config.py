@@ -39,6 +39,7 @@ DEFAULTS: dict[str, Any] = {
     "pricing": {},
     "context_limits": {},
     "aliases": {},
+    "plugins": {"enabled": True, "allow": []},
 }
 
 
@@ -169,6 +170,15 @@ def validate_setting(key: str, value: Any) -> None:
         raise ConfigError(
             f"chat.keep_days must be a whole number of days, 0 or more (got {value!r}). "
             "Use 0 to turn automatic pruning off."
+        )
+    if key == "plugins.enabled" and not isinstance(value, bool):
+        raise ConfigError(f"plugins.enabled must be true or false (got {value!r}).")
+    if key == "plugins.allow" and not (
+        isinstance(value, str)
+        or (isinstance(value, list) and all(isinstance(v, str) for v in value))
+    ):
+        raise ConfigError(
+            f"plugins.allow must be a list of plugin names, e.g. bedrock,foo (got {value!r})."
         )
     if key == "display.motion" and not isinstance(value, bool):
         raise ConfigError(f"display.motion must be true or false (got {value!r}).")
