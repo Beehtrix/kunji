@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
+  definitions and tool results and stream back complete tool calls. Nothing uses it yet and
+  requests without tools are unchanged. Part of #61.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
