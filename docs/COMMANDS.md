@@ -85,6 +85,9 @@ staged git changes.
 | Command | What it does |
 | --- | --- |
 | `kunji history` | List saved chats, newest first |
+| `kunji history search docker` | Find chats by words in the title or messages. Best matches first, with the match highlighted. Uses a search index (built on first use) so it stays fast with thousands of chats; searches shorter than 3 characters read every chat instead |
+| `kunji history reindex` | Rebuild the search index from your saved chats. It is only a cache: safe to delete, and rebuilt automatically when missing or out of date |
+| `kunji history show 3fa2c1` | Print a chat |
 | `kunji history search docker` | Find chats by words in the title or messages |
 | `kunji history show 3fa2c1` | Print a chat (and, for a chat made with `/branch`, which chat and message it branched from) |
 | `kunji history export 3fa2c1` | Save a chat as a Markdown file |

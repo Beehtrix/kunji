@@ -1166,8 +1166,29 @@ def history_search(text: list[str] = typer.Argument(..., help="Words to look for
         [h.record for h in hits],
         f"Chats matching “{query}”",
         "Nothing matched.",
-        snippets={h.record.id: h.snippet for h in hits},
+        snippets={h.record.id: _highlight(h) for h in hits},
     )
+
+
+def _highlight(hit) -> Text:
+    """The matching snippet, with the searched text in bold accent colour."""
+    text = Text(hit.snippet)
+    if hit.match:
+        text.stylize("bold k.accent", *hit.match)
+    return text
+
+
+@history_app.command("reindex")
+def history_reindex() -> None:
+    """Rebuild the search index from your saved chats (it is only a cache, safe to delete)."""
+    from kunji import history
+
+    try:
+        count = history.reindex()
+    except history.HistoryError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    success(f"Search index rebuilt for {count} chat{'s' if count != 1 else ''}")
 
 
 @history_app.command("show")
@@ -1239,6 +1260,16 @@ def history_export(
     success(f"Exported to {path}")
 
 
+def _warn_index_dirty() -> None:
+    from kunji import history_index
+
+    warn(
+        "The search index could not be cleaned, so it may still hold the deleted text.",
+        f"Close other kunji processes and delete {history_index.index_path()}"
+        " (or run: kunji history reindex).",
+    )
+
+
 @history_app.command("delete")
 def history_delete(
     chat_id: str = typer.Argument(None, help="Chat id to delete."),
@@ -1255,13 +1286,19 @@ def history_delete(
 
             if not confirm("Delete ALL saved chats? This can't be undone.", default=False):
                 raise typer.Exit(1)
-        success(f"Deleted {history.delete_all()} chats")
+        all_dirty: list[bool] = []
+        success(f"Deleted {history.delete_all(all_dirty)} chats")
+        if all_dirty:
+            _warn_index_dirty()
         return
     if not chat_id:
         error("Which chat?", "Usage: kunji history delete <id>   or   --all")
         raise typer.Exit(2)
-    record = history.delete(chat_id)
+    dirty: list[bool] = []
+    record = history.delete(chat_id, dirty)
     success(f"Deleted chat {record.id}", record.title)
+    if dirty:
+        _warn_index_dirty()
 
 
 @history_app.command("prune")
@@ -1298,6 +1335,8 @@ def history_prune(
             raise typer.Exit(1)
     result = history.prune(old)
     success(f"Deleted {result.deleted} chat{'s' if result.deleted != 1 else ''}")
+    if not result.index_clean:
+        _warn_index_dirty()
     if result.skipped:
         hint(f"  Kept {result.skipped} that changed while pruning.")
     if result.failed:

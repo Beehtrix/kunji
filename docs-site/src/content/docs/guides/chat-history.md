@@ -31,9 +31,16 @@ You only need the first few characters of an id.
 ```bash
 kunji history                  # newest first
 kunji history search docker    # find chats by words in titles or messages
+kunji history reindex          # rebuild the search index (normally automatic)
 ```
 
 Inside a chat: `/history` shows recent chats and `/history docker` searches.
+
+Search shows the best matches first and highlights the words it found. It uses a small search
+index kept in kunji's cache folder, built the first time you search and updated as chats are
+saved or deleted. The chat files stay the source of truth, so the index can be deleted at any
+time. If your Python's SQLite can't do full-text search, or the search is shorter than 3
+characters, kunji reads every chat instead and shows the newest matches first.
 
 ## Show, export and delete
 

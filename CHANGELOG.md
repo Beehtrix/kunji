@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Faster `kunji history search`.** Search now uses a SQLite full-text index (built into
+  Python) kept in the cache folder, so it stays quick with thousands of saved chats. Results
+  come best match first, with the match highlighted. The chat files remain the source of truth:
+  the index is rebuilt when missing or out of date, and `kunji history reindex` rebuilds it on
+  demand. Searches shorter than 3 characters, and computers whose SQLite lacks FTS5, read every
+  chat as before.
 - **Live race lanes in `kunji compare`.** Each model gets one row: a spinner while waiting, a bar
   and a growing token count while streaming (relative to the longest answer so far), then the
   time with a "fastest" badge for the quickest model, or a short reason if it failed. Rows fit
