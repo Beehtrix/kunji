@@ -242,20 +242,20 @@ def _toolbar_session(n_files: int) -> ChatSession:
 
 
 def test_toolbar_shows_pending_files_only_when_present():
-    assert "file" not in _toolbar_session(0).toolbar(width=120)
-    assert "\U0001f4ce 1 file  ·" in _toolbar_session(1).toolbar(width=120)
-    assert "\U0001f4ce 2 files  ·  /help" in _toolbar_session(2).toolbar(width=120)
+    assert "file" not in _toolbar_session(0).toolbar_text(width=120)
+    assert "\U0001f4ce 1 file  ·" in _toolbar_session(1).toolbar_text(width=120)
+    assert "\U0001f4ce 2 files  ·  /help" in _toolbar_session(2).toolbar_text(width=120)
 
 
 def test_toolbar_keeps_files_on_narrow_terminals():
     from rich.cells import cell_len
 
     session = _toolbar_session(2)
-    line = session.toolbar(width=40)
+    line = session.toolbar_text(width=40)
     assert cell_len(line) <= 40
     assert "2 files" in line and session.ref in line
     assert "/help" not in line
-    assert cell_len(_toolbar_session(0).toolbar(width=40)) <= 40
+    assert cell_len(_toolbar_session(0).toolbar_text(width=40)) <= 40
 
 
 def test_toolbar_shortens_long_model_names_at_every_width():
@@ -270,11 +270,143 @@ def test_toolbar_shortens_long_model_names_at_every_width():
         session = ChatSession(session.cfg)
         session.pending = [Attachment(Path(f"f{i}.py"), "x", 1) for i in range(n_files)]
         for width in range(40, 201):
-            line = session.toolbar(width=width)
+            line = session.toolbar_text(width=width)
             assert cell_len(line) <= width, (width, line)
             if n_files:
                 assert f"{n_files} files" in line
-        narrow = session.toolbar(width=40)
+        narrow = session.toolbar_text(width=40)
         assert narrow.strip().startswith("groq:")
         assert ("…" in narrow) == bool(n_files)
-        assert ref in session.toolbar(width=200)
+        assert ref in session.toolbar_text(width=200)
+
+
+def _budget_session(monkeypatch, spent_usd, limits=None, provider_spent=None):
+    from kunji import usage
+
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    session = _toolbar_session(0)
+    session.cfg.set("budget.daily", {"all": 2} if limits is None else limits)
+    monkeypatch.setattr(
+        usage,
+        "spent_today_usd",
+        lambda provider=None: (
+            provider_spent if provider and provider_spent is not None else spent_usd
+        ),
+    )
+    return session
+
+
+def test_toolbar_budget_bar_text_and_colours(monkeypatch):
+    cases = [
+        (0.0, "▱" * 10, "0%", "class:bar-ok"),
+        (1.7, "▰" * 9 + "▱", "85%", "class:bar-warn"),
+        (2.0, "▰" * 10, "100%", "class:bar-error"),
+        (0.38, "▰▰" + "▱" * 8, "19%", "class:bar-ok"),
+    ]
+    for spent, glyphs, pct, cls in cases:
+        session = _budget_session(monkeypatch, spent)
+        fragments = session.toolbar(width=120)
+        text = session.toolbar_text(width=120)
+        assert f"{glyphs} {pct} of $2.00  ·  /help" in text, text
+        assert (cls, pct) in fragments
+
+
+def test_toolbar_budget_bar_caps_over_budget(monkeypatch):
+    session = _budget_session(monkeypatch, 2.4)
+    text = session.toolbar_text(width=120)
+    assert "▰" * 10 + " 120% of $2.00" in text
+    assert "▱" not in text
+
+
+def test_toolbar_budget_bar_just_under_full_is_not_full(monkeypatch):
+    text = _budget_session(monkeypatch, 1.999).toolbar_text(width=120)
+    assert "▰" * 9 + "▱ 99% of $2.00" in text
+
+
+def test_toolbar_budget_uses_display_currency(monkeypatch):
+    session = _budget_session(monkeypatch, 1.0, {"all": 200})
+    session.cfg.set("display.currency", "INR")
+    session.cfg.set("display.usd_rate", 100)
+    text = session.toolbar_text(width=120)
+    assert "50% of ₹200" in text, text
+
+
+def test_toolbar_budget_picks_the_stricter_scope(monkeypatch):
+    session = _budget_session(monkeypatch, 1.0, {"all": 10, "ollama": 1}, provider_spent=0.9)
+    assert "90% of $1.00" in session.toolbar_text(width=120)
+    session = _budget_session(monkeypatch, 9.0, {"all": 10, "ollama": 100}, provider_spent=0.9)
+    assert "90% of $10.00" in session.toolbar_text(width=120)
+
+
+def test_toolbar_budget_tie_on_state_shows_highest_ratio(monkeypatch):
+    session = _budget_session(monkeypatch, 7.5, {"all": 10, "ollama": 10}, provider_spent=1.0)
+    text = session.toolbar_text(width=120)
+    assert "▰" * 8 + "▱▱ 75% of $10.00" in text, text
+
+
+def test_toolbar_budget_non_finite_spend_falls_back_to_text(monkeypatch):
+    for bad in (float("inf"), float("nan")):
+        session = _budget_session(monkeypatch, bad)
+        assert "today" in session.toolbar_text(width=120)
+        assert "▰" not in session.toolbar_text(width=120)
+        assert "?" in session.toolbar_text(width=40) or "today" in session.toolbar_text(width=40)
+        for w in (120, 60, 40, 30, 20):
+            session.toolbar(width=w)
+
+
+def test_toolbar_without_budget_keeps_today_text(monkeypatch):
+    session = _budget_session(monkeypatch, 0.38, {})
+    text = session.toolbar_text(width=120)
+    assert "today $0.38" in text and "▰" not in text and "▱" not in text
+
+
+def test_toolbar_no_color_uses_plain_text(monkeypatch):
+    session = _budget_session(monkeypatch, 0.38)
+    monkeypatch.setenv("NO_COLOR", "1")
+    text = session.toolbar_text(width=120)
+    assert "today $0.38 / $2.00" in text and "▰" not in text
+    monkeypatch.setenv("NO_COLOR", "")
+    assert "▰" in session.toolbar_text(width=120)
+
+
+def test_toolbar_budget_degrades_at_every_width(monkeypatch):
+    from rich.cells import cell_len
+
+    for n_files in (0, 2):
+        session = _budget_session(monkeypatch, 1.7)
+        session.pending = _toolbar_session(n_files).pending
+        for width in range(40, 201):
+            text = session.toolbar_text(width=width)
+            assert cell_len(text) <= width, (width, text)
+            assert session.ref in text
+            if n_files:
+                assert "2 files" in text
+        wide = session.toolbar_text(width=200)
+        assert "▰" in wide and "/help" in wide
+        mid = session.toolbar_text(width=50 if not n_files else 58)
+        assert "▰" in mid and "/help" not in mid
+        narrow = session.toolbar_text(width=40)
+        assert "▰" not in narrow and "/help" not in narrow
+        assert ("$2.00" in narrow) == (not n_files)
+
+
+def test_toolbar_fragments_work_as_prompt_toolkit_toolbar(monkeypatch):
+    from prompt_toolkit.formatted_text import to_formatted_text
+
+    from kunji.ui.input import prompt_style
+
+    fragments = to_formatted_text(_budget_session(monkeypatch, 1.7).toolbar(width=120))
+    assert fragments
+    names = {name for rule, _ in prompt_style().style_rules for name in [rule]}
+    for style, _ in fragments:
+        assert style.removeprefix("class:") in names
+
+
+def test_toolbar_budget_falls_back_to_percent_then_nothing(monkeypatch):
+    session = _budget_session(monkeypatch, 1.7)
+    session.cfg.set("default_model", "anthropic:claude-sonnet-4-5")
+    session = ChatSession(session.cfg)
+    fragments = session.toolbar(width=40)
+    assert (("class:bar-warn", "85%")) in fragments
+    assert session.toolbar_text(width=40) == f" {session.ref}  ·  85%"
+    assert "%" not in session.toolbar_text(width=32)

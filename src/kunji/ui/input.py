@@ -10,6 +10,7 @@ import questionary
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import CompleteEvent, Completer, Completion, PathCompleter
 from prompt_toolkit.document import Document
+from prompt_toolkit.formatted_text import FormattedText
 from prompt_toolkit.filters import is_searching
 from prompt_toolkit.history import FileHistory, InMemoryHistory
 from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
@@ -47,6 +48,10 @@ def prompt_style() -> Style:
             "continuation": p.dim,
             "bottom-toolbar": f"noreverse {p.dim}",
             "bottom-toolbar.text": f"noreverse {p.dim}",
+            "bar-ok": f"noreverse {p.accent}",
+            "bar-warn": f"noreverse {p.warn}",
+            "bar-error": f"noreverse {p.error}",
+            "bar-empty": f"noreverse {p.border}",
             "completion-menu": f"bg:{p.menu_bg} {p.menu_fg}",
             "completion-menu.completion": f"bg:{p.menu_bg} {p.menu_fg}",
             "completion-menu.completion.current": f"bg:{p.chip_bg} {p.chip_fg}",
@@ -144,7 +149,7 @@ def _bindings() -> KeyBindings:
 def chat_prompt(
     history_file: str | None,
     model_refs: Callable[[], Iterable[str]],
-    toolbar: Callable[[], str],
+    toolbar: Callable[[], list[tuple[str, str]]],
     prompt_names: Callable[[], Iterable[str]] | None = None,
 ) -> PromptSession[str]:
     try:
@@ -158,7 +163,7 @@ def chat_prompt(
         key_bindings=_bindings(),
         multiline=True,
         style=prompt_style(),
-        bottom_toolbar=lambda: [("class:bottom-toolbar.text", toolbar())],
+        bottom_toolbar=lambda: FormattedText(toolbar()),
         prompt_continuation=lambda width, line_number, is_soft_wrap: [("class:continuation", "  ")],
         reserve_space_for_menu=6,
     )

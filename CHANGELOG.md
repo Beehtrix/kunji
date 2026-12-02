@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Budget bar in the chat toolbar.** With a daily budget set, the toolbar shows
+  `▰▰▰▱▱▱▱▱▱▱ 19% of $2.00` instead of `today $0.38 / $2.00`. The bar is green below 80%, orange
+  from 80% and red at 100% (past 100% it stays full and the number keeps counting, e.g. `120%`).
+  With both a provider and an `all` budget, the one that is closer to its limit is shown. On
+  narrow terminals it shrinks to `today $0.38 / $2.00`, then to just the percentage, and
+  `/help` goes first. With `NO_COLOR` set the toolbar keeps the plain text.
 - **Ctrl+R searches your earlier messages.** Press `Ctrl+R` in a chat, type part of a message you
   sent before and press Enter to put it back in the input (Enter again sends it). Multi-line
   messages come back whole. Searching also works in a `--no-history` chat, over that chat's
