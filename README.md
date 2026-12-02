@@ -32,7 +32,7 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
 ## Why kunji
 
 - **One tool, every provider.** OpenAI, Anthropic, Google Gemini, Groq, OpenRouter,
-  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Cerebras, Fireworks AI, Ollama (local), plus any OpenAI-compatible
+  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Cerebras, Fireworks AI, Hugging Face, Ollama (local), plus any OpenAI-compatible
   server.
 - **Switch models mid-conversation** with `/model` — the conversation carries over.
 - **Live cost meter.** Every reply shows tokens and cost. `/cost` and `kunji usage`
@@ -94,15 +94,25 @@ don't have it) in its own folder, and adds `kunji` to your PATH. Open a new term
 | uv | `uv tool install kunji` |
 | pipx | `pipx install kunji` |
 | pip (Python 3.11+) | `python -m pip install kunji` (Windows: `py -m pip install kunji`) |
-| Single file, no install | `kunji-windows-x64.exe` or `kunji-linux-x64` from the [latest release](https://github.com/testwithsuraj/kunji/releases/latest) |
+| Single file, no install | `kunji-windows-x64.exe`, `kunji-linux-x64` or `kunji-macos-arm64` (Apple silicon) from the [latest release](https://github.com/testwithsuraj/kunji/releases/latest) |
 
 With pip, if `kunji` isn't found afterwards ("not recognized" / "command not found"), pip put
 it in a folder that isn't on your PATH. `python -m kunji` always works, or use the installer
 above. The command is lowercase: `kunji`.
 
+**macOS single file:** the download is not signed yet, so Gatekeeper blocks it ("cannot be
+opened because the developer cannot be verified"). Download only from the official
+[GitHub release page](https://github.com/testwithsuraj/kunji/releases/latest), and first check
+the file against `SHA256SUMS.txt` from the same release: run `shasum -a 256 kunji-macos-arm64`
+and compare the result with the matching line (or run
+`shasum -a 256 -c SHA256SUMS.txt --ignore-missing` in the folder with both files). Only if it
+matches, either right-click the file in Finder and choose **Open**, or run
+`xattr -d com.apple.quarantine kunji-macos-arm64` and then `chmod +x kunji-macos-arm64`. The installer above is not affected.
+
 </details>
 
-`winget`, Scoop and Homebrew packages are on the [roadmap](ROADMAP.md).
+`winget` and Scoop packages are on the [roadmap](ROADMAP.md). The Homebrew formula is in
+[packaging/homebrew](packaging/homebrew/) and will be installable once the tap repository is published.
 
 ## Quick start
 
@@ -123,7 +133,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `kunji ask "…"` | One-shot answer. Reads piped input. `-f file` to attach, `--system-file` for a system prompt from a file, `--raw` for scripts |
 | `kunji @name "…"` | Run a saved prompt, e.g. `kunji @commit`, `git diff \| kunji @review` |
 | `kunji prompts` | List prompts; `add`, `edit`, `show`, `remove` your own |
-| `kunji history` | Saved chats; `search`, `show`, `export`, `delete` |
+| `kunji history` | Saved chats; `search`, `show`, `export` (Markdown, or `--format json`), `delete` |
 | `kunji compare "…" -m a -m b` | Same prompt to several models, side by side |
 | `kunji keys add [provider]` | Add or replace a key (verified, then saved to the keychain) |
 | `kunji keys list` / `test` / `remove` | Manage keys (always masked); `keys list --json` for scripts |
@@ -148,11 +158,14 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `@name text` | Use a saved prompt, e.g. `@explain this error` |
 | `/prompts` · `/history` | List saved prompts · recent chats |
 | `/system …` | Set the system prompt |
-| `/retry` · `/new` / `/clear` · `/save [file]` | Regenerate · new conversation · export markdown |
+| `/retry [provider:model]` · `/new` / `/clear` · `/save [file]` | Regenerate (optionally with another model, once) · new conversation · export markdown |
 | `/edit` | Edit your last message in `$VISUAL` / `$EDITOR` and resend it |
+| `/undo` | Remove your last question and its answer (repeat to go back further); spent cost is not refunded |
+| `/branch` | Save this chat and continue in a new copy; `kunji history show <id>` shows where it came from |
 | `/copy` | Copy the latest assistant response to the clipboard |
 | `/exit` · `/quit` · `/q` | Leave the chat |
 | `enter` · `alt+enter` / `ctrl+j` | Send · new line |
+| `ctrl+r` | Search earlier messages (Enter puts the match in the input) |
 | `ctrl+c` · `ctrl+d` | Stop the reply · quit |
 
 ## Providers
@@ -171,6 +184,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `deepinfra` | DeepInfra | `DEEPINFRA_API_KEY` |
 | `cerebras` | Cerebras | `CEREBRAS_API_KEY` |
 | `fireworks` | Fireworks AI | `FIREWORKS_API_KEY` |
+| `huggingface` | Hugging Face | `HF_TOKEN` |
 | `perplexity` | Perplexity | `PERPLEXITY_API_KEY` |
 | `ollama` | Ollama (local) | none |
 

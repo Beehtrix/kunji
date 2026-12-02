@@ -22,6 +22,7 @@ RELEASES_URL = "https://github.com/testwithsuraj/kunji/releases/latest"
 EXE_URL = "https://github.com/testwithsuraj/kunji/releases/latest/download/kunji-windows-x64.exe"
 INSTALL_SH = "https://kunji.iamsuraj.me/install.sh"
 INSTALL_PS1 = "https://kunji.iamsuraj.me/install.ps1"
+BREW_COMMAND = "brew upgrade kunji"
 
 
 def is_standalone() -> bool:
@@ -39,7 +40,12 @@ def notice(cfg: Config) -> Text | None:
     latest = available(cfg)
     if not latest:
         return None
-    how = "download the new version" if is_standalone() else "kunji upgrade"
+    if is_standalone():
+        how = "download the new version"
+    elif installed_with_homebrew():
+        how = BREW_COMMAND
+    else:
+        how = "kunji upgrade"
     return Text.assemble(
         ("⬆ ", "k.accent"),
         (f"kunji {latest} is available", "k.accent"),
@@ -60,6 +66,16 @@ def installed_with_uv() -> bool:
     upgrade would fail there.
     """
     return (Path(sys.prefix) / "uv-receipt.toml").is_file()
+
+
+def installed_with_homebrew() -> bool:
+    """True when kunji lives in a Homebrew Cellar (macOS /opt/homebrew, /usr/local, Linuxbrew).
+
+    Homebrew builds kunji in its own virtualenv under <prefix>/Cellar/kunji/<version>/libexec.
+    Upgrading it with pip would bypass Homebrew, so `brew upgrade kunji` is used instead.
+    """
+    parts = Path(os.path.realpath(sys.prefix)).parts
+    return "Cellar" in parts and "kunji" in parts[parts.index("Cellar") + 1 :][:1]
 
 
 def find_uv() -> str | None:
@@ -109,6 +125,15 @@ def start_upgrade(console) -> int:
                 ("You're using the standalone kunji.exe. ", "k.dim"),
                 "Download the new version: ",
                 (EXE_URL, "k.accent"),
+            )
+        )
+        return 0
+    if installed_with_homebrew():
+        console.print(
+            Text.assemble(
+                ("kunji was installed with Homebrew. ", "k.dim"),
+                "Upgrade it with: ",
+                (BREW_COMMAND, "k.accent"),
             )
         )
         return 0

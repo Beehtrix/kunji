@@ -7,16 +7,67 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
-- **Image attachments for vision models.** `/file screenshot.png` in chat and
-  `kunji ask -f screenshot.png "what's wrong here?"` (also `kunji @review -f ...`) now send PNG,
-  JPEG, WebP and GIF images to models that can see them (OpenAI, Anthropic, Gemini and the other
-  OpenAI-compatible providers). The file type is read from the file itself, not its name. Images
-  can be up to 5 MB each (10 per message, 15 MB together); bigger ones are refused with their
-  size rather than resized. If the model is known not to accept images, kunji says so before
-  sending; if a provider refuses an image, you get a plain explanation with its message. Saved
-  chats keep only the image's name, type, size and a checksum, never the picture. When you
-  resume such a chat, the old images are not sent again (attach them again if the model needs
-  to see them). Image tokens are counted by the provider, so the cost line stays right.
+- **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
+  4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
+  Ubuntu 22.04 and later).
+- **macOS single-file download.** Releases include `kunji-macos-arm64` for Apple silicon Macs,
+  listed in `SHA256SUMS.txt`. It is not signed yet, so the install docs explain how to get past
+  Gatekeeper (right-click, Open, or `xattr -d com.apple.quarantine`). If GitHub has no Mac
+  machine free at release time, the release is published without it.
+- **Faster `kunji history search`.** Search now uses a SQLite full-text index (built into
+  Python) kept in the cache folder, so it stays quick with thousands of saved chats. Results
+  come best match first, with the match highlighted. The chat files remain the source of truth:
+  the index is rebuilt when missing or out of date, and `kunji history reindex` rebuilds it on
+  demand. Searches shorter than 3 characters, and computers whose SQLite lacks FTS5, read every
+  chat as before.
+- **Live race lanes in `kunji compare`.** Each model gets one row: a spinner while waiting, a bar
+  and a growing token count while streaming (relative to the longest answer so far), then the
+  time with a "fastest" badge for the quickest model, or a short reason if it failed. Rows fit
+  from 40 to 200 columns (two lines per model below 64).
+- **Full-screen Settings form.** Choosing Settings in the menu now opens one screen with every
+  setting: ↑/↓ or Tab to move, Space to toggle or change a list (currency, theme), text fields
+  that show an error as you type, and Save / Cancel (Ctrl+S / Esc). It works from 40 to 200
+  columns and follows the colour theme. Where a full-screen form can't run (no terminal, a
+  "dumb" terminal, or smaller than 40x12) the old question-by-question menu is used. API keys
+  are not part of this form. `kunji config show` and `kunji config path` still list and locate
+  everything.
+- **`/undo` and `/branch` in chat.** `/undo` removes your last question and its answer (repeat it
+  to go back further) and updates the saved chat. Tokens and cost already spent are not refunded,
+  so `/cost` and your usage history do not change. `/branch` saves the conversation so far as a
+  new chat and continues in it, keeping the original; it is not available in `--no-history`
+  chats or when `chat.history` is off. `kunji history show <id>` says which chat a branch came
+  from. Saved chats get optional `parent_id` and `branch_at` fields; older chat files load as
+  before.
+- **"Thinking…" shimmers while you wait.** A soft light band moves across the word using
+  three greys from the theme, about one pass every two seconds, drawn on the existing refresh.
+  It is off when `NO_COLOR` is set, when output is not a terminal, and with the new
+  `display.motion = false` setting (default `true`).
+- **Budget bar in the chat toolbar.** With a daily budget set, the toolbar shows
+  `▰▰▰▱▱▱▱▱▱▱ 19% of $2.00` instead of `today $0.38 / $2.00`. The bar is green below 80%, orange
+  from 80% and red at 100% (past 100% it stays full and the number keeps counting, e.g. `120%`).
+  With both a provider and an `all` budget, the one that is closer to its limit is shown. On
+  narrow terminals it shrinks to `today $0.38 / $2.00`, then to just the percentage, and
+  `/help` goes first. With `NO_COLOR` set the toolbar keeps the plain text.
+- **Ctrl+R searches your earlier messages.** Press `Ctrl+R` in a chat, type part of a message you
+  sent before and press Enter to put it back in the input (Enter again sends it). Multi-line
+  messages come back whole. Searching also works in a `--no-history` chat, over that chat's
+  messages only. Enter used to do nothing while a search was open; it now accepts the match.
+- **Model aliases.** Give a model a short name in `[aliases]` (for example
+  `fast = "groq:llama-3.3-70b-versatile"`) and use it anywhere a `provider:model` works:
+  `-m fast`, `/model smart`, `kunji use fast`, `kunji compare -m fast -m smart`, `default_model`
+  and `fallback`. Set one with `kunji config set aliases.fast groq:llama-3.3-70b-versatile`.
+  A provider id beats an alias of the same name, and an alias cannot point to another alias.
+  Chat tab completion lists your aliases. See `docs/CONFIG.md`.
+- **Share saved prompts.** `kunji prompts export standup review-pr > my-prompts.toml` writes
+  your prompts as TOML (no names: all of yours), and `kunji prompts import my-prompts.toml`
+  adds them on another machine. Import checks every prompt first and imports nothing if one is
+  invalid, shows what it will add or replace, and asks before replacing (`--yes` skips the
+  question). Files only, there is no import from a URL.
+- **`/retry` with another model.** `/retry openai:gpt-4o` asks your last question again with
+  that model for this one answer, then goes back to your current model. The answer line and the
+  cost show the model that answered. An unknown model or a missing key is reported and your
+  chat is left as it was. This one-off request does not use your fallback models. Tab completes
+  the model name.
 - **`/edit` in chat.** Opens your last message in your editor (`$VISUAL`, then `$EDITOR`, then
   `notepad` on Windows or `nano`/`vi` elsewhere; arguments such as `code --wait` work). When you
   save and close, the last question and its answer are replaced and the edited message is sent.
@@ -39,6 +90,10 @@ All notable changes are listed here. The format follows
 - **Light theme.** `display.theme = "light"` (or Settings, Colour theme) switches every colour to a
   palette that is readable on a white background: chat, toolbar, menus, tables, code blocks and
   `kunji config show`. `"auto"` reads `COLORFGBG` and falls back to dark. The default stays `"dark"`.
+- **`kunji compare` shows answers side by side on wide terminals.** At 140 columns or more, 2 or 3
+  answers sit next to each other, each in its own frame with its time, tokens and cost under it. With
+  4 or more answers they wrap into rows of up to 3. Narrower terminals keep the stacked layout.
+  The side-by-side layout uses the terminal width and ignores `display.max_width`.
 - **Pending files show in the chat toolbar.** After `/file app.py` the bottom toolbar reads
   `📎 1 file` (or `📎 2 files`) until the next message sends them. On narrow terminals `/help` and
   then today's spend are dropped first, so the model and the file count stay visible. A model name that still does not fit is shortened
@@ -79,6 +134,14 @@ All notable changes are listed here. The format follows
   `kunji chat -m fireworks:accounts/fireworks/models/glm-5p3-flash`. Prices for Fireworks models are
   not taken from OpenRouter's list, so costs show as unknown until you set them under
   `[pricing."fireworks:<model>"]`.
+- **Hugging Face provider.** Add it with `kunji keys add huggingface` (key from `HF_TOKEN` or a
+  token from huggingface.co/settings/tokens; a read token is enough). It uses Hugging Face
+  Inference Providers' OpenAI-compatible router (`https://router.huggingface.co/v1`), and
+  `kunji models huggingface` lists the models it serves. Model ids look like
+  `deepseek-ai/DeepSeek-R1`, and you can add `:fastest`, `:cheapest` or a provider name to choose
+  how a request is routed, for example `kunji chat -m huggingface:deepseek-ai/DeepSeek-R1:fastest`.
+  Prices for Hugging Face models are not taken from OpenRouter's list, so costs show as unknown
+  until you set them under `[pricing."huggingface:<model>"]`.
 - **Perplexity provider.** Add it with `kunji keys add perplexity` (key from `PERPLEXITY_API_KEY`
   or the Perplexity API console). It uses Perplexity's OpenAI-compatible Orchestrator API
   (`https://api.perplexity.ai/orchestrator/v1`), and `kunji models perplexity` lists the models
@@ -125,10 +188,22 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Fixed
+- `/edit` no longer loses or blocks edits. Stopping the resent message before any answer arrives
+  now brings back your previous question and answer (they were left in the saved chat while the
+  edited question stayed on screen), and the edit is kept for `/edit`. A problem creating the
+  draft file, or Ctrl+C while the editor is open, now shows an error or "Edit cancelled." and
+  stays in the chat instead of ending it. After a failed resend, saving the kept draft without
+  changes now sends it.
+- `/retry` no longer loses your question and the previous answer when the new request fails (a
+  rejected model, a network error) or is stopped by the daily budget. Your chat stays as it was.
 - Streamed answers no longer break when the text contains a Unicode line separator (such as U+2028
   or U+0085). The stream reader cut the reply at that character and the rest was lost or garbled.
 - A blank model (for example `kunji ask -m " "`) now uses your default model, like leaving `-m`
   out. It used to fail with "No model selected yet." even when a default was set.
+- Long answers stream smoothly. While an answer was arriving, kunji redrew the whole answer about
+  12 times a second, so a 5,000-word reply made the terminal stutter, most on Windows. It now
+  draws only the part still being written, and keeps what is finished. The answer printed at the
+  end is unchanged. `scripts/bench_stream.py` measures it.
 - `kunji providers add` no longer accepts a provider id that ends in a newline, such as
   `"proxy\n"`. The check let it through, so the id could end up in your config.
 - Relative times in `kunji keys list` no longer crash on a timestamp without a time zone, such

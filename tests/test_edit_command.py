@@ -42,7 +42,7 @@ def _session(sent):
     session.messages.extend([Message("user", "old q"), Message("assistant", "old a")])
     session.send = lambda text, **kw: (
         sent.append(text),
-        session.messages.append(Message("user", text)),
+        session.messages.extend([Message("user", text), Message("assistant", "new a")]),
     )
     return session
 
@@ -56,7 +56,7 @@ def test_edit_replaces_last_turn_and_sends(console_at, monkeypatch, editor_env):
     assert seen["before"] == "old q"
     assert seen["argv"][0] == "myed" and seen["argv"][-1].endswith(".md")
     assert sent == ["new q"]
-    assert [m.content for m in session.messages] == ["new q"]
+    assert [m.content for m in session.messages] == ["new q", "new a"]
     assert not Path(seen["argv"][-1]).exists()
 
 
@@ -174,3 +174,95 @@ def test_edit_draft_does_not_survive_new_conversation(console_at, monkeypatch, e
     session.messages.extend([Message("user", "old q"), Message("assistant", "old a")])
     session.command("/edit")
     assert seen["before"].strip() == "old q"
+
+
+def test_edit_stopped_resend_restores_old_turn(console_at, monkeypatch, editor_env):
+    from kunji.engine import TurnResult
+    from kunji.providers import Usage
+
+    console_at(120)
+    _fake_editor(monkeypatch, "new q")
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    session = ChatSession(cfg)
+    session.save_history = False
+    session.messages.extend([Message("user", "old q"), Message("assistant", "old a")])
+    session.budget_allows = lambda spec: True
+    # Stopped before the first token: an empty, interrupted result.
+    session._answer_with_fallback = lambda: TurnResult(
+        session.spec, "llama", "", Usage(), None, 0.1, interrupted=True
+    )
+    session.command("/edit")
+    assert [m.content for m in session.messages] == ["old q", "old a"]
+    seen = _fake_editor(monkeypatch, None)
+    session.command("/edit")
+    assert seen["before"] == "new q"
+
+
+def test_edit_draft_write_failure_is_editor_error(monkeypatch, editor_env):
+    def boom(*a, **kw):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("kunji.editor.tempfile.mkdtemp", boom)
+    with pytest.raises(editor.EditorError):
+        editor.edit_text("x")
+
+
+def test_edit_draft_file_write_failure_cleans_up(monkeypatch, editor_env, tmp_path):
+    made = tmp_path / "d"
+    made.mkdir()
+    monkeypatch.setattr("kunji.editor.tempfile.mkdtemp", lambda **kw: str(made))
+    monkeypatch.setattr("builtins.open", Mock(side_effect=OSError("read-only")))
+    with pytest.raises(editor.EditorError):
+        editor.edit_text("x")
+    assert not made.exists()
+
+
+def test_edit_ctrl_c_in_editor_cancels(console_at, monkeypatch, editor_env):
+    console_at(120)
+    monkeypatch.setattr("kunji.editor.subprocess.run", Mock(side_effect=KeyboardInterrupt()))
+    sent = []
+    session = _session(sent)
+    session.command("/edit")
+    assert sent == []
+    assert [m.content for m in session.messages] == ["old q", "old a"]
+
+
+def test_edit_retained_draft_can_be_sent_unchanged(console_at, monkeypatch, editor_env):
+    console_at(120)
+    _fake_editor(monkeypatch, "new q")
+    sent = []
+    session = _session(sent)
+    session.send = lambda text, **kw: None  # the first resend fails
+    session.command("/edit")
+    assert session.edit_draft is not None
+    session.send = lambda text, **kw: (
+        sent.append(text),
+        session.messages.extend([Message("user", text), Message("assistant", "a")]),
+    )
+    _fake_editor(monkeypatch, None)  # save the retained draft without changes
+    session.command("/edit")
+    assert sent == ["new q"]
+
+
+def test_edit_stopped_resend_keeps_files_added_with_file(console_at, monkeypatch, editor_env):
+    from kunji.attachments import Attachment
+    from kunji.engine import TurnResult
+    from kunji.providers import Usage
+
+    console_at(120)
+    _fake_editor(monkeypatch, "new q")
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    session = ChatSession(cfg)
+    session.save_history = False
+    session.messages.extend([Message("user", "old q"), Message("assistant", "old a")])
+    note = Attachment(Path("notes.txt"), "some notes", 10)
+    session.pending.append(note)
+    session.budget_allows = lambda spec: True
+    session._answer_with_fallback = lambda: TurnResult(
+        session.spec, "llama", "", Usage(), None, 0.1, interrupted=True
+    )
+    session.command("/edit")
+    assert [m.content for m in session.messages] == ["old q", "old a"]
+    assert session.pending == [note]

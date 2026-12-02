@@ -14,7 +14,7 @@ from kunji.catalog import Catalog
 from kunji.config import Config
 from kunji.providers import Message, ProviderError, ProviderSpec, Usage, make_provider
 from kunji.providers.base import estimate_tokens
-from kunji.providers.registry import get_spec, key_for, parse_ref
+from kunji.providers.registry import expand_alias, get_spec, key_for, parse_ref
 
 
 @dataclass
@@ -161,8 +161,8 @@ def fallback_chain(cfg: Config, spec: ProviderSpec, model: str) -> list[tuple[Pr
     chain = [(spec, model)]
     seen = {f"{spec.id}:{model}"}
     for ref in cfg.get("fallback") or []:
-        pid, m = parse_ref(str(ref))
         try:
+            pid, m = parse_ref(expand_alias(cfg, str(ref)))
             fspec = get_spec(cfg, pid)
         except ProviderError:
             continue

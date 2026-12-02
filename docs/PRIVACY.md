@@ -29,11 +29,26 @@ server.
 - Settings, usage ledger, chat input history, caches — in your user folders
   (`kunji config path`). Delete them any time.
 - Saved chats — in `data/chats/` (one file per chat, with the model, token counts, cost and time
-  of each answer; none of that is sent to a provider). Delete with `kunji history delete`,
+  of each answer, and for a chat made with `/branch` the id of the chat it was copied from; none
+  of that is sent to a provider). Delete with `kunji history delete`,
   remove old ones with `kunji history prune --older-than 30d` (or automatically with
   `chat.keep_days`), or stop saving with `kunji config set chat.history false`
   (or for one chat: `kunji chat --no-history`, which also keeps prompts out of the saved
   ↑ input history; ↑ recalls them only until the chat ends).
+- A search index of your saved chats — `history-index.sqlite3` in the cache folder. It holds a
+  copy of the chat text so `kunji history search` is fast. It is rebuilt from the chat files
+  whenever it is missing, so deleting it loses nothing; `kunji history delete`, `prune` and
+  `delete --all` remove chats from it too, and so does a save that drops text from a chat
+  (`/edit`, `/undo`): the index is rewritten so the removed words are not left in the file. If the index is busy (another kunji is
+  using it) or can't be cleaned, the whole index file is deleted instead, since it is only a
+  cache. The same happens if SQLite can't finish wiping the old data out of its write-ahead
+  log (for example, another kunji is searching at that moment). In the rare case that file can't
+  be deleted either (Windows won't delete a file another program has open), `kunji history delete`
+  (with or without `--all`) and `prune` warn that the index may still hold the text. kunji also
+  leaves a small marker file `history-index.sqlite3.stale` beside it, and deletes the index at
+  the next search or save that can, before using it. A save that drops text (`/edit`, `/undo`) prints the same warning in the chat.
+  If this computer's SQLite has no FTS5, kunji never builds the index, but it still deletes one
+  left by a different Python install whenever you delete chats or save a chat.
 - Your saved prompts — Markdown files in the `prompts` folder (`kunji prompts path`).
 - Files you attach with `/file` or `-f` are read locally and sent only to the provider you
   are chatting with. Images are sent the same way (base64 inside the request) but are never
