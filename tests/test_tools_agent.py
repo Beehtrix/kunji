@@ -394,3 +394,21 @@ def test_secret_straddling_the_truncation_cut_is_fully_masked(proj):
     go(server, session, allow)
     content = tool_results_in(server.requests[1])[0]["content"]
     assert "plain-bearer" not in content and "[truncated" in content
+
+
+def test_unexpandable_home_path_is_refused_and_chat_continues(proj):
+    session = make_session(proj)
+    server = Server(
+        call_step(("c1", "read_file", {"path": "~no_such_user_kunji/x"})), text_step("ok")
+    )
+    result, messages = go(server, session, allow)
+    assert result.text == "ok"
+    assert messages[2].results[0].is_error
+
+
+def test_empty_final_answer_after_tools_still_ends_with_a_note(proj):
+    empty = text_step("", prompt=200, out=3)
+    server = Server(call_step(("c1", "read_file", {"path": "a.txt"})), empty)
+    result, messages = go(server, make_session(proj), allow)
+    assert "no text" in result.text
+    assert result.stopped == "empty"

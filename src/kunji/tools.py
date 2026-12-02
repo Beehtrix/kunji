@@ -34,7 +34,7 @@ MAX_LIST_ENTRIES = 200
 DEFAULT_MAX_STEPS = 8
 
 # File names that are never read, even inside the roots (matched on the lower-cased name).
-DENIED_NAMES = (".env", ".env.*", "*.pem", "id_rsa*")
+DENIED_NAMES = (".env*", "*.pem", "id_rsa*")
 DENIED_HOME_DIRS = (".ssh", ".aws", ".gnupg")
 
 
@@ -107,6 +107,13 @@ def _under(path: Path, folder: Path) -> bool:
     return path == folder or path.is_relative_to(folder)
 
 
+def _under_folded(path: Path, folder: Path) -> bool:
+    """Like _under but ignoring case, for folders that stay private on case-insensitive disks."""
+    low = [part.lower() for part in path.parts]
+    base = [part.lower() for part in folder.parts]
+    return low[: len(base)] == base
+
+
 def _denied(path: Path, ctx: ToolContext) -> bool:
     if any(_under(path, allowed) for allowed in ctx.allow_paths):
         return False
@@ -119,7 +126,7 @@ def _denied(path: Path, ctx: ToolContext) -> bool:
     home_dirs = [(ctx.home / d) for d in DENIED_HOME_DIRS]
     for folder in [*home_dirs, *ctx.private]:
         try:
-            if _under(path, folder.resolve()):
+            if _under_folded(path, folder.resolve()):
                 return True
         except (OSError, RuntimeError):
             continue
@@ -133,10 +140,11 @@ def check_path(raw: object, ctx: ToolContext) -> Path:
         raise ToolError("The path argument is missing. Send a path as text.")
     if "\x00" in raw:
         raise ToolError("The path is not valid.")
-    given = Path(raw.strip()).expanduser()  # `~` only; no $VARS, the model must not probe them
     try:
+        # `~` only; no $VARS, the model must not probe them. `~nobody/x` raises RuntimeError.
+        given = Path(raw.strip()).expanduser()
         path = (given if given.is_absolute() else ctx.roots[0] / given).resolve()
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):
         raise ToolError("The path could not be resolved.") from None
     if not any(_under(path, root) for root in ctx.roots):
         raise ToolError(
@@ -176,9 +184,13 @@ def _path_arg(args: dict[str, Any]) -> object:
 
 def _check_read_file(args: dict[str, Any], ctx: ToolContext) -> None:
     path = check_path(args.get("path"), ctx)
-    if not path.exists():
+    try:
+        found, is_file = path.exists(), path.is_file()
+    except (OSError, ValueError):
+        raise ToolError("The path could not be read.") from None
+    if not found:
         raise ToolError("File not found.")
-    if not path.is_file():
+    if not is_file:
         raise ToolError("That is not a regular file. Use list_dir for folders.")
 
 
@@ -198,9 +210,13 @@ def _run_read_file(args: dict[str, Any], ctx: ToolContext) -> str:
 
 def _check_list_dir(args: dict[str, Any], ctx: ToolContext) -> None:
     path = check_path(_path_arg(args), ctx)
-    if not path.exists():
+    try:
+        found, is_dir = path.exists(), path.is_dir()
+    except (OSError, ValueError):
+        raise ToolError("The path could not be read.") from None
+    if not found:
         raise ToolError("Folder not found.")
-    if not path.is_dir():
+    if not is_dir:
         raise ToolError("That is not a folder. Use read_file for files.")
 
 
@@ -213,7 +229,11 @@ def _run_list_dir(args: dict[str, Any], ctx: ToolContext) -> str:
         raise ToolError(f"Could not list the folder: {exc.strerror or 'error'}") from None
     lines = []
     for entry in children:
-        if _denied(path / entry.name, ctx):
+        try:
+            hidden = _denied(path / entry.name, ctx) or _denied((path / entry.name).resolve(), ctx)
+        except (OSError, RuntimeError, ValueError):
+            hidden = True
+        if hidden:
             continue  # private files are not even listed
         lines.append(entry.name + ("/" if entry.is_dir() else ""))
     shown = lines[:MAX_LIST_ENTRIES]

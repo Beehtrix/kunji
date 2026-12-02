@@ -317,3 +317,31 @@ def test_chat_flag_exists():
 
     out = CliRunner().invoke(app, ["chat", "--help"]).output
     assert "--tools" in out
+
+
+def test_empty_final_answer_after_tools_is_saved(proj, monkeypatch, console_at):
+    console_at(100)
+    server = Server(call_step(("c1", "read_file", {"path": "a.txt"})), text_step("", out=2))
+    wire(monkeypatch, server)
+    approvals(monkeypatch, Decision.ALLOW)
+    chat = session_with_tools()
+    assert chat.send("read it")
+    assert chat.record is not None
+    saved = json.loads((history.chats_dir() / f"{chat.record.id}.json").read_text("utf-8"))
+    assert [("calls" in m, "results" in m) for m in saved["messages"]][1:3] == [
+        (True, False),
+        (False, True),
+    ]
+
+
+def test_step_limit_after_tools_does_not_trust_the_old_token_count(proj, monkeypatch, console_at):
+    console_at(100)
+    server = Server(call_step(("c1", "read_file", {"path": "a.txt"}), prompt=1000, out=20))
+    wire(monkeypatch, server)
+    approvals(monkeypatch, Decision.ALLOW)
+    chat = session_with_tools()
+    chat.tool_session.max_steps = 1
+    monkeypatch.setattr(chat_tools, "confirm_more", lambda n: False)
+    assert chat.send("read it")
+    assert chat.known_tokens is None
+    assert chat.conversation_tokens() > 0

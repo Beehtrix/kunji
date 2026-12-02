@@ -65,6 +65,7 @@ END_NOTES = {
     "budget": "(Stopped: the daily budget was reached. The results so far are kept in this chat.)",
     "limit": "(Stopped at the step limit. The results so far are kept in this chat.)",
     "error": "(The provider failed mid-way. The results so far are kept in this chat.)",
+    "empty": "(The model sent no text after the tools. The results so far are kept in this chat.)",
     "interrupted": "(Stopped. The results so far are kept in this chat.)",
 }
 
@@ -221,6 +222,8 @@ def run_tool_turn(
             if stop:
                 stopped = "user"
                 break
+    if not text and added and not stopped and not interrupted:
+        stopped = "empty"  # no visible text after the tools; keep the exchange anyway
     if not text and added and stopped:
         text = END_NOTES.get(stopped, "")
     cost = None if any(c is None for c in costs) else sum(c for c in costs if c is not None)
@@ -293,6 +296,8 @@ def _one_call(
         tool.check(call.arguments, session.ctx)  # path rules: refused without asking
     except ToolError as exc:
         return fail(str(exc), "rejected", "refused")
+    except Exception as exc:  # a check bug must not end the chat
+        return fail(f"The call could not be checked ({type(exc).__name__}).", "rejected", "refused")
     if not session.is_always(tool):
         request = ApprovalRequest(
             tool,
