@@ -411,6 +411,38 @@ def ask(
     one_shot(cfg, content, model, system, raw, images)
 
 
+@app.command("do")
+def do_cmd(
+    request: list[str] = typer.Argument(None, help="What you want to do, in plain words."),
+    model: str = typer.Option(None, "--model", "-m", help="provider:model"),
+    shell: str = typer.Option(None, "--shell", help="bash, zsh, fish, sh, pwsh, powershell, cmd."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Show the command; never offer to run it."
+    ),
+    no_history: bool = typer.Option(False, "--no-history", help="Don't save this to history."),
+) -> None:
+    """Describe a command, review it, then run it. [dim]kunji do "find files over 100 MB"[/]
+
+    The command is shown with its risks and runs only if you choose Run.
+    """
+    from kunji import shell as shell_mode
+
+    text = " ".join(request or []).strip()
+    if not text:
+        error("Nothing to do.", 'Usage: kunji do "what you want to do"')
+        raise typer.Exit(2)
+    require_interactive("kunji do", "It never runs a command without you choosing Run.")
+    cfg = load_config()
+    try:
+        code = shell_mode.run_do(
+            cfg, text, model=model, shell_name=shell, dry_run=dry_run, no_history=no_history
+        )
+    except shell_mode.ShellError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(2) from exc
+    raise typer.Exit(code)
+
+
 @app.command("run-prompt", hidden=True)
 def run_prompt(
     name: str = typer.Argument(..., help="Prompt name, e.g. commit"),
