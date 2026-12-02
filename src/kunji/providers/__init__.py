@@ -1,4 +1,12 @@
-from kunji.providers.base import Message, Provider, ProviderError, ProviderSpec, StreamEvent, Usage
+from kunji.providers.base import (
+    ImagePart,
+    Message,
+    Provider,
+    ProviderError,
+    ProviderSpec,
+    StreamEvent,
+    Usage,
+)
 from kunji.providers.registry import (
     BUILTIN,
     all_specs,
@@ -12,6 +20,7 @@ from kunji.providers.registry import (
 
 __all__ = [
     "BUILTIN",
+    "ImagePart",
     "Message",
     "Provider",
     "ProviderError",

@@ -28,6 +28,7 @@ all its options.
 | `kunji chat --no-history` | Private chat: nothing is saved to your chats folder, and your typed prompts are not added to the saved ↑ input history (↑ recalls them only until the chat ends) |
 | `kunji ask "What is a closure?"` | One question, one answer, no chat |
 | `kunji ask -f app.py "What does this do?"` | Ask about a file |
+| `kunji ask -f error.png "What's wrong here?"` | Ask about an image (PNG, JPEG, WebP or GIF; needs a vision model) |
 | `kunji ask --system-file persona.txt "hello"` | One question with the system prompt read from a file (same rules as `kunji chat --system-file`) |
 | `npm test 2>&1 \| kunji ask "Why does this fail?"` | Send any command's output |
 
@@ -37,7 +38,7 @@ all its options.
 | --- | --- |
 | `/model groq:llama-3.3-70b-versatile` | Switch model; the conversation carries over (Tab completes) |
 | `/models` or `/models llama` | List the current provider's models |
-| `/file app.py` | Attach a text file to your next message (Tab completes paths) |
+| `/file app.py` | Attach a text file, or a PNG/JPEG/WebP/GIF image for vision models, to your next message (Tab completes paths) |
 | `/file` · `/file clear` | See or remove attached files |
 | `@explain this error: …` | Use a saved prompt |
 | `/prompts` | List saved prompts |

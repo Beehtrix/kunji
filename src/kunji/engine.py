@@ -47,6 +47,9 @@ def stream_turn(
     """Run one turn. With `on_wait`, a 429 that carries a short Retry-After is waited out
     (calling `on_wait(seconds_left)` every second) and the same request is retried once."""
     catalog = catalog or Catalog(cfg)
+    sends_images = any(m.sent_images() for m in messages)
+    if sends_images and catalog.supports_images(spec.id, model, spec.openrouter_prefix) is False:
+        raise _no_vision(spec, model)
     max_tokens = int(cfg.get("chat.max_tokens", 4096) or 4096)
     started = time.monotonic()
     parts: list[str] = []
@@ -65,6 +68,8 @@ def stream_turn(
                     if event.usage:
                         usage = event.usage
             except ProviderError as exc:
+                if sends_images and exc.status in (400, 413, 415, 422) and not parts:
+                    raise _image_refused(spec, model, exc) from exc
                 wait = exc.retry_after
                 if (
                     on_wait is None
@@ -85,8 +90,8 @@ def stream_turn(
             break
     text = "".join(parts)
     if usage is None or usage.total == 0:
-        prompt_chars = system + "".join(m.content for m in messages)
-        usage = Usage(estimate_tokens(prompt_chars), estimate_tokens(text), estimated=True)
+        guess = estimate_tokens(system) + sum(m.estimated_tokens() for m in messages)
+        usage = Usage(guess, estimate_tokens(text), estimated=True)
     cost = catalog.cost(
         spec.id,
         model,
@@ -109,6 +114,25 @@ def stream_turn(
             reasoning_tokens=usage.reasoning_tokens,
         )
     return TurnResult(spec, model, text, usage, cost, time.monotonic() - started, interrupted)
+
+
+def _no_vision(spec: ProviderSpec, model: str) -> ProviderError:
+    return ProviderError(
+        f"{spec.id}:{model} cannot read images.",
+        hint="Switch to a model with vision (/model provider:model), or remove the image "
+        "(/file clear).",
+    )
+
+
+def _image_refused(spec: ProviderSpec, model: str, exc: ProviderError) -> ProviderError:
+    """The provider answered 4xx to a request with images. That is usually 'no vision' (or an
+    image the provider dislikes), so say so and keep the provider's own words."""
+    return ProviderError(
+        f"{spec.id}:{model} did not accept this image. It may not support vision. "
+        f"Provider said: {exc.message}",
+        status=exc.status,
+        hint="Try a model with vision (/model provider:model), or send without the image.",
+    )
 
 
 def _max_retry_wait(cfg: Config) -> float:

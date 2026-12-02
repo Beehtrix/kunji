@@ -250,7 +250,10 @@ def resolve_system(system: str | None, system_file: str | None) -> str | None:
         error("Use either --system or --system-file, not both.")
         raise typer.Exit(2)
     try:
-        text = attachments.load(system_file).text.replace("\r\n", "\n").strip()
+        loaded = attachments.load(system_file)
+        if loaded.image is not None:
+            raise attachments.AttachmentError(f"{system_file} is an image; use a text file.")
+        text = loaded.text.replace("\r\n", "\n").strip()
     except (attachments.AttachmentError, OSError) as exc:
         raise attachments.AttachmentError(f"--system-file: {exc}") from exc
     if not text:
@@ -312,23 +315,40 @@ def read_piped() -> str:
     return piped
 
 
-def combine(question: str, piped: str, files: list[str] | None) -> str:
+def combine_parts(
+    question: str, piped: str, files: list[str] | None
+) -> tuple[str, list[ImagePart]]:
+    """The message text, plus the images among `files` (text files are added to the text)."""
     from kunji import attachments
 
     content = question
     if piped.strip():
         content = f"{question}\n\n```\n{piped.rstrip()}\n```" if question else piped
+    images: list[ImagePart] = []
     if files:
-        content = attachments.with_files(content, attachments.load_many(files))
-    return content
+        items = attachments.load_many(files)
+        content = attachments.with_files(content, items)
+        images = attachments.images_of(items)
+    return content, images
 
 
-def one_shot(cfg: Config, content: str, model: str | None, system: str | None, raw: bool) -> None:
+def combine(question: str, piped: str, files: list[str] | None) -> str:
+    return combine_parts(question, piped, files)[0]
+
+
+def one_shot(
+    cfg: Config,
+    content: str,
+    model: str | None,
+    system: str | None,
+    raw: bool,
+    images: list[ImagePart] | None = None,
+) -> None:
     from kunji.engine import stream_turn
 
     spec, model_id = resolve_ref(cfg, model)
     sys_prompt = system if system is not None else str(cfg.get("chat.system_prompt") or "")
-    messages = [Message("user", content)]
+    messages = [Message("user", content, images=list(images or []))]
     if raw or not sys.stdout.isatty():
         stream_turn(
             cfg,
@@ -358,7 +378,12 @@ def one_shot(cfg: Config, content: str, model: str | None, system: str | None, r
     console.print(meta_line(result, cfg))
 
 
-FILE_OPTION = typer.Option(None, "--file", "-f", help="Attach a text file (repeat for more).")
+FILE_OPTION = typer.Option(
+    None,
+    "--file",
+    "-f",
+    help="Attach a text file or a PNG/JPEG/WebP/GIF image (repeat for more).",
+)
 
 
 @app.command()
@@ -378,7 +403,8 @@ def ask(
     if not question and not piped.strip() and not file:
         error("Nothing to ask.", 'Usage: kunji ask "your question"')
         raise typer.Exit(2)
-    one_shot(cfg, combine(question, piped, file), model, system, raw)
+    content, images = combine_parts(question, piped, file)
+    one_shot(cfg, content, model, system, raw, images)
 
 
 @app.command("run-prompt", hidden=True)
@@ -394,11 +420,11 @@ def run_prompt(
 
     cfg = load_config()
     prompt = prompts.get(name)
-    user_input = combine(" ".join(text or []).strip(), read_piped(), file)
-    content = prompts.render(prompt, user_input)
+    user_input, images = combine_parts(" ".join(text or []).strip(), read_piped(), file)
+    content = prompts.render(prompt, user_input, has_images=bool(images))
     if sys.stdout.isatty() and not raw:
         hint(f"  @{prompt.name}: {prompt.description}")
-    one_shot(cfg, content, model, None, raw)
+    one_shot(cfg, content, model, None, raw, images)
 
 
 @app.command()
@@ -1227,6 +1253,8 @@ def history_show(
     for m in record.messages:
         if m.get("role") == "user":
             console.print(Capped(Text.assemble(("› ", "k.accent"), str(m.get("content", "")))))
+            if note := history.image_note(m):
+                console.print(Capped(Text(f"  {note}", style="k.dim")))
         else:
             console.print(Capped(answer(str(m.get("content", "")))))
             if line := history.answer_meta_text(m.get("meta"), cfg):

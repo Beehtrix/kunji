@@ -346,7 +346,9 @@ def git_diff(cwd: Path | None = None) -> str:
     return f"```diff\n{diff.rstrip()}\n```"
 
 
-def render(prompt: Prompt, user_input: str = "", cwd: Path | None = None) -> str:
+def render(
+    prompt: Prompt, user_input: str = "", cwd: Path | None = None, has_images: bool = False
+) -> str:
     """Fill a template. Plain replace (not str.format) so code with braces is safe."""
     text = prompt.template
     user_input = user_input.strip()
@@ -356,7 +358,7 @@ def render(prompt: Prompt, user_input: str = "", cwd: Path | None = None) -> str
         text = f"{text}\n\n{user_input}"
     if prompt.needs_git:
         text = text.replace("{git_diff}", git_diff(cwd))
-    if not user_input and "{input}" in prompt.template and not prompt.needs_git:
+    if not user_input and not has_images and "{input}" in prompt.template and not prompt.needs_git:
         raise PromptError(
             f"@{prompt.name} needs something to work on.",
             hint=f'Example: kunji @{prompt.name} "your text"   or pipe text in',

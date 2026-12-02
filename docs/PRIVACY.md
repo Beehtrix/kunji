@@ -51,7 +51,10 @@ server.
   left by a different Python install whenever you delete chats or save a chat.
 - Your saved prompts — Markdown files in the `prompts` folder (`kunji prompts path`).
 - Files you attach with `/file` or `-f` are read locally and sent only to the provider you
-  are chatting with. `@commit` runs `git diff` on your computer; nothing else is executed.
+  are chatting with. Images are sent the same way (base64 inside the request) but are never
+  saved: a saved chat keeps only each image's file name, type, size and SHA-256 checksum, so
+  chat files stay small and no picture ends up on disk. Resuming such a chat does not send the
+  images again. `@commit` runs `git diff` on your computer; nothing else is executed.
 
 ## The install id
 
