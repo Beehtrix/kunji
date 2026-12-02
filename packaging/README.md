@@ -7,7 +7,7 @@
 | GitHub Releases | Automatic: Windows, Linux and macOS binaries + `SHA256SUMS.txt` | download |
 | winget | `wingetcreate` with the release `.exe` (see `winget/`) | `winget install testwithsuraj.kunji` |
 | Scoop | Copy `scoop/kunji.json` into a `scoop-bucket` repo | `scoop bucket add kunji https://github.com/testwithsuraj/scoop-bucket` then `scoop install kunji` |
-| Homebrew | Copy `homebrew/kunji.rb` into a `homebrew-tap` repo | `brew install testwithsuraj/tap/kunji` |
+| Homebrew | Copy `homebrew/kunji.rb` into a `homebrew-tap` repo (see `homebrew/README.md`) | `brew install testwithsuraj/tap/kunji` |
 
 Build a binary locally:
 

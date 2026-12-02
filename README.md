@@ -111,7 +111,8 @@ matches, either right-click the file in Finder and choose **Open**, or run
 
 </details>
 
-`winget`, Scoop and Homebrew packages are on the [roadmap](ROADMAP.md).
+`winget` and Scoop packages are on the [roadmap](ROADMAP.md). The Homebrew formula is in
+[packaging/homebrew](packaging/homebrew/) and will be installable once the tap repository is published.
 
 ## Quick start
 

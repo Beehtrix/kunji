@@ -180,3 +180,41 @@ def test_goodbye_notice_respects_updates_check_setting(console_at):
     cfg.set("updates.check", False)
     ChatSession(cfg).goodbye()
     assert "99.0.0" not in console.export_text(styles=False, clear=True)
+
+
+def _fake_brew_install(monkeypatch, tmp_path, root: str = "opt/homebrew"):
+    prefix = tmp_path / root / "Cellar" / "kunji" / "0.1.4" / "libexec"
+    prefix.mkdir(parents=True)
+    monkeypatch.setattr(sys, "prefix", str(prefix))
+    monkeypatch.setattr(upgrade, "on_windows", lambda: False)
+    monkeypatch.setattr(checkin, "check_updates", lambda cfg, force=False: "99.0.0")
+
+
+def test_pip_install_is_not_a_homebrew_install():
+    assert not upgrade.installed_with_homebrew()
+
+
+@pytest.mark.parametrize("root", ["opt/homebrew", "usr/local", "home/linuxbrew/.linuxbrew"])
+def test_homebrew_upgrade_points_to_brew_not_pip(monkeypatch, tmp_path, root):
+    calls = []
+    _fake_brew_install(monkeypatch, tmp_path, root)
+    monkeypatch.setattr(subprocess, "call", lambda cmd: calls.append(cmd) or 0)
+    result = runner.invoke(app, ["upgrade"])
+    assert upgrade.installed_with_homebrew()
+    assert calls == []
+    assert result.exit_code == 0 and "brew upgrade kunji" in result.output
+
+
+def test_other_cellar_package_is_not_kunji(monkeypatch, tmp_path):
+    prefix = tmp_path / "opt/homebrew/Cellar/other/1.0/libexec"
+    prefix.mkdir(parents=True)
+    monkeypatch.setattr(sys, "prefix", str(prefix))
+    assert not upgrade.installed_with_homebrew()
+
+
+def test_homebrew_notice_suggests_brew(monkeypatch, tmp_path):
+    _fake_brew_install(monkeypatch, tmp_path)
+    _cache_latest("99.0.0")
+    line = upgrade.notice(Config.load())
+    assert line is not None and "brew upgrade kunji" in line.plain
+    assert "kunji upgrade" not in line.plain.replace("brew upgrade kunji", "")
