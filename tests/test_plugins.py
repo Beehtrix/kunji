@@ -406,6 +406,22 @@ def test_a_crashing_plugin_prints_an_error_not_a_traceback_in_kunji_ask(install,
     assert KEY not in result.exception.message
 
 
+def test_a_key_at_the_truncation_boundary_is_redacted_before_the_cut(install):
+    class Padded(EchoProvider):
+        def list_models(self):
+            raise ValueError("x" * 280 + self.api_key)
+
+    install(FakeEntryPoint("echo", good_plugin(provider_class=Padded)))
+    cfg = cfg_with(allow=["echo"])
+
+    with (
+        make_provider(all_specs(cfg)["echo"], api_key=KEY, transport=echo_transport()) as p,
+        pytest.raises(ProviderError) as err,
+    ):
+        p.list_models()
+    assert KEY[:16] not in err.value.message
+
+
 def test_a_plugin_whose_constructor_crashes_is_wrapped(install):
     class Broken(EchoProvider):
         def __init__(self, *a, **kw):

@@ -346,7 +346,8 @@ def _make_plugin_provider(
 
 
 def _crashed(spec: ProviderSpec, exc: Exception, api_key: str | None) -> ProviderError:
-    detail = redact(" ".join(str(exc).split())[:300], api_key) or type(exc).__name__
+    # Redact before truncating, so a key cut by the limit cannot leave a partial copy behind.
+    detail = redact(" ".join(str(exc).split()), api_key)[:300] or type(exc).__name__
     return ProviderError(
         f"{spec.name} plugin crashed: {detail}",
         hint="Update or remove the plugin, or stop loading it: kunji config unset plugins.allow",
