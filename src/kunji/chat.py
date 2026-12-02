@@ -617,7 +617,7 @@ class ChatSession:
         dirty: list[bool] = []
         try:
             history.save(self.record, dirty)
-        except OSError as exc:
+        except (OSError, history.HistoryError) as exc:
             warn(f"Could not save this chat: {exc}")
             return
         if dirty:

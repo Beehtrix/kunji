@@ -9,10 +9,12 @@ provider's own API.
 from __future__ import annotations
 
 import os
+import threading
 
 import keyring
 from keyring.errors import KeyringError, PasswordDeleteError
 
+from kunji import chatcrypto
 from kunji.constants import KEYRING_SERVICE
 
 
@@ -90,6 +92,111 @@ def delete_key(provider_id: str) -> bool:
         return False
     except KeyringError as exc:
         raise KeyStoreError(f"Could not delete the key: {exc}") from exc
+
+
+# Chat encryption key -------------------------------------------------------------
+# One random 32-byte key for saved chats (chat.encrypt). It lives only in the keychain, under an
+# account name that can't be a provider id, or in KUNJI_CHAT_KEY (base64) where there is no
+# keychain. It is never written next to the chats and never printed except by
+# `kunji history key export`.
+
+CHAT_KEY_ACCOUNT = "_chat_key"
+CHAT_KEY_ENV = "KUNJI_CHAT_KEY"
+_chat_key_lock = threading.Lock()
+
+
+def _decode_chat_key(text: str, where: str) -> bytes:
+    try:
+        return chatcrypto.decode_key(text)
+    except chatcrypto.ChatCryptoError as exc:
+        raise KeyStoreError(
+            f"The chat key in {where} is not usable: {exc}",
+            hint="It must be 32 random bytes, base64 encoded.",
+        ) from exc
+
+
+def chat_key_source() -> str:
+    """'env', 'keychain' or 'none': where the chat key would come from (the key is not read)."""
+    if os.environ.get(CHAT_KEY_ENV, "").strip():
+        return "env"
+    if not backend_available():
+        return "none"
+    try:
+        return "keychain" if keyring.get_password(KEYRING_SERVICE, CHAT_KEY_ACCOUNT) else "none"
+    except KeyringError:
+        return "none"
+
+
+def get_chat_key() -> bytes | None:
+    """The chat key, or None if there is none. The environment variable wins over the keychain."""
+    value = os.environ.get(CHAT_KEY_ENV, "").strip()
+    if value:
+        return _decode_chat_key(value, CHAT_KEY_ENV)
+    if not backend_available():
+        return None
+    try:
+        stored = keyring.get_password(KEYRING_SERVICE, CHAT_KEY_ACCOUNT)
+    except KeyringError:
+        return None
+    return _decode_chat_key(stored, "the keychain") if stored else None
+
+
+def create_chat_key() -> bytes:
+    """Return the chat key, making and storing one if there is none yet.
+
+    The key is stored only if none is there, then read back, so two kunji processes starting at
+    the same time end up using whichever key was stored last instead of different ones.
+    """
+    with _chat_key_lock:
+        existing = get_chat_key()
+        if existing:
+            return existing
+        if not backend_available():
+            raise KeyStoreError(
+                "No secure OS keychain is available to keep the chat key in.",
+                hint=f"Set {CHAT_KEY_ENV} to a base64 key of 32 bytes instead "
+                '(make one with: python -c "import os,base64;'
+                'print(base64.b64encode(os.urandom(32)).decode())").',
+            )
+        try:
+            keyring.set_password(
+                KEYRING_SERVICE, CHAT_KEY_ACCOUNT, chatcrypto.encode_key(chatcrypto.new_key())
+            )
+        except KeyringError as exc:
+            raise KeyStoreError(f"Could not save the chat key to the keychain: {exc}") from exc
+        key = get_chat_key()
+        if key is None:
+            raise KeyStoreError("The chat key was saved but could not be read back.")
+        return key
+
+
+def export_chat_key() -> str:
+    """The chat key as base64, for a backup. Raises KeyStoreError if there is none."""
+    key = get_chat_key()
+    if key is None:
+        raise KeyStoreError(
+            "There is no chat key.", hint="Turn on: kunji config set chat.encrypt true"
+        )
+    return chatcrypto.encode_key(key)
+
+
+def import_chat_key(text: str) -> None:
+    """Store a key from a backup in the keychain (replaces the one there)."""
+    key = _decode_chat_key(text, "the text you gave")
+    if not backend_available():
+        raise KeyStoreError(
+            "No secure OS keychain is available to keep the chat key in.",
+            hint=f"Set {CHAT_KEY_ENV} to the key instead.",
+        )
+    try:
+        keyring.set_password(KEYRING_SERVICE, CHAT_KEY_ACCOUNT, chatcrypto.encode_key(key))
+    except KeyringError as exc:
+        raise KeyStoreError(f"Could not save the chat key to the keychain: {exc}") from exc
+
+
+def delete_chat_key() -> bool:
+    """Remove the key from the keychain. True if there was one."""
+    return delete_key(CHAT_KEY_ACCOUNT)
 
 
 def mask(value: str | None) -> str:
