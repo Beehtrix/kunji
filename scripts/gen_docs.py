@@ -62,7 +62,9 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     "prompts": [("List prompts", "kunji prompts"),
                 ("Create a prompt", 'kunji prompts add standup -t "Turn into a standup update: '
                  '{input}"'),
-                ("Edit a prompt", "kunji prompts edit explain")],
+                ("Edit a prompt", "kunji prompts edit explain"),
+                ("Share prompts", "kunji prompts export standup > my-prompts.toml"),
+                ("Import prompts", "kunji prompts import my-prompts.toml")],
     "history": [("List saved chats", "kunji history"),
                 ("Search them", "kunji history search docker"),
                 ("Export one", "kunji history export 3fa2c1"),
