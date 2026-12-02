@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Provider plugins.** A separate package can add a provider through the `kunji.providers`
+  entry point group (see `kunji.plugin_api`). Nothing loads until you list its name in
+  `plugins.allow`, and `plugins.enabled = false` turns plugins off. `kunji providers` marks
+  them as `plugin`, and `kunji doctor` shows each one as loaded, not allowed, or failed. A
+  plugin that crashes shows a normal error instead of a traceback.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).

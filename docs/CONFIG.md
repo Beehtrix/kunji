@@ -86,6 +86,13 @@ Tab completion in chat lists your aliases.
 ### Rate limits (HTTP 429)
 When a provider answers 429 with a `Retry-After` header (whole seconds or an HTTP date) and the wait is no longer than `network.max_retry_wait` seconds (default 10), `kunji chat` shows a countdown ("Rate limited, retrying in 4 s… (ctrl+c to skip)") and repeats the same request once. Press ctrl+c to skip the wait and go straight to your fallback model. A second 429, a longer wait, a missing or invalid header all fall back immediately. A `Retry-After` of 0 (or a date already past) retries once immediately. Set `max_retry_wait = 0` to turn this off: kunji never waits or retries. The `x-ratelimit-reset-*` headers are not used.
 
+### Plugins
+Provider plugins are separate packages that add a provider through the `kunji.providers` entry point group. They are arbitrary code, so none loads by default.
+- `plugins.allow`: the entry point names you trust, e.g. `kunji config set plugins.allow bedrock,foo` (a comma-separated list, or a TOML list). This replaces the old list, so name every plugin you want. Default: none.
+- `plugins.enabled`: `kunji config set plugins.enabled false` turns plugins off completely. Default: `true`.
+
+`kunji doctor` shows each installed plugin as loaded, not allowed, or failed with the reason. `kunji providers` marks plugin providers as `plugin`. A plugin cannot replace a built-in or custom provider id.
+
 ### Timeouts
 `network.timeout` is the longest kunji waits for a provider to send more data (default 180): the gap before the first token and between later chunks, not a total deadline, so a long answer that keeps streaming is never cut off. Big local models (Ollama on a laptop) can take longer than that before the first token: raise it, e.g. `kunji config set network.timeout 600`. A small value makes kunji give up quickly instead. `network.connect_timeout` (default 10) is how long kunji waits to open the connection. Both must be positive numbers of seconds, at most 86400 (one day); `kunji config set` rejects anything else, and a bad value written into `config.toml` by hand is ignored and the default is used. When a request times out, the error names the setting to raise. These apply to every provider request (for example chat, `kunji ask`, `kunji compare`, `kunji models`, `kunji test` and `kunji keys test`); price lists and update checks keep their own short limits.
 
