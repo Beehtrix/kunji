@@ -55,6 +55,10 @@ All notable changes are listed here. The format follows
 - **Light theme.** `display.theme = "light"` (or Settings, Colour theme) switches every colour to a
   palette that is readable on a white background: chat, toolbar, menus, tables, code blocks and
   `kunji config show`. `"auto"` reads `COLORFGBG` and falls back to dark. The default stays `"dark"`.
+- **`kunji compare` shows answers side by side on wide terminals.** At 140 columns or more, 2 or 3
+  answers sit next to each other, each in its own frame with its time, tokens and cost under it. With
+  4 or more answers they wrap into rows of up to 3. Narrower terminals keep the stacked layout.
+  The side-by-side layout uses the terminal width and ignores `display.max_width`.
 - **Pending files show in the chat toolbar.** After `/file app.py` the bottom toolbar reads
   `📎 1 file` (or `📎 2 files`) until the next message sends them. On narrow terminals `/help` and
   then today's spend are dropped first, so the model and the file count stay visible. A model name that still does not fit is shortened
