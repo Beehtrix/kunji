@@ -187,6 +187,13 @@ All notable changes are listed here. The format follows
   in your display currency, estimated) so you can open it in Excel or LibreOffice.
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
+### Changed
+- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
+  now shows, for each of them, how to start the server, the exact `kunji providers add` command
+  and how to check the connection, plus a table of the common errors (server not running, wrong
+  port, address without `/v1`, rejected or missing API key) and what to do about each. The
+  llama.cpp default port is `9931` in current builds, not `8080`.
+
 ### Fixed
 - `/edit` no longer loses or blocks edits. Stopping the resent message before any answer arrives
   now brings back your previous question and answer (they were left in the saved chat while the
