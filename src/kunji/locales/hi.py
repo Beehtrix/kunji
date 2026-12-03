@@ -54,4 +54,11 @@ MESSAGES: dict[str, str] = {
         "रन --max-cost की सीमा {limit} से ऊपर चला गया (लगभग {spent} खर्च)। ऊपर का उत्तर पूरा है।"
     ),
     "cap.invalid": "--max-cost 0 से बड़ी संख्या होनी चाहिए, जैसे 0.50।",
+    "project.using": "{name} इस्तेमाल हो रही है ({tokens} tokens)",
+    "project.truncated": "{name} {kb} KB से बड़ी है; सिर्फ़ पहले {kb} KB इस्तेमाल होंगे।",
+    "project.none": (
+        "कोई project निर्देश लोड नहीं हुए "
+        "(इस folder या git root तक के parent folder में KUNJI.md या AGENTS.md)।"
+    ),
+    "project.edit_note": "फ़ाइल में बदलाव अगली chat में लागू होंगे। /system इन निर्देशों को बदल देता है।",
 }

@@ -59,4 +59,13 @@ MESSAGES: dict[str, str] = {
         "The answer above is complete."
     ),
     "cap.invalid": "--max-cost must be a number above 0, for example 0.50.",
+    "project.using": "using {name} ({tokens} tokens)",
+    "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
+    "project.none": (
+        "No project instructions loaded "
+        "(KUNJI.md or AGENTS.md in this folder or a parent up to the git root)."
+    ),
+    "project.edit_note": (
+        "Changes to the file apply to the next chat. /system replaces these instructions."
+    ),
 }
