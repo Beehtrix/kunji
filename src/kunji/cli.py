@@ -24,7 +24,7 @@ from rich.padding import Padding
 from rich.syntax import Syntax
 from rich.text import Text
 
-from kunji import __version__, attachments, checkin, keystore
+from kunji import __version__, attachments, checkin, keystore, project
 from kunji import usage as ledger
 from kunji.catalog import Catalog, fmt_money, refresh, to_display
 from kunji.config import (
@@ -253,6 +253,15 @@ SystemFileOption = Annotated[
 ]
 
 
+NoProjectOption = Annotated[
+    bool,
+    typer.Option(
+        "--no-project",
+        help="Don't add KUNJI.md / AGENTS.md from this folder (overrides chat.project_file).",
+    ),
+]
+
+
 def resolve_system(system: str | None, system_file: str | None) -> str | None:
     """The system prompt from -s, or from --system-file; giving both is an error."""
     if system_file is None:
@@ -282,6 +291,7 @@ def chat(
         False, "--no-history", help="Don't save this chat (overrides chat.history)."
     ),
     system_file: SystemFileOption = None,
+    no_project: NoProjectOption = False,
 ) -> None:
     """Interactive chat with streaming answers, /commands and a live cost meter."""
     from kunji import history
@@ -301,7 +311,10 @@ def chat(
         raise typer.Exit()
     require_interactive("Chat", 'For scripts use: kunji ask "your question"')
     _auto_prune(cfg, keep=[record.id] if record else [])
-    ChatSession(cfg, model, system, resume=record, no_history=no_history).run()
+    found = None
+    if record is None:  # a resumed chat keeps the system prompt it was saved with
+        system, found = project.apply(cfg, system, no_project)
+    ChatSession(cfg, model, system, resume=record, no_history=no_history, project=found).run()
 
 
 def _auto_prune(cfg: Config, keep: list[str] | None = None) -> None:
@@ -405,6 +418,7 @@ def ask(
     file: list[str] = FILE_OPTION,
     raw: bool = typer.Option(False, "--raw", help="Plain text output (default when piped)."),
     system_file: SystemFileOption = None,
+    no_project: NoProjectOption = False,
 ) -> None:
     """One question, one answer. Works with pipes: [dim]npm test 2>&1 | kunji ask "fix this"[/]"""
     system = resolve_system(system, system_file)
@@ -415,6 +429,9 @@ def ask(
         error("Nothing to ask.", 'Usage: kunji ask "your question"')
         raise typer.Exit(2)
     content, images = combine_parts(question, piped, file)
+    system, found = project.apply(cfg, system, no_project)
+    if found and sys.stdout.isatty() and not raw:
+        hint("  " + project.describe(found))
     one_shot(cfg, content, model, system, raw, images)
 
 
