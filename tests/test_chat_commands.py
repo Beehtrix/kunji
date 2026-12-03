@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pyperclip
+from rich.cells import cell_len
 
 from kunji.chat import ChatSession
 from kunji.config import Config
@@ -410,3 +411,87 @@ def test_toolbar_budget_falls_back_to_percent_then_nothing(monkeypatch):
     assert (("class:bar-warn", "85%")) in fragments
     assert session.toolbar_text(width=40) == f" {session.ref}  ·  85%"
     assert "%" not in session.toolbar_text(width=32)
+
+
+def _ctx_session(tokens: int | None, limit: int | None = 1000, known: bool = False) -> ChatSession:
+    """A chat on ollama:llama whose conversation is `tokens` long against a `limit` window."""
+    session = _toolbar_session(0)
+    if limit is not None:
+        session.cfg.set("context_limits", {"ollama:llama": limit})
+    if tokens is not None:
+        session.messages = [Message("user", "hi"), Message("assistant", "hello")]
+        if known:
+            session.known_tokens = tokens
+            session.known_messages = 2
+            session.known_ref = session.ref
+        else:
+            session.messages[0] = Message("user", "x" * (tokens * 4))
+            session.messages = session.messages[:1]
+    return session
+
+
+def test_toolbar_context_meter_shows_percent_of_limit(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    session = _ctx_session(380, known=True)
+    assert "ctx 38%" in session.toolbar_text(width=120)
+    assert ("class:bottom-toolbar.text", "ctx 38%") in session.toolbar(width=120)
+
+
+def test_toolbar_context_meter_is_there_with_no_messages(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert "ctx 0%" in _ctx_session(None).toolbar_text(width=120)
+
+
+def test_toolbar_context_meter_estimates_without_provider_count(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    session = _ctx_session(500)
+    assert session.known_tokens is None
+    assert "ctx 50%" in session.toolbar_text(width=120)
+
+
+def test_toolbar_context_meter_colours(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    cases = [
+        (749, "74", "class:bottom-toolbar.text"),
+        (750, "75", "class:bar-warn"),
+        (899, "89", "class:bar-warn"),
+        (900, "90", "class:bar-error"),
+        (1200, "120", "class:bar-error"),
+    ]
+    for tokens, pct, cls in cases:
+        fragments = _ctx_session(tokens, known=True).toolbar(width=120)
+        assert (cls, f"ctx {pct}%") in fragments, (tokens, fragments)
+
+
+def test_toolbar_context_meter_has_no_colour_with_no_color(monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    fragments = _ctx_session(950, known=True).toolbar(width=120)
+    assert ("class:bottom-toolbar.text", "ctx 95%") in fragments
+
+
+def test_toolbar_context_meter_hidden_when_limit_unknown():
+    session = _ctx_session(500, limit=None)
+    assert "ctx" not in session.toolbar_text(width=120)
+    assert "%" not in session.toolbar_text(width=120)
+
+
+def test_toolbar_context_meter_fits_every_width(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    session = _ctx_session(380, known=True)
+    for width in (40, 59, 60, 80, 120, 200):
+        line = session.toolbar_text(width=width)
+        assert cell_len(line) <= width, (width, line)
+        assert "38%" in line, (width, line)
+        assert ("ctx 38%" in line) == (width >= 60), (width, line)
+
+
+def test_toolbar_context_meter_in_hindi(monkeypatch):
+    from kunji import i18n
+
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    session = _ctx_session(380, known=True)
+    i18n.set_language("hi")
+    try:
+        assert "संदर्भ 38%" in session.toolbar_text(width=120)
+    finally:
+        i18n.set_language("en")

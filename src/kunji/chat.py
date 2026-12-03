@@ -21,6 +21,7 @@ from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
 from kunji.engine import TurnResult, fallback_chain, stream_turn
+from kunji.i18n import t
 from kunji.providers import (
     ImagePart,
     Message,
@@ -81,6 +82,8 @@ def answer_meta(result: TurnResult) -> dict:
 
 
 CONTEXT_WARN_AT = 0.75
+CONTEXT_ERROR_AT = 0.90
+CONTEXT_FULL_TEXT_COLS = 60  # narrower toolbars show only the percentage
 
 
 def saved_images(saved: dict) -> list[ImagePart]:
@@ -265,7 +268,8 @@ class ChatSession:
         """Styled fragments for prompt_toolkit's bottom toolbar, fitted to `width` columns.
 
         Dropped in this order as the terminal narrows: /help, then the bar (replaced by plain
-        `today $x / $y`), then that text (replaced by just the percentage), then the percentage.
+        `today $x / $y`), then that text (replaced by just the percentage), then the percentage,
+        then the context meter.
         Pending files outrank the budget because they are short and tell you what the next
         message will send. The model stays; if it still does not fit it is shortened in the middle.
         """
@@ -296,15 +300,20 @@ class ChatSession:
             width = shutil.get_terminal_size().columns
         help_part = [(TOOLBAR_CLASS, "/help")]
         ref = self.ref
-        # (budget part, show /help) from most to least detail.
-        for budget, show_help in (
-            (bar, True),
-            (bar, False),
-            (plain, False),
-            (compact, False),
-            (None, False),
+        meter = self._context_meter(width)
+        # (budget part, show /help, show the context meter) from most to least detail. The meter
+        # outlasts the budget text but goes before the model name is shortened.
+        for budget, show_help, show_meter in (
+            (bar, True, True),
+            (bar, False, True),
+            (plain, False, True),
+            (compact, False, True),
+            (None, False, True),
+            (None, False, False),
         ):
             parts = [[(TOOLBAR_CLASS, ref)]]
+            if meter and show_meter:
+                parts.append(meter)
             if budget:
                 parts.append(budget)
             if files:
@@ -318,6 +327,27 @@ class ChatSession:
         # keeping the provider prefix and the end of the model id.
         room = width - (cell_len(_fragments_text(line)) - cell_len(ref))
         return [(c, _shorten_middle(ref, room) if t == ref else t) for c, t in line]
+
+    def _context_meter(self, width: int) -> list[tuple[str, str]]:
+        """`ctx 38%` (just `38%` under 60 columns): tokens used over the model's context limit.
+
+        Amber from 75% (the point `warn_context` warns at), red from 90%. Empty when the limit is
+        unknown. Uses the provider's last real count when there is one, an estimate otherwise.
+        """
+        limit = self.catalog.context_for(self.spec.id, self.model, self.spec.openrouter_prefix)
+        if limit is None:
+            return []
+        ratio = self.conversation_tokens(self.ref) / limit
+        cls = TOOLBAR_CLASS
+        if not _no_color():
+            if ratio >= CONTEXT_ERROR_AT:
+                cls = _BAR_CLASS["block"]
+            elif ratio >= CONTEXT_WARN_AT:
+                cls = _BAR_CLASS["warn"]
+        percent = str(int(ratio * 100))  # rounds down so 99.9% never reads as 100%
+        if width < CONTEXT_FULL_TEXT_COLS:
+            return [(cls, f"{percent}%")]
+        return [(cls, t("chat.toolbar.ctx", percent=percent))]
 
     def toolbar_text(self, width: int | None = None) -> str:
         return _fragments_text(self.toolbar(width))

@@ -35,7 +35,7 @@ kunji config unset chat.system_prompt      # back to the default
 | `display.theme` | `"dark"` | `"dark"`, `"light"` (for light terminal backgrounds) or `"auto"`. `auto` reads the `COLORFGBG` variable, which only some terminals set, and falls back to dark |
 | `display.motion` | `true` | A soft light moves across "Thinking…" while you wait. `false` keeps it still. Also off when `NO_COLOR` is set or output is not a terminal |
 | `aliases.<name>` | — | Short name for a `provider:model`, usable in `-m`, `/model`, `kunji use`, `default_model` and `fallback`. The provider id wins on a name clash. |
-| `context_limits.<provider:model>` | — | Context window in tokens, for the chat warning at 75% |
+| `context_limits.<provider:model>` | — | Context window in tokens, for the chat warning at 75% and the `ctx` meter in the toolbar |
 | `budget.daily.<provider>` | — | Daily limit for one provider, in your currency |
 | `budget.daily.all` | — | Daily limit for all providers together |
 | `updates.check` | `true` | Daily background check and update notice. `kunji upgrade` always checks |

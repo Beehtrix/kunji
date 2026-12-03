@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Context meter in the chat toolbar.** The bottom toolbar now shows how full the model's
+  context window is, for example `ctx 38%`. It turns amber at 75% and red at 90%, so you see the
+  limit coming before the warning. Terminals under 60 columns show just the percentage. It uses
+  the token count the provider reported for the last answer and an estimate otherwise, and it is
+  hidden when kunji does not know the model's window (set one in `[context_limits]`).
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
