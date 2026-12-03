@@ -81,4 +81,11 @@ MESSAGES: dict[str, str] = {
     "keystore.readback_file": "एन्क्रिप्टेड फ़ाइल सही ढंग से वापस नहीं पढ़ी गई; कुछ नहीं हटाया गया।",
     "keystore.readback_keychain": "कीचेन सही ढंग से वापस नहीं पढ़ा गया।",
     "keystore.keychain_save_failed": "कुंजी कीचेन में सहेजी नहीं जा सकी: {error}",
+    "project.using": "{name} इस्तेमाल हो रही है ({tokens} tokens)",
+    "project.truncated": "{name} {kb} KB से बड़ी है; सिर्फ़ पहले {kb} KB इस्तेमाल होंगे।",
+    "project.none": (
+        "कोई project निर्देश लोड नहीं हुए "
+        "(इस folder या git root तक के parent folder में KUNJI.md या AGENTS.md)।"
+    ),
+    "project.edit_note": "फ़ाइल में बदलाव अगली chat में लागू होंगे। /system इन निर्देशों को बदल देता है।",
 }

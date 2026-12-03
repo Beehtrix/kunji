@@ -22,7 +22,13 @@ from kunji.network import validate_proxy
 DEFAULTS: dict[str, Any] = {
     "default_model": "",
     "fallback": [],
-    "chat": {"system_prompt": "", "max_tokens": 4096, "history": True, "keep_days": 0},
+    "chat": {
+        "system_prompt": "",
+        "max_tokens": 4096,
+        "history": True,
+        "keep_days": 0,
+        "project_file": True,
+    },
     "display": {
         "currency": "USD",
         "usd_rate": 1.0,

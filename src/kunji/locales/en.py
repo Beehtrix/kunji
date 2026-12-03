@@ -83,4 +83,13 @@ MESSAGES: dict[str, str] = {
     "keystore.readback_file": "The encrypted file did not read back correctly; nothing removed.",
     "keystore.readback_keychain": "The keychain did not read back correctly.",
     "keystore.keychain_save_failed": "Could not save the key to the keychain: {error}",
+    "project.using": "using {name} ({tokens} tokens)",
+    "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
+    "project.none": (
+        "No project instructions loaded "
+        "(KUNJI.md or AGENTS.md in this folder or a parent up to the git root)."
+    ),
+    "project.edit_note": (
+        "Changes to the file apply to the next chat. /system replaces these instructions."
+    ),
 }
