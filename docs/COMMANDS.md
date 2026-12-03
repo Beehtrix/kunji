@@ -25,6 +25,7 @@ all its options.
 | `kunji chat -m groq:llama-3.3-70b-versatile` | Chat with a specific model |
 | `kunji chat -s "Answer in Hindi"` | Chat with a system prompt |
 | `kunji chat --system-file reviewer.md` | Read the system prompt from a text file (UTF-8, up to 200 KB, not empty). Can't be combined with `-s` |
+| `kunji chat --no-project` · `kunji ask --no-project` | Skip the `KUNJI.md` / `AGENTS.md` file of the current repo. Turn it off for good with `chat.project_file = false` |
 | `kunji chat --no-history` | Private chat: nothing is saved to your chats folder, and your typed prompts are not added to the saved ↑ input history (↑ recalls them only until the chat ends) |
 | `kunji ask "What is a closure?"` | One question, one answer, no chat |
 | `kunji ask -f app.py "What does this do?"` | Ask about a file |
@@ -44,6 +45,7 @@ all its options.
 | `/prompts` | List saved prompts |
 | `/history` or `/history docker` | Recent chats, or search them |
 | `/cost` | What this chat and today have cost |
+| `/context` | Show which project instructions file (`KUNJI.md` / `AGENTS.md`) is loaded for this chat |
 | `/tokens` | Roughly how many tokens the next message sends, and what that input costs |
 | `/system You are concise.` | Set the system prompt (`/system off` clears it) |
 | `/retry` | Ask again for a new answer |
