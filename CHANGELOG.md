@@ -13,6 +13,10 @@ All notable changes are listed here. The format follows
   the item, or puts it in the input when it needs more from you (like `/file` or a prompt). Esc
   closes it. It opens instantly even with hundreds of models. In a terminal that cannot draw it
   (piped input, `TERM=dumb`) Ctrl+K does nothing and `/help` still works.
+- **Project instructions.** `kunji chat` and `kunji ask` add a `KUNJI.md` (or `AGENTS.md`) from the
+  current folder or a parent, up to the git root, to the system prompt (32 KB at most). The chat
+  header shows `using KUNJI.md (1.2k tokens)` and `/context` prints what was loaded. Turn it off
+  with `--no-project` or `chat.project_file = false`.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).

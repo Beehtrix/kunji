@@ -26,6 +26,7 @@ SLASH_COMMANDS: dict[str, str] = {
     "/system": "Show or set the system prompt",
     "/cost": "Cost of this session and today",
     "/tokens": "Size of this conversation and what the next message costs to send",
+    "/context": "Show which project instructions file (KUNJI.md / AGENTS.md) is loaded",
     "/file": "Attach a text file to your next message (/file clear to remove)",
     "/prompts": "List saved prompts; use one with @name <text>",
     "/history": "Recent saved chats (/history <text> to search)",
