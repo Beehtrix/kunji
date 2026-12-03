@@ -518,6 +518,7 @@ class ChatSession:
 
         `using` answers this one turn with another model (no fallbacks). With `already_added`
         the question is already in the history and stays there if the turn fails.
+        `images` are sent along with any images among the pending /file attachments.
         """
         spec, model = using or (self.spec, self.model)
         if not self.budget_allows(spec):

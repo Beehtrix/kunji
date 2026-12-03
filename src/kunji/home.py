@@ -127,10 +127,10 @@ class Home:
         except ProviderError:
             default_ref = default
         pid, model = parse_ref(default_ref) if default else ("", "")
+        self.console.print(Text.assemble(chip("kunji"), (f"  {t('home.tagline')}", "k.dim")))
         # status_text() colours by the English word; the shown word is the translation.
         state = status_text("READY" if default else "SETUP")
         state.plain = t("home.state.ready") if default else t("home.state.setup")
-        self.console.print(Text.assemble(chip("kunji"), (f"  {t('home.tagline')}", "k.dim")))
         self.console.print(
             Strip(
                 [
