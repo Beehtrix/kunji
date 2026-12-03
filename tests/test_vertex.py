@@ -13,6 +13,7 @@ from kunji.cli import app
 from kunji.config import Config
 from kunji.providers import BUILTIN, Message, ProviderError, make_provider
 from kunji.providers import vertex as vx
+from kunji.providers.registry import all_specs
 
 runner = CliRunner()
 
@@ -30,6 +31,7 @@ OK_STREAM = sse({"choices": [{"delta": {"content": "hi"}}]}, "[DONE]")
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
+    vx._TOKEN_CACHE.clear()
     for var in ("GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION"):
         monkeypatch.delenv(var, raising=False)
 
@@ -396,3 +398,84 @@ def test_doctor_reports_no_credentials_when_gcloud_is_absent(monkeypatch):
     check = _doctor(monkeypatch)["vertex_credentials"]
     assert check["status"] == "fail"
     assert check["hint"] == "run: gcloud auth login"
+
+
+def test_token_endpoint_outage_is_retryable_but_rejection_is_not(sa_file):
+    def src_for(status):
+        return vx.TokenSource(
+            cfg_with(credentials=str(sa_file)),
+            httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(status))),
+        )
+
+    for status in (429, 503):
+        with pytest.raises(ProviderError) as exc:
+            src_for(status).token()
+        assert exc.value.retryable
+    with pytest.raises(ProviderError) as exc:
+        src_for(400).token()
+    assert not exc.value.retryable
+
+
+def test_cleartext_base_url_never_gets_the_token(monkeypatch):
+    fake_gcloud(monkeypatch)
+    seen = []
+    cfg = cfg_with(base_url="http://gateway.example/v1")
+    p = make_provider(
+        all_specs(cfg)["vertex"],
+        transport=httpx.MockTransport(lambda r: seen.append(r) or httpx.Response(200)),
+        cfg=cfg,
+    )
+    with pytest.raises(ProviderError, match="https"):
+        list(p.stream("gemini-2.5-pro", [Message("user", "hi")]))
+    assert not seen
+
+
+def test_https_base_url_is_still_allowed(monkeypatch):
+    fake_gcloud(monkeypatch)
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, content=OK_STREAM)
+
+    cfg = cfg_with(base_url="https://gateway.example/v1")
+    p = make_provider(all_specs(cfg)["vertex"], transport=httpx.MockTransport(handler), cfg=cfg)
+    list(p.stream("gemini-2.5-pro", [Message("user", "hi")]))
+    assert seen == ["https://gateway.example/v1/chat/completions"]
+
+
+def test_gcloud_in_the_working_directory_is_not_run(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(vx.shutil, "which", lambda name: str(tmp_path / "gcloud"))
+    monkeypatch.setattr(vx.subprocess, "run", lambda *a, **k: pytest.fail("ran a local gcloud"))
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
+    with pytest.raises(ProviderError):
+        vx.TokenSource(cfg_with(), client).token()
+
+
+def test_token_is_reused_by_the_next_provider(monkeypatch):
+    """engine.stream_turn builds a new provider per answer; gcloud must not run every time."""
+    calls: list = []
+    fake_gcloud(monkeypatch, calls=calls)
+    for _ in range(2):
+        p = make_provider(
+            BUILTIN["vertex"],
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, content=OK_STREAM)),
+            cfg=cfg_with(),
+        )
+        list(p.stream("gemini-2.5-pro", [Message("user", "hi")]))
+        p.close()
+    assert len(calls) == 1
+
+
+def test_doctor_hint_for_a_missing_file_is_not_gcloud_login(monkeypatch, tmp_path):
+    cfg = cfg_with(credentials=str(tmp_path / "gone.json"))
+    cfg.save()
+    check = _doctor(monkeypatch)["vertex_credentials"]
+    assert "gcloud" not in check["hint"]
+
+
+def test_doctor_checks_vertex_set_up_only_through_environment(monkeypatch, tmp_path):
+    monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", str(tmp_path / "gone.json"))
+    check = _doctor(monkeypatch)["vertex_credentials"]
+    assert check["status"] == "fail"

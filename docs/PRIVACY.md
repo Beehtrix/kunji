@@ -18,7 +18,8 @@ servers in the path of your conversations.
 **Google Vertex AI** (`vertex`) uses no API key. kunji either runs `gcloud auth print-access-token`
 on your machine (a local command; the token stays in memory) or signs in with the service account
 file you point it at, as in the table. The access token is kept in memory only, never written to
-disk, and sent only to Google as the `Authorization` header of your Vertex AI requests. Nothing
+disk, and sent as the `Authorization` header of your Vertex AI requests: to Google by default, or
+to the `providers.vertex.base_url` gateway if you set one (it must use `https://`). Nothing
 happens unless you set up or select the `vertex` provider.
 
 **The one-line installer** (`install.sh` / `install.ps1`) downloads

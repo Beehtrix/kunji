@@ -85,4 +85,11 @@ MESSAGES: dict[str, str] = {
     "doctor.vertex.ok": "Vertex AI credentials",
     "doctor.vertex.fail": "Vertex AI has no credentials",
     "doctor.vertex.fix": "run: gcloud auth login",
+    "doctor.vertex.fix_file": (
+        "fix or unset providers.vertex.credentials / GOOGLE_APPLICATION_CREDENTIALS"
+    ),
+    "vertex.base_url.insecure": (
+        "The Vertex AI base_url must use https, or your token would be sent in clear text."
+    ),
+    "vertex.base_url.insecure_hint": "Use an https:// address or remove providers.vertex.base_url.",
 }

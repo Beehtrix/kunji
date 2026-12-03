@@ -82,4 +82,11 @@ MESSAGES: dict[str, str] = {
     "doctor.vertex.ok": "Vertex AI क्रेडेंशियल",
     "doctor.vertex.fail": "Vertex AI के क्रेडेंशियल नहीं हैं",
     "doctor.vertex.fix": "चलाएँ: gcloud auth login",
+    "doctor.vertex.fix_file": (
+        "providers.vertex.credentials / GOOGLE_APPLICATION_CREDENTIALS को ठीक करें या हटाएँ"
+    ),
+    "vertex.base_url.insecure": (
+        "Vertex AI का base_url https होना चाहिए, वरना आपका टोकन सादे पाठ में भेजा जाएगा।"
+    ),
+    "vertex.base_url.insecure_hint": "https:// पता उपयोग करें या providers.vertex.base_url हटाएँ।",
 }

@@ -31,7 +31,13 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from kunji.config import Config
 from kunji.i18n import t
 from kunji.keystore import redact
-from kunji.providers.base import Message, ProviderError, ProviderSpec, StreamEvent
+from kunji.providers.base import (
+    Message,
+    ProviderError,
+    ProviderSpec,
+    StreamEvent,
+    parse_retry_after,
+)
 from kunji.providers.openai_compat import OpenAICompatProvider
 
 SCOPE = "https://www.googleapis.com/auth/cloud-platform"
@@ -59,6 +65,11 @@ KNOWN_MODELS = (
 )
 
 
+# Tokens by credential source. Providers are built per answer, so this keeps a token from being
+# fetched again every turn. In memory only, and never holds an HTTP client.
+_TOKEN_CACHE: dict[tuple[str, str | None], tuple[str, float]] = {}
+
+
 def _entry(cfg: Config | None) -> dict[str, Any]:
     return cfg.provider_entry("vertex") if cfg is not None else {}
 
@@ -76,6 +87,14 @@ def credentials_source(cfg: Config | None) -> tuple[str, str | None]:
     if path:
         return SRC_ENV_FILE, path
     return SRC_GCLOUD, None
+
+
+def env_configured() -> bool:
+    """True when Vertex is set up through environment variables alone."""
+    return any(
+        os.environ.get(var, "").strip()
+        for var in ("GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT")
+    )
 
 
 def describe_source(cfg: Config | None) -> tuple[bool, str]:
@@ -177,8 +196,11 @@ class TokenSource:
 
     def invalidate(self) -> None:
         self._token = None
+        _TOKEN_CACHE.pop((self.source, self.path), None)
 
     def token(self) -> str:
+        if self._token is None and (shared := _TOKEN_CACHE.get((self.source, self.path))):
+            self._token, self._expires = shared
         if self._token and self.clock() < self._expires - REFRESH_MARGIN:
             return self._token
         if self.path is not None:
@@ -187,6 +209,7 @@ class TokenSource:
             token, lifetime = self._from_gcloud()
         self._token = token
         self._expires = self.clock() + lifetime
+        _TOKEN_CACHE[(self.source, self.path)] = (token, self._expires)
         return token
 
     def _from_service_account(self, path: str) -> tuple[str, float]:
@@ -219,6 +242,8 @@ class TokenSource:
                 t("vertex.token.rejected", status=response.status_code)
                 + (f": {redact(reason, assertion)}" if reason else ""),
                 status=response.status_code,
+                retryable=response.status_code == 429 or response.status_code >= 500,
+                retry_after=parse_retry_after(response.headers.get("retry-after")),
                 hint=t("vertex.token.rejected_hint"),
             )
         try:
@@ -230,6 +255,9 @@ class TokenSource:
     @staticmethod
     def _from_gcloud() -> tuple[str, float]:
         exe = shutil.which("gcloud")
+        # never run a "gcloud" that sits in the working directory (e.g. a cloned repo)
+        if exe is not None and Path(exe).resolve().parent == Path.cwd().resolve():
+            exe = None
         if exe is None:
             raise ProviderError(
                 t("vertex.gcloud.none"),
@@ -304,6 +332,12 @@ class VertexProvider(OpenAICompatProvider):
         # a base_url set by the user (a proxy or gateway) replaces the Google host
         if self.spec.base_url != BASE_URL_PLACEHOLDER:
             base = self.spec.base_url.rstrip("/")
+        if not base.lower().startswith("https://"):
+            # the Google access token goes in every request header
+            raise ProviderError(
+                t("vertex.base_url.insecure"),
+                hint=t("vertex.base_url.insecure_hint"),
+            )
         return base + path
 
     # Auth -------------------------------------------------------------------
