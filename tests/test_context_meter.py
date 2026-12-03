@@ -91,3 +91,11 @@ def test_meter_has_no_colour_class_with_no_color(monkeypatch):
     fragments = session.toolbar(width=120)
     assert ("class:bar-error", "95%") not in fragments
     assert ("class:bottom-toolbar.text", "95%") in fragments
+
+
+def test_meter_percentage_uses_integer_maths():
+    session = _session()
+    session.messages = [Message("user", "hi"), Message("assistant", "hello")]
+    for tokens, shown in ((580, "58%"), (290, "29%"), (749, "74%"), (750, "75%")):
+        session.known_tokens, session.known_messages, session.known_ref = tokens, 2, session.ref
+        assert shown in session.toolbar_text(width=120), (tokens, session.toolbar_text(width=120))

@@ -214,7 +214,8 @@ def _budget_percent(status: usage.BudgetStatus) -> tuple[str, str]:
     return cls, f"{percent}%"
 
 
-CONTEXT_ERROR_AT = 0.90
+CONTEXT_WARN_PERCENT = 75
+CONTEXT_ERROR_AT = 90  # percent
 CONTEXT_METER_FULL_WIDTH = 60  # narrower terminals show only the percentage
 
 
@@ -222,13 +223,13 @@ def _context_meter(
     tokens: int, limit: int, full: bool, no_color: bool = False
 ) -> list[tuple[str, str]]:
     """`ctx 38%` (or just `38%` when `full` is false): amber from 75%, red from 90%."""
-    ratio = tokens / limit
+    percent_value = tokens * 100 // limit  # integer maths: 580 of 1000 is 58%, never 57.99...
     cls = "class:bar-ok"
-    if ratio >= CONTEXT_ERROR_AT:
+    if percent_value >= CONTEXT_ERROR_AT:
         cls = "class:bar-error"
-    elif ratio >= CONTEXT_WARN_AT:
+    elif percent_value >= CONTEXT_WARN_PERCENT:
         cls = "class:bar-warn"
-    percent = f"{int(ratio * 100)}%"  # rounds down so 74.9% never reads as 75%
+    percent = f"{percent_value}%"  # rounds down so 74.9% never reads as 75%
     if no_color:
         cls = TOOLBAR_CLASS
     if not full:
