@@ -7,7 +7,7 @@ sidebar:
 
 Settings live in `config.toml` (find it with `kunji config path`). Change them in three ways:
 
-- the menu: **Settings**
+- the menu: **Settings** (a [full-screen form](/docs/guides/settings/) for the common ones)
 - a command: `kunji config set <key> <value>`
 - editing `config.toml` in any text editor
 
@@ -29,10 +29,12 @@ kunji config unset chat.system_prompt      # back to the default
 | `chat.system_prompt` | `""` | System prompt for new chats |
 | `chat.max_tokens` | `4096` | Longest answer, in tokens |
 | `chat.history` | `true` | Save chats on this computer ([guide](/docs/guides/chat-history/)) |
+| `chat.keep_days` | `0` | Delete saved chats with no new messages for this many days, when you start a chat or open the menu. `0` keeps them for ever |
 | `display.currency` | `USD` | Currency for costs: `USD`, `INR`, `EUR`, `GBP`, `JPY`, `BRL`, `CNY`, `KRW`, `IDR`, `AUD`, `CAD`, `CHF`, `SGD`, `AED`, `PKR`, `BDT`, `NGN`, `TRY`, `RUB` (with symbols) or any code |
 | `display.usd_rate` | `1.0` | How many units of your currency per 1 US dollar |
 | `display.max_width` | `100` | Widest that kunji draws content, in columns |
 | `display.theme` | `"dark"` | `"dark"`, `"light"` (for light terminal backgrounds) or `"auto"`. `auto` reads the `COLORFGBG` variable, which only some terminals set, and falls back to dark |
+| `display.language` | `"en"` | Language of kunji's own text: `"en"` or `"hi"` (Hindi). Only the home menu is translated so far ([guide](/docs/guides/language/)) |
 | `display.motion` | `true` | A soft light moves across "Thinking…" while you wait. `false` keeps it still. Also off when `NO_COLOR` is set or output is not a terminal |
 | `aliases.<name>` | — | Short name for a `provider:model`, usable in `-m`, `/model`, `kunji use`, `default_model` and `fallback`. The provider id wins on a name clash. |
 | `context_limits.<provider:model>` | — | Context window in tokens, for the chat warning at 75% |
