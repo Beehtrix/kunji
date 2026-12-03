@@ -47,7 +47,8 @@ _FRIENDLY_BACKENDS = {
 # Everything before the ciphertext is authenticated as associated data. The plaintext is a
 # JSON object {provider_id: key}. The passphrase is never written anywhere.
 
-PASSPHRASE_ENV = "KUNJI_KEYS_PASSPHRASE"  # noqa: S105 (an env var name, not a secret)
+# The name of an environment variable, not a secret.
+PASSPHRASE_ENV = "KUNJI_KEYS_PASSPHRASE"  # noqa: S105
 BACKENDS = ("keychain", "file")
 _MAGIC = b"KUNJIKEY1"
 _SALT_LEN = 16
