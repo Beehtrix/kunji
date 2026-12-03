@@ -327,25 +327,34 @@ def read_piped() -> str:
 
 
 def combine_parts(
-    question: str, piped: str, files: list[str] | None
+    question: str,
+    piped: str,
+    files: list[str] | None,
+    items: list[attachments.Attachment] | None = None,
 ) -> tuple[str, list[ImagePart]]:
-    """The message text, plus the images among `files` (text files are added to the text)."""
-    from kunji import attachments
+    """The message text, plus the images among `files` (text files are added to the text).
 
+    Pass `items` (already loaded from `files`) to avoid reading the files a second time.
+    """
     content = question
     if piped.strip():
         content = f"{question}\n\n```\n{piped.rstrip()}\n```" if question else piped
     images: list[ImagePart] = []
     if files:
-        items = attachments.load_many(files)
+        items = items if items is not None else attachments.load_many(files)
         content = attachments.with_files(content, items)
         images = attachments.images_of(items)
     return content, images
 
 
-def refuse_secrets(cfg: Config, question: str, piped: str, files: list[str] | None) -> None:
-    """Exit with code 2 (nothing sent) if the question, piped text or files hold a likely secret."""
-    from kunji import attachments, secret_scan
+def refuse_secrets(
+    cfg: Config, question: str, piped: str, items: list[attachments.Attachment] | None
+) -> None:
+    """Exit with code 2 (nothing sent) if the question, piped text or files hold a likely secret.
+
+    `items` are the attachments that will be sent, so the check sees what the request carries.
+    """
+    from kunji import secret_scan
 
     if not secret_scan.enabled(cfg):
         return
@@ -353,7 +362,7 @@ def refuse_secrets(cfg: Config, question: str, piped: str, files: list[str] | No
     findings = secret_scan.scan(question, "message", known) + secret_scan.scan(
         piped, "stdin", known
     )
-    findings += secret_scan.scan_message("", attachments.load_many(files or []), known)
+    findings += secret_scan.scan_message("", items or [], known)
     if not findings:
         return
     get_err_console().print(secret_scan.card(findings))
@@ -435,9 +444,10 @@ def ask(
     if not question and not piped.strip() and not file:
         error("Nothing to ask.", 'Usage: kunji ask "your question"')
         raise typer.Exit(2)
-    content, images = combine_parts(question, piped, file)
+    items = attachments.load_many(file) if file else None
+    content, images = combine_parts(question, piped, file, items)
     if not allow_secrets:
-        refuse_secrets(cfg, question, piped, file)
+        refuse_secrets(cfg, question, piped, items)
     one_shot(cfg, content, model, system, raw, images)
 
 

@@ -21,7 +21,6 @@ from kunji.ui import Card
 REDACTED = "[REDACTED]"
 MIN_KNOWN_LENGTH = 8
 
-# Order matters: when two patterns match the same text, the first (more specific) one wins.
 PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("Anthropic key", re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}")),
     ("OpenAI-style key", re.compile(r"sk-[A-Za-z0-9_\-]{20,}")),
@@ -82,16 +81,18 @@ def scan(text: str, source: str, known: Iterable[str] = ()) -> list[Finding]:
             continue
         for m in re.finditer(re.escape(secret), text):
             spans.append((m.start(), m.end(), "Your stored API key"))
-    # Keep the earliest, then the longest, span of any overlapping group.
+    # Overlapping spans become one finding that covers all of them, named after the earliest.
     spans.sort(key=lambda s: (s[0], -(s[1] - s[0])))
-    out: list[Finding] = []
-    last_end = -1
+    merged: list[tuple[int, int, str]] = []
     for start, end, kind in spans:
-        if start < last_end:
-            continue
-        last_end = end
-        out.append(Finding(kind, text[start:end], source, text.count("\n", 0, start) + 1, start))
-    return out
+        if merged and start < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end), merged[-1][2])
+        else:
+            merged.append((start, end, kind))
+    return [
+        Finding(kind, text[start:end], source, text.count("\n", 0, start) + 1, start)
+        for start, end, kind in merged
+    ]
 
 
 def scan_message(

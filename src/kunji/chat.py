@@ -408,6 +408,12 @@ class ChatSession:
         )
         self.console.print()
 
+    def _scrub_input(self, text: str) -> str:
+        """Typed input as it may be written to history.txt: secrets replaced."""
+        if not secret_scan.enabled(self.cfg):
+            return text
+        return secret_scan.redact_text(text, secret_scan.known_keys(self.cfg))
+
     # Main loop -----------------------------------------------------------------
     def run(self) -> None:
         self.header()
@@ -418,6 +424,7 @@ class ChatSession:
             lambda: configured_refs(self.cfg),
             self.toolbar,
             prompt_names=lambda: list(prompts.all_prompts()),
+            scrub=self._scrub_input,
         )
         while True:
             try:

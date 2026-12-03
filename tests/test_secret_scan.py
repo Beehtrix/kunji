@@ -229,3 +229,45 @@ def test_ask_setting_off_sends(sent):
     cfg.save()
     result = runner.invoke(app, ["ask", "what is this"], input=f"{OPENAI}\n")
     assert result.exit_code == 0 and OPENAI in sent[0]
+
+
+def test_redact_covers_the_union_of_overlapping_matches():
+    out = secret_scan.redact_text(f"a {SLACK}-{GITHUB} b")
+    assert "A" * 10 not in out
+    out = secret_scan.redact_text(f"x sk-{'a' * 20}{PEM} y")
+    assert "MIIEowIBAAKCAQEA" not in out and "abc123" not in out
+
+
+def test_ask_scans_the_attachment_it_sends(sent, tmp_path, monkeypatch):
+    f = tmp_path / "log.txt"
+    f.write_text(f"x\n{AWS}\n")
+    real = attachments.load_many
+    calls = []
+
+    def load_many(files):
+        calls.append(1)
+        if len(calls) == 1:
+            return real(files)
+        f.write_text("rotated, nothing here\n")  # the file changes after the first read
+        return real(files)
+
+    monkeypatch.setattr(attachments, "load_many", load_many)
+    result = runner.invoke(app, ["ask", "-f", str(f), "explain"])
+    assert result.exit_code == 2 and sent == []
+
+
+def test_input_history_does_not_keep_secrets(tmp_path):
+    from kunji.ui.input import chat_prompt
+
+    path = tmp_path / "history.txt"
+    session = chat_prompt(
+        str(path),
+        lambda: [],
+        lambda: [],
+        scrub=lambda text: secret_scan.redact_text(text),
+    )
+    session.history.store_string(f"deploy with {OPENAI} please")
+    session.history.store_string("an ordinary question")
+    saved = path.read_text(encoding="utf-8")
+    assert OPENAI not in saved
+    assert "an ordinary question" in saved
