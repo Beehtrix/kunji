@@ -24,6 +24,7 @@ def render(renderable, width: int, styles: bool = False) -> str:
     console = Console(
         file=io.StringIO(),
         width=width,
+        legacy_windows=False,  # the Windows console would report one column less
         height=60,
         force_terminal=True,
         color_system="truecolor",
@@ -104,9 +105,9 @@ def test_live_view_renders_a_finished_code_block_once(monkeypatch):
     seen: list[str] = []
     original = _LiveAnswer._render
 
-    def spy(console, options, markdown_text, gap, first=1):
+    def spy(console, options, markdown_text, gap, first=1, trimmed=None):
         seen.append(markdown_text)
-        return original(console, options, markdown_text, gap, first)
+        return original(console, options, markdown_text, gap, first, trimmed)
 
     monkeypatch.setattr(_LiveAnswer, "_render", staticmethod(spy))
     text = "```python\na = 1\n```\n\nSecond paragraph\n\n```sh\nls\n"
@@ -120,6 +121,24 @@ def test_live_view_renders_a_finished_code_block_once(monkeypatch):
     assert not any("a = 1" in s for s in seen)  # not drawn again
     assert any("ls" in s and "a = 1" not in s for s in seen)  # the open block alone
     assert "sh · 1 line · [2]" in render(live, 80)
+
+
+def test_live_view_keeps_line_numbers_of_a_trimmed_open_block():
+    code = "\n".join(f"v{i} = {i}" for i in range(1, 101))
+    console = Console(
+        file=io.StringIO(),
+        width=80,
+        height=10,
+        legacy_windows=False,
+        force_terminal=True,
+        theme=THEME,
+        record=True,
+    )
+    console.print(_LiveAnswer().update(f"```python\n{code}\n"))
+    out = console.export_text()
+    assert "python · 100 lines · [1]" in out
+    assert re.search(r"^\s*100 v100 = 100", out, re.M)
+    assert re.search(r"^\s*92 v92 = 92", out, re.M)
 
 
 @pytest.fixture
