@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Plain mode for screen readers.** `kunji --plain`, `display.plain = true` or a `TERM=dumb`
+  terminal turns off boxes and live views. Answers print once, when they are finished. Statuses
+  are full sentences such as "Finished: Verifying key. Took 1.2s.", and tables, cards and forms
+  become `label: value` lines that show every column at any width. `FORCE_COLOR` keeps
+  colour on in pipes and CI, and `NO_COLOR` still turns it off. A test checks that both themes meet the
+  WCAG AA text contrast of 4.5:1. It has not been tried with NVDA or Orca yet.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
