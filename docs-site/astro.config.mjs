@@ -59,6 +59,7 @@ export default defineConfig({
             { label: "History", slug: "guides/chat-history" },
             { label: "Saved prompts", slug: "guides/saved-prompts" },
             { label: "Pipes & scripts", slug: "guides/pipes-and-scripts" },
+            { label: "Project instructions", slug: "guides/project-instructions" },
           ],
         },
         {
