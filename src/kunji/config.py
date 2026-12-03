@@ -31,6 +31,7 @@ DEFAULTS: dict[str, Any] = {
         "motion": True,
     },
     "budget": {"daily": {}},
+    "keys": {"backend": "keychain"},
     "updates": {"check": True},
     "network": {"catalog": True, "max_retry_wait": 10, "timeout": 180, "connect_timeout": 10},
     "cloud": {"url": "", "checkin": True},
@@ -179,6 +180,11 @@ def validate_setting(key: str, value: Any) -> None:
         )
     if key == "display.theme" and value not in ("dark", "light", "auto"):
         raise ConfigError(f'display.theme must be "dark", "light" or "auto" (got {value!r}).')
+    if key == "keys.backend" and value not in ("keychain", "file"):
+        raise ConfigError(
+            f'keys.backend must be "keychain" or "file" (got {value!r}). '
+            "To switch and move your keys, run: kunji keys migrate --to file"
+        )
     if key == "display.language" and (not isinstance(value, str) or value not in ("en", "hi")):
         raise ConfigError(f'display.language must be "en" or "hi" (got {value!r}).')
     if key == "network.proxy" and value != "":

@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Encrypted key file for systems without a keychain.** `kunji keys migrate --to file` keeps
+  your API keys in `data/keys.enc`, encrypted with a passphrase you choose (asked once per
+  session, or taken from `KUNJI_KEYS_PASSPHRASE` for scripts; never stored). The file is private
+  to you, and a wrong passphrase gives a clear error without touching it. `--to keychain` moves
+  keys back, and `kunji doctor` suggests the file when no keychain is found. Limits are
+  explained in `docs/PRIVACY.md`.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
