@@ -107,6 +107,14 @@ SETTINGS: tuple[Setting, ...] = (
             "Download the model price list so costs can be shown.",
         )
     ),
+    Setting(
+        Field(
+            "security.secret_scan",
+            "Secret warning",
+            "bool",
+            "Warn before a message or file with a likely password or API key is sent.",
+        )
+    ),
 )
 
 

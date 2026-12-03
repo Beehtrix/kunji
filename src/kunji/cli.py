@@ -37,7 +37,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
-from kunji.i18n import set_language
+from kunji.i18n import set_language, t
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -69,7 +69,7 @@ from kunji.ui import (
     warn,
 )
 from kunji.ui.components import _short
-from kunji.ui.theme import apply_theme, palette
+from kunji.ui.theme import apply_theme, get_err_console, palette
 
 app = typer.Typer(
     name="kunji",
@@ -343,6 +343,24 @@ def combine_parts(
     return content, images
 
 
+def refuse_secrets(cfg: Config, question: str, piped: str, files: list[str] | None) -> None:
+    """Exit with code 2 (nothing sent) if the question, piped text or files hold a likely secret."""
+    from kunji import attachments, secret_scan
+
+    if not secret_scan.enabled(cfg):
+        return
+    known = secret_scan.known_keys(cfg)
+    findings = secret_scan.scan(question, "message", known) + secret_scan.scan(
+        piped, "stdin", known
+    )
+    findings += secret_scan.scan_message("", attachments.load_many(files or []), known)
+    if not findings:
+        return
+    get_err_console().print(secret_scan.card(findings))
+    error(t("secrets.refused"), t("secrets.refused_hint"))
+    raise typer.Exit(2)
+
+
 def combine(question: str, piped: str, files: list[str] | None) -> str:
     return combine_parts(question, piped, files)[0]
 
@@ -405,6 +423,9 @@ def ask(
     file: list[str] = FILE_OPTION,
     raw: bool = typer.Option(False, "--raw", help="Plain text output (default when piped)."),
     system_file: SystemFileOption = None,
+    allow_secrets: bool = typer.Option(
+        False, "--allow-secrets", help="Send even if the input looks like it holds a secret."
+    ),
 ) -> None:
     """One question, one answer. Works with pipes: [dim]npm test 2>&1 | kunji ask "fix this"[/]"""
     system = resolve_system(system, system_file)
@@ -415,6 +436,8 @@ def ask(
         error("Nothing to ask.", 'Usage: kunji ask "your question"')
         raise typer.Exit(2)
     content, images = combine_parts(question, piped, file)
+    if not allow_secrets:
+        refuse_secrets(cfg, question, piped, file)
     one_shot(cfg, content, model, system, raw, images)
 
 

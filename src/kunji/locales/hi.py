@@ -38,4 +38,13 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} तैयार है",
     "home.menu.exit": "बाहर निकलें",
     "home.bye": "अलविदा",
+    # भेजने से पहले गोपनीय जानकारी की चेतावनी
+    "secrets.title": "संभावित गोपनीय जानकारी मिली",
+    "secrets.prompt": "इसमें कोई गोपनीय जानकारी लगती है। अब क्या करें?",
+    "secrets.redact": "छिपाकर भेजें",
+    "secrets.send": "फिर भी भेजें",
+    "secrets.cancel": "रद्द करें",
+    "secrets.cancelled": "कुछ नहीं भेजा गया।",
+    "secrets.refused": "इनपुट में गोपनीय जानकारी लगती है, इसलिए कुछ नहीं भेजा गया।",
+    "secrets.refused_hint": "उसे हटाएँ, या फिर भी भेजें: kunji ask --allow-secrets",
 }

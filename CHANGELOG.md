@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Secret warning before sending.** Messages and attached files are checked offline for likely
+  secrets (`sk-`, `sk-ant-`, `ghp_`, `github_pat_`, `AKIA`, `xoxb-`/`xoxp-`, `AIza`, private-key
+  blocks, JWTs and your own stored provider keys). Chat shows where, masked, and asks **Redact and
+  send**, **Send anyway** or **Cancel**. `kunji ask` refuses with exit code 2 unless
+  `--allow-secrets`. Detected values are masked on screen and removed from saved chats. Turn it off
+  with `security.secret_scan = false`.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).

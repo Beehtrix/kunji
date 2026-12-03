@@ -40,4 +40,13 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} is ready",
     "home.menu.exit": "Exit",
     "home.bye": "bye",
+    # Secret warning before sending
+    "secrets.title": "Possible secrets found",
+    "secrets.prompt": "This looks like it contains a secret. What now?",
+    "secrets.redact": "Redact and send",
+    "secrets.send": "Send anyway",
+    "secrets.cancel": "Cancel",
+    "secrets.cancelled": "Nothing was sent.",
+    "secrets.refused": "The input looks like it contains a secret, so nothing was sent.",
+    "secrets.refused_hint": "Remove it, or send anyway with: kunji ask --allow-secrets",
 }
