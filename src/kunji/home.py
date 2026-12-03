@@ -116,7 +116,12 @@ class Home:
     def configured(self) -> list[str]:
         out = []
         for pid, spec in all_specs(self.cfg).items():
-            if self.cfg.provider_entry(pid) or (spec.needs_key and key_for(spec)[0]):
+            keyless_custom = spec.custom and not spec.needs_key  # e.g. saved by providers scan
+            if (
+                self.cfg.provider_entry(pid)
+                or keyless_custom
+                or (spec.needs_key and key_for(spec)[0])
+            ):
                 out.append(pid)
         return out
 

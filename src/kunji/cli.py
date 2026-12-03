@@ -969,9 +969,14 @@ def providers_scan(
     from kunji.ui.input import confirm
 
     saved = 0
+    taken = set(specs)
     for item in todo:
         pid = item.server.id
-        if not valid_provider_id(pid) or pid in specs:
+        n = 2
+        while pid in taken:  # the id is used by another endpoint: keep that one, pick a free id
+            pid = f"{item.server.id}-{n}"
+            n += 1
+        if not valid_provider_id(pid):
             continue
         if not yes and not confirm(t("scan.ask", name=item.server.name), default=True):
             continue
@@ -979,6 +984,7 @@ def providers_scan(
             f"custom_providers.{pid}",
             {"name": item.server.name, "base_url": item.base_url, "needs_key": False},
         )
+        taken.add(pid)
         saved += 1
         success(t("scan.saved", name=item.server.name), t("scan.next", id=pid))
     if saved:

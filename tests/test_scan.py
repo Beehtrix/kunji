@@ -86,6 +86,7 @@ def test_first_run_asks_before_scanning(monkeypatch):
     from kunji.ui import input as ui_input
 
     calls = []
+    monkeypatch.setattr(home_mod.checkin, "check_updates_in_background", lambda cfg: None)
     monkeypatch.setattr(scan, "scan", lambda: calls.append(1) or [])
     monkeypatch.setattr(home_mod, "interactive", lambda: True)
     monkeypatch.setattr(ui_input, "confirm", lambda *a, **k: False)
@@ -100,7 +101,39 @@ def test_first_run_never_scans_without_a_terminal(monkeypatch):
     from kunji import home as home_mod
 
     calls = []
+    monkeypatch.setattr(home_mod.checkin, "check_updates_in_background", lambda cfg: None)
     monkeypatch.setattr(scan, "scan", lambda: calls.append(1) or [])
     monkeypatch.setattr(home_mod, "interactive", lambda: False)
     home_mod.Home()._scan_local()
     assert calls == []
+
+
+def test_scan_saves_under_a_free_id_when_the_id_is_taken(monkeypatch):
+    cfg = Config.load()
+    cfg.set("providers.ollama", {"base_url": "http://remote.example:11434/v1"})
+    cfg.set(
+        "custom_providers.lmstudio",
+        {"name": "Mine", "base_url": "http://10.0.0.5:1234/v1", "needs_key": False},
+    )
+    cfg.save()
+    real = scan.scan
+    monkeypatch.setattr(scan, "scan", lambda: real(_transport({11434: 1, 1234: 1})))
+    result = runner.invoke(app, ["providers", "scan", "--yes"])
+    assert result.exit_code == 0, result.output
+    cfg = Config.load()
+    assert cfg.get("custom_providers.ollama-2")["base_url"] == "http://127.0.0.1:11434/v1"
+    assert cfg.get("custom_providers.lmstudio-2")["base_url"] == "http://127.0.0.1:1234/v1"
+    assert cfg.get("custom_providers.lmstudio")["base_url"] == "http://10.0.0.5:1234/v1"
+
+
+def test_a_saved_keyless_server_counts_as_configured(monkeypatch):
+    from kunji import home as home_mod
+
+    monkeypatch.setattr(home_mod.checkin, "check_updates_in_background", lambda cfg: None)
+    cfg = Config.load()
+    cfg.set(
+        "custom_providers.lmstudio",
+        {"name": "LM Studio", "base_url": "http://127.0.0.1:1234/v1", "needs_key": False},
+    )
+    cfg.save()
+    assert home_mod.Home().configured() == ["lmstudio"]
