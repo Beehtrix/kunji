@@ -25,6 +25,7 @@ from keyring.errors import KeyringError, PasswordDeleteError
 
 from kunji.config import Config, ConfigError, atomic_write, data_dir
 from kunji.constants import KEYRING_SERVICE
+from kunji.i18n import t
 
 
 class KeyStoreError(Exception):
@@ -97,17 +98,17 @@ def _passphrase(creating: bool) -> str:
     if not value:
         if not (sys.stdin.isatty() and sys.stderr.isatty()):
             raise KeyStoreError(
-                "The encrypted keys file needs a passphrase.",
-                hint=f"Set {PASSPHRASE_ENV} for scripts, or run kunji in a terminal.",
+                t("keystore.passphrase_needed"),
+                hint=t("keystore.passphrase_needed_hint", env=PASSPHRASE_ENV),
             )
-        value = getpass.getpass("Keys passphrase: ")
+        value = getpass.getpass(t("keystore.prompt"))
         if creating:
             if not value:
-                raise KeyStoreError("The passphrase is empty.")
-            if getpass.getpass("Repeat passphrase: ") != value:
-                raise KeyStoreError("The passphrases do not match.")
+                raise KeyStoreError(t("keystore.passphrase_empty"))
+            if getpass.getpass(t("keystore.prompt_repeat")) != value:
+                raise KeyStoreError(t("keystore.passphrase_mismatch"))
     if not value:
-        raise KeyStoreError("The passphrase is empty.")
+        raise KeyStoreError(t("keystore.passphrase_empty"))
     _session.passphrase = value
     return value
 
@@ -123,8 +124,8 @@ def _derive(passphrase: str, salt: bytes, params: tuple[int, int, int]) -> bytes
 
 def _wrong(detail: str = "") -> KeyStoreError:
     return KeyStoreError(
-        "Wrong passphrase, or the keys file is damaged." + detail,
-        hint=f"Nothing was changed. File: {keys_file()}",
+        t("keystore.wrong") + detail,
+        hint=t("keystore.unchanged_file", path=str(keys_file())),
     )
 
 
@@ -135,11 +136,11 @@ def _read_file(*, creating: bool = False) -> dict[str, str]:
     except FileNotFoundError:
         return {}
     except OSError as exc:
-        raise KeyStoreError(f"Could not read the keys file: {exc}") from exc
+        raise KeyStoreError(t("keystore.read_failed", error=str(exc))) from exc
     if len(blob) <= _HEADER_LEN + 16 or not blob.startswith(_MAGIC):
         raise KeyStoreError(
-            "The keys file is not in a format kunji understands.",
-            hint=f"Nothing was changed. File: {path}",
+            t("keystore.bad_format"),
+            hint=t("keystore.unchanged_file", path=str(path)),
         )
     off = len(_MAGIC)
     params = (blob[off], blob[off + 1], blob[off + 2])
@@ -177,7 +178,7 @@ def _write_file(data: dict[str, str]) -> None:
     try:
         atomic_write(keys_file(), header + AESGCM(key).encrypt(nonce, plain, header))
     except OSError as exc:
-        raise KeyStoreError(f"Could not save the keys file: {exc}") from exc
+        raise KeyStoreError(t("keystore.save_failed", error=str(exc))) from exc
 
 
 def unlock() -> None:
@@ -193,7 +194,7 @@ def unlock() -> None:
 
 def backend_name() -> str:
     if configured_backend() == "file":
-        return "encrypted file"
+        return t("keys.where.file")
     return _keychain_name()
 
 
@@ -242,7 +243,7 @@ def get_key(provider_id: str, extra_env: tuple[str, ...] = ()) -> tuple[str | No
 def set_key(provider_id: str, value: str) -> None:
     value = value.strip()
     if not value:
-        raise KeyStoreError("The API key is empty.")
+        raise KeyStoreError(t("keystore.key_empty"))
     if configured_backend() == "file":
         data = _read_file(creating=True)
         data[provider_id] = value
@@ -286,12 +287,12 @@ def migrate(provider_ids: list[str], target: str) -> tuple[list[str], list[str]]
     identical. The caller switches keys.backend afterwards.
     """
     if target not in BACKENDS:
-        raise KeyStoreError(f"Unknown key store '{target}'. Use file or keychain.")
+        raise KeyStoreError(t("keystore.unknown_store", target=target))
     source = "keychain" if target == "file" else "file"
     if target == "keychain" and not _keychain_available():
         raise KeyStoreError(
-            "No secure OS keychain is available on this system.",
-            hint="Keep using keys.backend = file, or install gnome-keyring or KWallet.",
+            t("keystore.no_keychain"),
+            hint=t("keystore.no_keychain_migrate_hint"),
         )
     if source == "file":
         old = _read_file()
@@ -313,15 +314,15 @@ def migrate(provider_ids: list[str], target: str) -> tuple[list[str], list[str]]
         data.update(wanted)
         _write_file(data)
         if _read_file() != data:
-            raise KeyStoreError("The encrypted file did not read back correctly; nothing removed.")
+            raise KeyStoreError(t("keystore.readback_file"))
     else:
         for pid, value in wanted.items():
             try:
                 keyring.set_password(KEYRING_SERVICE, pid, value)
                 if keyring.get_password(KEYRING_SERVICE, pid) != value:
-                    raise KeyStoreError("The keychain did not read back correctly.")
+                    raise KeyStoreError(t("keystore.readback_keychain"))
             except KeyringError as exc:
-                raise KeyStoreError(f"Could not save the key to the keychain: {exc}") from exc
+                raise KeyStoreError(t("keystore.keychain_save_failed", error=str(exc))) from exc
     # Everything is safely in the new place; remove the old copies.
     if source == "keychain":
         for pid in wanted:

@@ -37,7 +37,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
-from kunji.i18n import set_language
+from kunji.i18n import set_language, t
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -749,7 +749,7 @@ def keys_list(
             where = (
                 source.replace("env:", "")
                 if source.startswith("env:")
-                else ("encrypted file" if source == "file" else "keychain")
+                else (t("keys.where.file") if source == "file" else "keychain")
             )
         else:
             state, where = "MISSING", "—"
@@ -819,7 +819,9 @@ def keys_remove(
     cfg.save()
     success(
         f"Removed {spec.name}",
-        f"key deleted from {keystore.backend_name()}" if removed else "no stored key",
+        t("keys.remove.deleted", store=keystore.backend_name())
+        if removed
+        else t("keys.remove.none"),
     )
     _, source = key_for(spec)
     if source.startswith("env:"):
@@ -828,18 +830,16 @@ def keys_remove(
 
 @keys_app.command("migrate")
 def keys_migrate(
-    to: str = typer.Option(..., "--to", help="Where to keep keys: file or keychain."),
+    to: str = typer.Option(..., "--to", help=t("keys.migrate.opt_to")),
 ) -> None:
     """Move your stored keys between the OS keychain and the encrypted file (data/keys.enc)."""
     to = to.strip().lower()
     if to not in keystore.BACKENDS:
-        error(
-            f"Unknown key store '{to}'.", "Use: kunji keys migrate --to file   or   --to keychain"
-        )
+        error(t("keys.migrate.unknown", to=to), t("keys.migrate.unknown_hint"))
         raise typer.Exit(1)
     cfg = load_config()
     if keystore.configured_backend() == to:
-        hint(f"Keys are already kept in the {keystore.backend_name()}.")
+        hint(t("keys.migrate.already", store=keystore.backend_name()))
         return
     if to == "file":
         require_interactive_or_env()
@@ -848,17 +848,20 @@ def keys_migrate(
     cfg.save()
     keystore.forget_passphrase()
     success(
-        f"Moved {len(moved)} key{'s' if len(moved) != 1 else ''} to the {keystore.backend_name()}",
-        "the old copies were removed" if moved else "no stored keys were found",
+        t("keys.migrate.moved_one", count=1, store=keystore.backend_name())
+        if len(moved) == 1
+        else t("keys.migrate.moved", count=len(moved), store=keystore.backend_name()),
+        t("keys.migrate.removed_old") if moved else t("keys.migrate.none_found"),
     )
     if missing and moved:
-        hint("  No stored key for: " + ", ".join(missing))
+        hint("  " + t("keys.migrate.missing", names=", ".join(missing)))
 
 
 def require_interactive_or_env() -> None:
     if not os.environ.get(keystore.PASSPHRASE_ENV):
         require_interactive(
-            "Choosing a passphrase", f"Or set {keystore.PASSPHRASE_ENV} for scripts"
+            t("keys.migrate.choose_passphrase"),
+            t("keys.migrate.or_set_env", env=keystore.PASSPHRASE_ENV),
         )
 
 
@@ -1947,11 +1950,11 @@ def _doctor_checks(
         path = keystore.keys_file()
         problem = None
         if path.exists() and os.name == "posix" and path.stat().st_mode & 0o077:
-            problem = "the keys file is readable by other users; run: chmod 600 " + str(path)
+            problem = t("doctor.keys.file_perms", path=str(path))
         add(
             DoctorCheck(
                 "keychain",
-                "Keys: encrypted file",
+                t("doctor.keys.file_label"),
                 "fail" if problem else "ok",
                 problem,
                 None,
@@ -1992,7 +1995,7 @@ def _doctor_checks(
                 "No OS keychain found",
                 "fail",
                 None,
-                "store keys in an encrypted file: kunji keys migrate --to file",
+                t("doctor.keys.recommend_file"),
                 True,
                 "warn",
             )
