@@ -37,7 +37,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
-from kunji.i18n import set_language
+from kunji.i18n import set_language, t
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -2063,6 +2063,7 @@ def upgrade(
     if not latest:
         success(f"You're on the latest version ({__version__})")
         return
+    hint("  " + t("upgrade.whats_new_in", version=latest, url=up.changelog_url(latest)))
     if check:
         hint("  Upgrade with: kunji upgrade")
         return

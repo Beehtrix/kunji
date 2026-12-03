@@ -21,6 +21,7 @@ from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
 from kunji.engine import TurnResult, fallback_chain, stream_turn
+from kunji.i18n import t
 from kunji.providers import (
     ImagePart,
     Message,
@@ -435,6 +436,7 @@ class ChatSession:
         latest = upgrade.available(self.cfg)
         if latest:
             hint(f"  kunji {latest} is available — upgrade: kunji upgrade")
+            hint("  " + t("upgrade.whats_new_url", url=upgrade.changelog_url(latest)))
 
     # Sending -------------------------------------------------------------------
     def budget_allows(self, spec: ProviderSpec) -> bool:

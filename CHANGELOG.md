@@ -7,6 +7,13 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A proper changelog page.** https://kunji.iamsuraj.me/changelog/ shows one card per release
+  with the date, a short summary and coloured Added / Changed / Fixed / Security groups, a
+  link to each version (for example `/changelog/#0.1.4`) and a "Compare on GitHub" link.
+  "Unreleased" is at the top and marked as not released. Follow it with the feed at
+  `/changelog/feed.xml`. The site footer and docs sidebar now point to it, and `kunji upgrade`,
+  the update notice and the end-of-chat message link to the page for the new version. This file
+  is still the only source, and CI now checks that it is valid Keep a Changelog.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
@@ -298,14 +305,12 @@ First release with these features (0.1.1 was built but never published).
 - Responsive, minimal theme that adapts to any terminal width.
 - Update notice via PyPI and signed (Ed25519) cloud check-in client (off until a server URL
   is configured).
-
-### Build
 - Standalone downloads for Windows (`kunji-windows-x64.exe`) and Linux; macOS users install
   with `pipx install kunji` (a macOS download can be switched on later).
 - Releases run automatically when the version number changes, with notes taken from this
   changelog.
 
-### Design
+### Changed
 - Compact one-row summary tables (`Strip`) for the chat header, `/cost`, `keys add`,
   `usage` totals and `version` — 5 lines instead of ~11, more room for the conversation.
 - `kunji compare` summary is now a table: time, tokens, cost and fastest/cheapest badges

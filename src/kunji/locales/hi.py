@@ -38,4 +38,8 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} तैयार है",
     "home.menu.exit": "बाहर निकलें",
     "home.bye": "अलविदा",
+    # Changelog links (kunji upgrade, update notice)
+    "upgrade.whats_new": "नया क्या है",
+    "upgrade.whats_new_in": "{version} में नया क्या है: {url}",
+    "upgrade.whats_new_url": "नया क्या है: {url}",
 }
