@@ -71,4 +71,11 @@ MESSAGES: dict[str, str] = {
     "errors.other.title": "अनुरोध विफल रहा",
     "errors.budget.title": "रोज़ का बजट पूरा हुआ",
     "errors.budget.reason": "आज आपने {scope} के लिए {limit} में से {spent} इस्तेमाल कर लिया है।",
+    "project.using": "{name} इस्तेमाल हो रही है ({tokens} tokens)",
+    "project.truncated": "{name} {kb} KB से बड़ी है; सिर्फ़ पहले {kb} KB इस्तेमाल होंगे।",
+    "project.none": (
+        "कोई project निर्देश लोड नहीं हुए "
+        "(इस folder या git root तक के parent folder में KUNJI.md या AGENTS.md)।"
+    ),
+    "project.edit_note": "फ़ाइल में बदलाव अगली chat में लागू होंगे। /system इन निर्देशों को बदल देता है।",
 }

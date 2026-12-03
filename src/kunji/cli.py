@@ -24,7 +24,7 @@ from rich.padding import Padding
 from rich.syntax import Syntax
 from rich.text import Text
 
-from kunji import __version__, attachments, checkin, keystore
+from kunji import __version__, attachments, checkin, keystore, project
 from kunji import usage as ledger
 from kunji.catalog import Catalog, fmt_money, refresh, to_display
 from kunji.config import (
@@ -38,7 +38,7 @@ from kunji.config import (
     validate_setting,
 )
 from kunji.errors import show_provider_error
-from kunji.i18n import set_language
+from kunji.i18n import set_language, t
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -254,6 +254,15 @@ SystemFileOption = Annotated[
 ]
 
 
+NoProjectOption = Annotated[
+    bool,
+    typer.Option(
+        "--no-project",
+        help="Don't add KUNJI.md / AGENTS.md from this folder (overrides chat.project_file).",
+    ),
+]
+
+
 def resolve_system(system: str | None, system_file: str | None) -> str | None:
     """The system prompt from -s, or from --system-file; giving both is an error."""
     if system_file is None:
@@ -283,6 +292,7 @@ def chat(
         False, "--no-history", help="Don't save this chat (overrides chat.history)."
     ),
     system_file: SystemFileOption = None,
+    no_project: NoProjectOption = False,
 ) -> None:
     """Interactive chat with streaming answers, /commands and a live cost meter."""
     from kunji import history
@@ -302,7 +312,10 @@ def chat(
         raise typer.Exit()
     require_interactive("Chat", 'For scripts use: kunji ask "your question"')
     _auto_prune(cfg, keep=[record.id] if record else [])
-    ChatSession(cfg, model, system, resume=record, no_history=no_history).run()
+    found = None
+    if record is None:  # a resumed chat keeps the system prompt it was saved with
+        system, found = project.apply(cfg, system, no_project)
+    ChatSession(cfg, model, system, resume=record, no_history=no_history, project=found).run()
 
 
 def _auto_prune(cfg: Config, keep: list[str] | None = None) -> None:
@@ -406,6 +419,7 @@ def ask(
     file: list[str] = FILE_OPTION,
     raw: bool = typer.Option(False, "--raw", help="Plain text output (default when piped)."),
     system_file: SystemFileOption = None,
+    no_project: NoProjectOption = False,
 ) -> None:
     """One question, one answer. Works with pipes: [dim]npm test 2>&1 | kunji ask "fix this"[/]"""
     system = resolve_system(system, system_file)
@@ -416,6 +430,9 @@ def ask(
         error("Nothing to ask.", 'Usage: kunji ask "your question"')
         raise typer.Exit(2)
     content, images = combine_parts(question, piped, file)
+    system, found = project.apply(cfg, system, no_project)
+    if found and sys.stdout.isatty() and not raw:
+        hint("  " + project.describe(found))
     one_shot(cfg, content, model, system, raw, images)
 
 
@@ -895,6 +912,59 @@ def providers_list(ctx: typer.Context) -> None:
         )
     )
     hint("  Add a custom OpenAI-compatible server: kunji providers add <id> --base-url <url>")
+
+
+@providers_app.command("status")
+def providers_status(
+    as_json: bool = typer.Option(False, "--json", help="Print JSON for scripts."),
+) -> None:
+    """Check every configured provider and key at once. Exit code 1 if any fails."""
+    from kunji.providers.status import check_all
+
+    results = check_all(load_config())
+    failed = any(not r.ok for r in results)
+    if as_json:
+        print(json.dumps({"providers": [r.as_dict() for r in results]}, indent=2))
+        raise typer.Exit(1 if failed else 0)
+    if not results:
+        hint(t("providers.status.none"))
+        return
+    reasons = {
+        "no_key": t("providers.status.no_key"),
+        "key_rejected": t("providers.status.key_rejected"),
+        "rate_limited": t("providers.status.rate_limited"),
+        "server_error": t("providers.status.server_error"),
+        "timeout": t("providers.status.timeout"),
+        "http_error": t("providers.status.http_error"),
+        "unreachable": t("providers.status.unreachable"),
+    }
+    rows = []
+    for r in results:
+        if r.ok:
+            mark, note = "OK", ""
+        else:
+            reason = reasons[r.code]
+            if r.status is not None and r.code != "http_error":
+                reason = f"{r.status} {reason}"
+            elif r.status is not None:
+                reason = f"{reason} {r.status}"
+            mark, note = "FAIL", reason
+        latency = "" if r.latency_ms is None else f"{r.latency_ms} ms"
+        rows.append([r.name, status_text(("✓ " if r.ok else "✗ ") + mark), latency, note])
+    console.print(
+        ResponsiveTable(
+            [
+                Column(t("providers.status.col.provider"), min_width=8),
+                Column(t("providers.status.col.status"), min_width=6),
+                Column(t("providers.status.col.latency"), priority=1, min_width=6),
+                Column(t("providers.status.col.reason"), min_width=10, ratio=1),
+            ],
+            rows,
+            title=t("providers.status.title"),
+        )
+    )
+    if failed:
+        raise typer.Exit(1)
 
 
 @providers_app.command("add")

@@ -75,4 +75,13 @@ MESSAGES: dict[str, str] = {
     "errors.other.title": "Request failed",
     "errors.budget.title": "Daily budget reached",
     "errors.budget.reason": "You have used {spent} of {limit} today for {scope}.",
+    "project.using": "using {name} ({tokens} tokens)",
+    "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
+    "project.none": (
+        "No project instructions loaded "
+        "(KUNJI.md or AGENTS.md in this folder or a parent up to the git root)."
+    ),
+    "project.edit_note": (
+        "Changes to the file apply to the next chat. /system replaces these instructions."
+    ),
 }
