@@ -54,4 +54,13 @@ MESSAGES: dict[str, str] = {
     "plain.compare.start": "Asking {count} models. Each result is listed as it finishes.",
     "plain.lane.done": "{ref} finished in {elapsed}.",
     "plain.lane.failed": "{ref} failed: {reason}",
+    "project.using": "using {name} ({tokens} tokens)",
+    "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
+    "project.none": (
+        "No project instructions loaded "
+        "(KUNJI.md or AGENTS.md in this folder or a parent up to the git root)."
+    ),
+    "project.edit_note": (
+        "Changes to the file apply to the next chat. /system replaces these instructions."
+    ),
 }

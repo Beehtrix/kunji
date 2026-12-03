@@ -54,4 +54,11 @@ MESSAGES: dict[str, str] = {
     "plain.compare.start": "{count} मॉडल से पूछा जा रहा है। हर नतीजा पूरा होते ही दिखेगा।",
     "plain.lane.done": "{ref} {elapsed} में पूरा हुआ।",
     "plain.lane.failed": "{ref} विफल रहा: {reason}",
+    "project.using": "{name} इस्तेमाल हो रही है ({tokens} tokens)",
+    "project.truncated": "{name} {kb} KB से बड़ी है; सिर्फ़ पहले {kb} KB इस्तेमाल होंगे।",
+    "project.none": (
+        "कोई project निर्देश लोड नहीं हुए "
+        "(इस folder या git root तक के parent folder में KUNJI.md या AGENTS.md)।"
+    ),
+    "project.edit_note": "फ़ाइल में बदलाव अगली chat में लागू होंगे। /system इन निर्देशों को बदल देता है।",
 }
