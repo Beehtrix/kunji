@@ -41,6 +41,7 @@ from kunji.i18n import set_language
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
+    ImagePart,
     Message,
     ProviderError,
     expand_alias,
