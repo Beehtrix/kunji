@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Signed releases.** The release workflow now makes build provenance attestations for every
+  release file (binaries, sdist, wheel, installers and `SHA256SUMS.txt`), signs `SHA256SUMS.txt`
+  with cosign (keyless, `SHA256SUMS.txt.sigstore.json`) and publishes to PyPI with PEP 740
+  attestations. Check a download with `gh attestation verify kunji-linux-x64 --repo
+  testwithsuraj/kunji`; see `SECURITY.md`. Also fixes a duplicate `needs` key that made
+  `release.yml` invalid.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
