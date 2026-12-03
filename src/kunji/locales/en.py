@@ -54,5 +54,9 @@ MESSAGES: dict[str, str] = {
     "cap.unpriced_hint": (
         "Add a [pricing] entry (see docs/CONFIG.md), choose a priced model, or drop --max-cost."
     ),
+    "cap.exceeded": (
+        "The run went past the --max-cost limit of {limit} (about {spent} spent). "
+        "The answer above is complete."
+    ),
     "cap.invalid": "--max-cost must be a number above 0, for example 0.50.",
 }

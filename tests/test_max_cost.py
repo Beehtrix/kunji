@@ -140,6 +140,77 @@ def test_prices_from_the_catalog_and_openrouter_are_used(name, key):
     assert _turn(cfg, RunCap(cfg, 0.05)).capped
 
 
+def test_provider_cost_over_the_limit_sets_the_cap_flag():
+    cfg = _cfg()
+    usage = {"usage": {"prompt_tokens": 1, "completion_tokens": 500}}
+    body = _sse(2).replace(b"data: [DONE]", f"data: {json.dumps(usage)}\n\ndata: [DONE]".encode())
+    cap = RunCap(cfg, 0.10)
+    result = stream_turn(
+        cfg,
+        SPEC,
+        "gpt-x",
+        [Message("user", "hi")],
+        catalog=Catalog(cfg),
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body)),
+        cap=cap,
+    )
+    assert not result.capped
+    assert cap.spent_usd > cap.limit_usd
+    assert cap.hit
+    assert "partial" not in cap.stopped_message()
+
+
+def test_request_rejected_before_generation_releases_the_reservation():
+    cfg = _cfg()
+    cap = RunCap(cfg, 1.0)
+    with pytest.raises(engine.ProviderError):
+        stream_turn(
+            cfg,
+            SPEC,
+            "gpt-x",
+            [Message("user", "a" * 400)],
+            catalog=Catalog(cfg),
+            transport=httpx.MockTransport(lambda r: httpx.Response(429, json={"error": "slow"})),
+            cap=cap,
+        )
+    assert cap.spent_usd == 0
+    assert not cap.hit
+
+
+def test_failure_after_streaming_started_keeps_the_running_estimate():
+    cap = RunCap(_cfg(), 1.0)
+    cap.admit(1, 0.01)
+    cap.update(1, 0.2)
+    cap.abort(1)
+    assert cap.spent_usd == pytest.approx(0.2)
+
+
+def test_chat_ends_after_the_cap_is_hit(monkeypatch):
+    from kunji import chat as chat_module
+
+    prompts = []
+
+    class FakeSession:
+        def prompt(self, message):
+            prompts.append(message)
+            if len(prompts) > 3:
+                raise EOFError
+            return "hello"
+
+    monkeypatch.setattr(chat_module, "chat_prompt", lambda *a, **k: FakeSession())
+    cfg = _cfg(default_model="ollama:llama")
+    cap = RunCap(cfg, 1.0)
+    session = chat_module.ChatSession(cfg, cap=cap)
+
+    def send(text):
+        cap.hit = True
+        return True
+
+    monkeypatch.setattr(session, "send", send)
+    session.run()
+    assert len(prompts) == 1
+
+
 # CLI ------------------------------------------------------------------------------------
 
 

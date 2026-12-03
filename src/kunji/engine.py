@@ -50,7 +50,9 @@ class RunCap:
         self.limit_usd = limit / rate
         self.spent_usd = 0.0
         self.hit = False
+        self.overrun = False  # the final cost went over the limit of a turn that was not stopped
         self._live: dict[int, float] = {}
+        self._streamed: set[int] = set()
         self._lock = threading.Lock()
 
     def _total(self) -> float:
@@ -77,6 +79,7 @@ class RunCap:
         """Record a turn's running cost. True once the run is over the cap."""
         with self._lock:
             self._live[key] = running
+            self._streamed.add(key)
             over = self._total() > self.limit_usd
             if over:
                 self.hit = True
@@ -86,11 +89,29 @@ class RunCap:
         with self._lock:
             live = self._live.pop(key, 0.0)
             self.spent_usd += live if cost is None else cost
+            self._streamed.discard(key)
+            if self.spent_usd > self.limit_usd and not self.hit:
+                self.hit = True
+                self.overrun = True
+
+    def abort(self, key: int) -> None:
+        """End a turn that failed. Nothing was billed if it failed before any text arrived,
+        so its reserved input estimate is released instead of counted as spent."""
+        with self._lock:
+            streamed = key in self._streamed
+            if not streamed:
+                self._live.pop(key, None)
+        if streamed:
+            self.finish(key, None)
 
     def money(self, usd: float) -> str:
         return fmt_money(self.cfg, usd)
 
     def stopped_message(self) -> str:
+        if self.overrun:
+            return t(
+                "cap.exceeded", limit=self.money(self.limit_usd), spent=self.money(self.spent_usd)
+            )
         return t("cap.stopped", limit=self.money(self.limit_usd), spent=self.money(self.spent_usd))
 
 
@@ -151,7 +172,7 @@ def stream_turn(
         )
     except BaseException:
         if cap is not None:
-            cap.finish(cap_key, None)
+            cap.abort(cap_key)
         raise
 
 

@@ -437,7 +437,7 @@ def one_shot(
         raise typer.Exit(CAP_EXIT_CODE) from exc
     console.print(Capped(answer(result.text)))
     console.print(meta_line(result, cfg))
-    if result.capped:
+    if cap is not None and cap.hit:
         warn(cap.stopped_message())
     finish_capped(cap)
 

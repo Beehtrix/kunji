@@ -406,6 +406,8 @@ class ChatSession:
             prompt_names=lambda: list(prompts.all_prompts()),
         )
         while True:
+            if self.cap is not None and self.cap.hit:
+                break  # the run's --max-cost was reached: end the chat, the command exits 3
             try:
                 text = session.prompt(PROMPT_MESSAGE)
             except KeyboardInterrupt:
@@ -568,7 +570,7 @@ class ChatSession:
             self.known_messages = len(self.messages)
             self.known_ref = result.ref
         self.console.print(meta_line(result, self.cfg))
-        if result.capped and self.cap is not None:
+        if self.cap is not None and (result.capped or self.cap.overrun):
             warn(self.cap.stopped_message())
         self.console.print()
         self.turns += 1

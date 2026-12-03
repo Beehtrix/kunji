@@ -50,5 +50,8 @@ MESSAGES: dict[str, str] = {
     "cap.unpriced_hint": (
         "[pricing] में कीमत जोड़ें (docs/CONFIG.md देखें), कीमत वाला मॉडल चुनें, या --max-cost हटाएँ।"
     ),
+    "cap.exceeded": (
+        "रन --max-cost की सीमा {limit} से ऊपर चला गया (लगभग {spent} खर्च)। ऊपर का उत्तर पूरा है।"
+    ),
     "cap.invalid": "--max-cost 0 से बड़ी संख्या होनी चाहिए, जैसे 0.50।",
 }
