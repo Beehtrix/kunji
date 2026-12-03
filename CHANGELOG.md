@@ -7,6 +7,13 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Clearer error screens.** Provider, network and budget errors in chat, `kunji ask`,
+  `kunji compare` and `kunji keys test` now show one card: what happened, why, a **Try** line
+  with the exact command to run next (for example `kunji keys add openai`, `/model openai:...`
+  or `kunji config set network.timeout 360`), and the provider's own message as dimmed
+  details with keys masked. Covered cases: key rejected, model not found (with close matches),
+  rate limit (with the wait time), out of credits, timeouts, DNS and proxy problems, conversation
+  too long, provider outages and the daily budget limit.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
