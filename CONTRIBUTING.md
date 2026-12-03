@@ -71,7 +71,10 @@ git diff --name-only origin/main... | python scripts/check_changelog.py --labels
    `[Unreleased]`, updates the compare links at the bottom of the changelog, and sets
    `__version__` in `src/kunji/__init__.py` (the version `pyproject.toml` reads). It refuses
    to run on an empty `[Unreleased]` or a version that isn't newer than the last release.
-3. Review the diff, commit and merge. The release workflow starts when the version changes.
+3. Review the diff and commit it. If you open it as a PR, add the `skip-changelog` label
+   first: the bump changes `src/` but leaves `[Unreleased]` empty, so the **Changelog** check
+   would otherwise fail.
+4. Merge. The release workflow starts when the version changes.
 
 ## Guidelines
 

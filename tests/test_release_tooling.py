@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import shutil
 from pathlib import Path
 
@@ -59,7 +60,8 @@ def test_bump_updates_existing_links():
 
 def test_bump_adds_links_when_missing():
     out = bump.bump_changelog(SAMPLE, "0.2.0", "2026-02-02")
-    assert "[Unreleased]: " in out and "compare/v0.1.0...v0.2.0" in out
+    assert "[Unreleased]: " in out
+    assert "compare/v0.1.0...v0.2.0" in out
 
 
 def test_bump_when_unreleased_is_last_section():
@@ -80,18 +82,29 @@ def test_bump_rejects_empty_unreleased():
         bump.bump_changelog(empty, "0.2.0", "2026-02-02")
 
 
-def test_bump_rejects_old_or_existing_version():
+def test_bump_rejects_headings_only_unreleased():
+    headings_only = SAMPLE.replace("- New thing.\n", "", 1)
+    with pytest.raises(bump.BumpError, match="empty"):
+        bump.bump_changelog(headings_only, "0.2.0", "2026-02-02")
+
+
+def test_bump_rejects_existing_version():
     with pytest.raises(bump.BumpError):
         bump.bump_changelog(SAMPLE, "0.1.0", "2026-02-02")
+
+
+def test_bump_rejects_older_version():
+    newer = SAMPLE.replace("0.1.0", "0.3.0")
     with pytest.raises(bump.BumpError, match="not newer"):
-        bump.bump_changelog(SAMPLE.replace("0.1.0", "0.3.0"), "0.2.0", "2026-02-02")
+        bump.bump_changelog(newer, "0.2.0", "2026-02-02")
 
 
 def test_init_and_pyproject_versions():
     assert bump.set_init_version('__version__ = "0.1.4"\n', "0.2.0") == '__version__ = "0.2.0"\n'
     toml = '[project]\nname = "x"\nversion = "0.1.4"\n\n[tool.x]\nversion = "9"\n'
     out = bump.set_pyproject_version(toml, "0.2.0")
-    assert 'version = "0.2.0"' in out and 'version = "9"' in out
+    assert 'version = "0.2.0"' in out
+    assert 'version = "9"' in out
     dynamic = '[project]\ndynamic = ["version"]\n'
     assert bump.set_pyproject_version(dynamic, "0.2.0") == dynamic
 
@@ -101,15 +114,21 @@ def test_bump_on_copy_of_real_files(tmp_path):
     shutil.copy(ROOT / "CHANGELOG.md", tmp_path / "CHANGELOG.md")
     shutil.copy(ROOT / "pyproject.toml", tmp_path / "pyproject.toml")
     shutil.copy(ROOT / "src" / "kunji" / "__init__.py", tmp_path / "src" / "kunji" / "__init__.py")
-    before = (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
+    # The real [Unreleased] is empty right after a release, so give the copy an entry.
+    real = (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
+    head = re.search(r"^## \[Unreleased\][^\n]*\n", real, re.M)
+    before = real[: head.end()] + "\n### Fixed\n- A synthetic entry.\n" + real[head.end() :]
+    (tmp_path / "CHANGELOG.md").write_text(before, encoding="utf-8")
     written = bump.bump(tmp_path, "99.0.0", "2030-01-01")
     assert {p.name for p in written} >= {"CHANGELOG.md", "__init__.py"}
     after = (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## [99.0.0] - 2030-01-01" in after
     assert notes.section(after, "99.0.0")
-    assert notes.section(after, "0.1.4") == notes.section(before, "0.1.4")
+    latest = re.search(r"^## \[(\d+\.\d+\.\d+)\]", real, re.M).group(1)
+    assert notes.section(after, latest) == notes.section(before, latest)
     assert '__version__ = "99.0.0"' in (tmp_path / "src/kunji/__init__.py").read_text()
     assert chk.has_entries(after) is False
+    assert "A synthetic entry." in notes.section(after, "99.0.0")
 
 
 def test_bump_failure_writes_nothing(tmp_path):
@@ -138,7 +157,8 @@ def test_check_no_src_change_passes():
 
 def test_check_src_without_changelog_fails():
     ok, msg = chk.check(["src/kunji/cli.py"], [], FILLED)
-    assert not ok and "skip-changelog" in msg
+    assert not ok
+    assert "skip-changelog" in msg
 
 
 def test_check_skip_label_passes():

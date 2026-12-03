@@ -56,7 +56,7 @@ def bump_changelog(text: str, version: str, date: str) -> str:
     link_start = _first_link_offset(body_and_links)
     body = body_and_links[:link_start]
     footer = body_and_links[link_start:]
-    if not body.strip():
+    if not _has_entries(body):
         raise BumpError("[Unreleased] is empty: add changelog entries before releasing")
     released = [m.group(1) for m in RELEASED_RE.finditer(text)]
     previous = max(released, key=_key) if released else None
@@ -73,6 +73,14 @@ def bump_changelog(text: str, version: str, date: str) -> str:
         + text[end:]
     )
     return _update_links(new, version, previous)
+
+
+def _has_entries(body: str) -> bool:
+    """True when `body` has a list item or paragraph, not just blank lines and headings.
+
+    Same rule as `check_changelog.has_entries()`.
+    """
+    return any(line.strip() and not line.lstrip().startswith("#") for line in body.splitlines())
 
 
 def _first_link_offset(chunk: str) -> int:
@@ -119,13 +127,19 @@ def set_init_version(text: str, version: str) -> str:
 
 def set_pyproject_version(text: str, version: str) -> str:
     """Update a literal `version = "..."` in [project], if there is one."""
-    m = re.search(r"^\[project\]\n(.*?)(?=^\[|\Z)", text, re.S | re.M)
-    if not m:
+    head = re.search(r"^\[project\]\n", text, re.M)
+    if not head:
         return text
+    following = re.search(r"^\[", text[head.end() :], re.M)
+    end = head.end() + following.start() if following else len(text)
     block, n = re.subn(
-        r'^(version\s*=\s*)"[^"]*"', rf'\g<1>"{version}"', m.group(1), count=1, flags=re.M
+        r'^(version\s*=\s*)"[^"]*"',
+        rf'\g<1>"{version}"',
+        text[head.end() : end],
+        count=1,
+        flags=re.M,
     )
-    return text[: m.start(1)] + block + text[m.end(1) :] if n else text
+    return text[: head.end()] + block + text[end:] if n else text
 
 
 def bump(root: Path, version: str, date: str) -> list[Path]:

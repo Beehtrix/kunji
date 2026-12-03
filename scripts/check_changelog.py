@@ -24,10 +24,12 @@ SKIP_LABEL = "skip-changelog"
 
 
 def unreleased_body(changelog: str) -> str:
-    m = re.search(
-        r"^## \[Unreleased\][^\n]*\n(.*?)(?=^## \[|^\[[^\]]+\]:\s|\Z)", changelog, re.S | re.M
-    )
-    return m.group(1).strip() if m else ""
+    head = re.search(r"^## \[Unreleased\][^\n]*\n", changelog, re.M)
+    if not head:
+        return ""
+    rest = changelog[head.end() :]
+    stop = re.search(r"^## \[|^\[[^\]]+\]:\s", rest, re.M)
+    return (rest[: stop.start()] if stop else rest).strip()
 
 
 def has_entries(changelog: str) -> bool:
