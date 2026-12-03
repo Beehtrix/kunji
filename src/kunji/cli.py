@@ -37,7 +37,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
-from kunji.i18n import set_language
+from kunji.i18n import set_language, t
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -641,12 +641,12 @@ def _ask_azure_resource(cfg: Config, spec: ProviderSpec, resource: str | None) -
         if sys.stdin.isatty() and sys.stdout.isatty():
             from kunji.ui.input import pick_or_type
 
-            asked = pick_or_type("Azure resource name (before .openai.azure.com)", [], current)
+            asked = pick_or_type(t("azure.resource.prompt"), [], current)
             name = (asked or "").strip()
         else:
             name = current
     if not valid_resource(name):
-        error("Azure needs a resource name, e.g. --resource my-company-openai.")
+        error(t("azure.resource.missing"))
         raise typer.Exit(1)
     entry = cfg.provider_entry(spec.id) or {}
     entry["resource"] = name
@@ -663,9 +663,7 @@ def keys_add(
         False, "--key-stdin", help="Read the key from stdin (for scripts)."
     ),
     no_verify: bool = typer.Option(False, "--no-verify", help="Skip the online key check."),
-    resource: str = typer.Option(
-        None, "--resource", help="Azure OpenAI resource name (azure only)."
-    ),
+    resource: str = typer.Option(None, "--resource", help=t("azure.resource.help")),
 ) -> None:
     """Add or replace a provider's API key (stored in your OS keychain)."""
     from kunji.chat import save_models_cache

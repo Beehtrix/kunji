@@ -129,3 +129,26 @@ def test_keys_add_rejects_missing_resource():
         app, ["keys", "add", "azure", "--key-stdin", "--no-verify"], input=KEY + "\n"
     )
     assert result.exit_code == 1
+
+
+def test_azure_resource_messages_are_translated():
+    from kunji.i18n import set_language, t
+
+    try:
+        set_language("hi")
+        assert (
+            t("azure.resource.unset", name="Azure OpenAI")
+            != "No Azure resource set for Azure OpenAI."
+        )
+        with pytest.raises(ProviderError) as info:
+            make_provider(all_specs(_azure_cfg(resource="bad/x"))["azure"], api_key=KEY)
+        assert "Azure OpenAI" in str(info.value)
+        assert "No Azure resource set" not in str(info.value)
+    finally:
+        set_language("en")
+
+
+def test_azure_resource_english_text_unchanged():
+    with pytest.raises(ProviderError) as info:
+        make_provider(all_specs(_azure_cfg(resource="bad/x"))["azure"], api_key=KEY)
+    assert "No Azure resource set for Azure OpenAI." in str(info.value)

@@ -8,6 +8,7 @@ from dataclasses import replace
 import httpx
 
 from kunji.config import Config
+from kunji.i18n import t
 from kunji.keystore import get_key
 from kunji.providers.anthropic import AnthropicProvider
 from kunji.providers.azure import (
@@ -296,8 +297,8 @@ def make_provider(
             )
     if spec.kind == "azure" and not spec.base_url:
         raise ProviderError(
-            f"No Azure resource set for {spec.name}.",
-            hint="Set it with: kunji keys add azure --resource NAME",
+            t("azure.resource.unset", name=spec.name),
+            hint=t("azure.resource.unset_hint"),
         )
     cls: type[Provider] = OpenAICompatProvider
     if spec.kind == "anthropic":

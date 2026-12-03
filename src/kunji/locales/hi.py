@@ -38,4 +38,9 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} तैयार है",
     "home.menu.exit": "बाहर निकलें",
     "home.bye": "अलविदा",
+    "azure.resource.prompt": "Azure रिसोर्स का नाम (.openai.azure.com से पहले)",
+    "azure.resource.missing": "Azure के लिए रिसोर्स का नाम चाहिए, जैसे --resource my-company-openai।",
+    "azure.resource.help": "Azure OpenAI रिसोर्स का नाम (केवल azure के लिए)।",
+    "azure.resource.unset": "{name} के लिए कोई Azure रिसोर्स सेट नहीं है।",
+    "azure.resource.unset_hint": "इसे सेट करें: kunji keys add azure --resource NAME",
 }
