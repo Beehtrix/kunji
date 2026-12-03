@@ -153,6 +153,12 @@ h1 {
   border-radius: 14px; box-shadow: var(--shadow);
   font: 400 14px/1.55 var(--mono); overflow: hidden; margin: 0;
 }
+.pause {
+  display: block; margin: 0 20px 14px auto; border: 1px solid var(--term-line); background: none;
+  color: var(--term-text); font: 400 13px var(--mono); padding: 4px 10px; border-radius: 6px; cursor: pointer;
+}
+.pause[hidden] { display: none; }
+.pause:hover, .pause:focus-visible { border-color: var(--term-text); }
 .screen { padding: 18px 20px 22px; height: 300px; overflow: hidden; }
 .screen > * { margin: 0; }
 .ln { white-space: pre-wrap; word-break: break-word; }

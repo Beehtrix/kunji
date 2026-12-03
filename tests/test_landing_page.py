@@ -110,6 +110,16 @@ def test_features_page_is_gone():
         assert "features.html" not in page.read_text(encoding="utf-8"), page
 
 
+def test_demo_can_be_paused():
+    """WCAG 2.2.2: the looping demo needs a keyboard-operable pause control."""
+    for lang in PAGES:
+        buttons = [a for t, a in parse(lang).tags if t == "button" and "data-pause" in a]
+        assert len(buttons) == 1, lang
+        assert buttons[0].get("type") == "button" and buttons[0].get("data-play")
+    js = (SITE / "app.js").read_text(encoding="utf-8")
+    assert "data-pause" in js and "renderStatic()" in js
+
+
 def test_page_weight_is_under_100_kb_without_fonts():
     for lang, page in PAGES.items():
         html = page.read_text(encoding="utf-8")

@@ -148,5 +148,15 @@
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) { visible = entries[0].isIntersecting; }).observe(screen);
   }
+  var pauseBtn = document.querySelector("[data-pause]");
+  if (pauseBtn) {
+    if (reduce) pauseBtn.hidden = true;
+    var paused = false;
+    pauseBtn.addEventListener("click", function () {
+      paused = !paused;
+      pauseBtn.textContent = pauseBtn.getAttribute(paused ? "data-play" : "data-pause");
+      if (paused) { run++; renderStatic(); } else { play(); }
+    });
+  }
   play();
 })();
