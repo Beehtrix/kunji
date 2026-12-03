@@ -330,7 +330,9 @@ class ChatSession:
             ("Model", self.model, 0),
             (
                 "Key",
-                "local"
+                "Google login"
+                if self.spec.kind == "vertex"
+                else "local"
                 if not self.spec.needs_key
                 else ("keychain" if source == "keychain" else source.replace("env:", "")),
                 4,
