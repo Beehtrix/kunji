@@ -186,8 +186,7 @@ h2 { font: 500 clamp(24px, 2.6vw, 32px)/1.2 var(--display); letter-spacing: -0.0
 .points h2 { font-size: 18px; letter-spacing: -0.01em; margin-bottom: 6px; }
 :lang(hi) .points h2 { font-size: 19px; }
 .points p { margin: 0; color: var(--ink-2); }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.actions { margin: 24px 0 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 0; }
 .btn { display: inline-flex; align-items: center; padding: 10px 20px; border-radius: 10px; font-weight: 500; text-decoration: none; border: 1.5px solid var(--ink); }
 .btn.primary { background: var(--ink); color: var(--paper); }
 .btn.primary:hover { background: var(--leaf); border-color: var(--leaf); color: var(--leaf-ink); }
