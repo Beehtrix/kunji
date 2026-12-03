@@ -7,7 +7,7 @@ servers in the path of your conversations.
 
 | Request | When | What is sent | Turn off |
 | --- | --- | --- | --- |
-| Your provider's API | When you chat, ask, compare, list models | Your prompt + your key, to that provider only | — |
+| Your provider's API | When you chat, ask, compare, list models | Your prompt + your key, to that provider only. The text of a `KUNJI.md` / `AGENTS.md` found in your repo is part of the system prompt | `--no-project`, or `kunji config set chat.project_file false` |
 | `oauth2.googleapis.com/token` (or the `token_uri` in your service account file) | **Only if you use Google Vertex AI with a service account file**, about once an hour | A short-lived sign-in token request signed with that file's private key. The key itself is never sent | Don't use `vertex`, or sign in with `gcloud` instead |
 | `pypi.org/pypi/kunji/json` | At most once a day | Nothing about you (plain GET) | `kunji config set updates.check false` |
 | `openrouter.ai/api/v1/models` | At most once a day | Nothing about you (plain GET, public price list) | `kunji config set network.catalog false` |

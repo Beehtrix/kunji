@@ -92,4 +92,13 @@ MESSAGES: dict[str, str] = {
         "The Vertex AI base_url must use https, or your token would be sent in clear text."
     ),
     "vertex.base_url.insecure_hint": "Use an https:// address or remove providers.vertex.base_url.",
+    "project.using": "using {name} ({tokens} tokens)",
+    "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
+    "project.none": (
+        "No project instructions loaded "
+        "(KUNJI.md or AGENTS.md in this folder or a parent up to the git root)."
+    ),
+    "project.edit_note": (
+        "Changes to the file apply to the next chat. /system replaces these instructions."
+    ),
 }

@@ -28,6 +28,7 @@ kunji config unset chat.system_prompt      # back to the default
 | `fallback` | `[]` | Models to try when yours fails ([guide](/docs/guides/fallback/)) |
 | `chat.system_prompt` | `""` | System prompt for new chats |
 | `chat.max_tokens` | `4096` | Longest answer, in tokens |
+| `chat.project_file` | `true` | Add `KUNJI.md` or `AGENTS.md` from the current repo to the system prompt ([guide](/docs/guides/project-instructions/)) |
 | `chat.history` | `true` | Save chats on this computer ([guide](/docs/guides/chat-history/)) |
 | `display.currency` | `USD` | Currency for costs: `USD`, `INR`, `EUR`, `GBP`, `JPY`, `BRL`, `CNY`, `KRW`, `IDR`, `AUD`, `CAD`, `CHF`, `SGD`, `AED`, `PKR`, `BDT`, `NGN`, `TRY`, `RUB` (with symbols) or any code |
 | `display.usd_rate` | `1.0` | How many units of your currency per 1 US dollar |
