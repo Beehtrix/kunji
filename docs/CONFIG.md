@@ -138,4 +138,4 @@ See [Custom providers](CUSTOM_PROVIDERS.md) for a short guide on adding LM Studi
 | `KUNJI_HOME` | Keep config, data and cache in one folder |
 | `NO_COLOR` | Disable colours |
 | `FORCE_COLOR` | Keep colours on when output goes to a pipe or CI log |
-| `TERM=dumb` | Turns plain mode on (see below) |
+| `TERM=dumb` | Turns plain mode on (no boxes or live views) |
