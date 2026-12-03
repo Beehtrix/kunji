@@ -80,6 +80,9 @@ h1#_top {
 /* Tables: hairlines, no zebra */
 .sl-markdown-content table {
   border-collapse: collapse;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 .sl-markdown-content :is(th, td) {
   border: 0;
@@ -128,11 +131,6 @@ h1#_top {
 }
 
 /* Small screens (360px): wide tables scroll inside the page instead of widening it */
-.sl-markdown-content table {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
-}
 .sl-markdown-content {
   overflow-wrap: break-word;
 }
