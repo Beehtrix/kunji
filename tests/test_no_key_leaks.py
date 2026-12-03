@@ -9,6 +9,7 @@ against a mock network, and the key must show up nowhere it should not.
 
 import io
 import json
+import re
 import sys
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -59,7 +60,7 @@ class Net:
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.violations: list[str] = []
-        self.mode: dict[str, str] = {}  # provider id -> ok | 401 | 429 | 500 | raise | junk
+        self.mode: dict[str, str] = {}  # provider id -> ok | 401 | 429 | 500 | raise | junk | crash
         self.default = "ok"
         self.owners: dict[str, str] = {}  # host -> provider id
 
@@ -92,6 +93,8 @@ class Net:
             return anthropic_ok() if pid == "anthropic" else ok_stream()
         if mode == "raise":
             raise httpx.ConnectError(f"connection to {host} failed using {own}")
+        if mode == "crash":  # an exception type kunji does not expect, carrying the key
+            raise RuntimeError(f"unexpected failure talking to {host}")
         if mode == "junk":
             return httpx.Response(200, content=f"data: not json {own}\n\n".encode())
         status = int(mode)
@@ -139,14 +142,19 @@ def home_files() -> list[Path]:
     return [p for p in home.rglob("*") if p.is_file()] if home.exists() else []
 
 
+def unwrapped(text: str) -> str:
+    """The text with line breaks (and the indent after them) removed, to catch wrapped keys."""
+    return re.sub(r"\r?\n[ \t]*", "", text)
+
+
 def assert_clean(net: Net, *texts: str) -> None:
     assert not net.violations, net.violations
     needles = [canary(p) for p in KEYED] + [quote(canary(p), safe="") for p in KEYED]
     for text in texts:
         for needle in needles:
-            assert needle not in text, f"{needle} leaked into output:\n{text}"
+            assert needle not in unwrapped(text), f"{needle} leaked into output:\n{text}"
     for path in home_files():
-        data = path.read_bytes().decode("utf-8", "replace")
+        data = unwrapped(path.read_bytes().decode("utf-8", "replace"))
         for needle in [CANARY_PREFIX, *needles]:
             assert needle not in data, f"key leaked into {path.name}"
 
@@ -294,12 +302,17 @@ def test_keys_remove_and_add_do_not_echo(net, monkeypatch, capfd):
 
 def test_unexpected_crash_does_not_print_key(net, monkeypatch, capfd):
     """An exception nobody handles must not carry the key into the traceback text."""
-    net.default = "junk"
-    with pytest.raises(BaseException) as info:  # noqa: PT011
-        monkeypatch.setattr(sys, "argv", ["kunji", "ask", "-m", "openai:m", "--raw", "hi"])
-        monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    net.default = "crash"
+    monkeypatch.setattr(sys, "argv", ["kunji", "ask", "-m", "openai:m", "--raw", "hi"])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    raised: BaseException | None = None
+    try:
         main()
-    text = "".join(map(str, info.value.args)) + repr(info.value)
+    except BaseException as exc:  # noqa: BLE001
+        raised = exc
+    assert net.requests, "the crash was never provoked"
+    assert not (isinstance(raised, SystemExit) and not raised.code), "the command did not fail"
+    text = "" if raised is None else "".join(map(str, raised.args)) + repr(raised)
     captured = capfd.readouterr()
     assert_clean(net, text, captured.out, captured.err)
 
@@ -314,9 +327,15 @@ def test_no_debug_flag_exists():
 
 # Surrounding text never uses the secret's alphabet, so a match can only be the secret itself.
 secrets = st.text(alphabet="ABCDEFGHIJ0123456789-_./+=:@ ", min_size=12, max_size=64).map(
-    lambda s: "sk-" + s.strip().replace(" ", "~")
+    lambda s: "sk-" + s.replace(" ", "~")
 )
 noise = st.text(alphabet='klmnopqrstuvwxyz ,\n"', max_size=40)
+
+
+@settings(max_examples=100, deadline=None)
+@given(secret=secrets)
+def test_generated_secrets_are_long_enough_to_be_redacted(secret):
+    assert len(secret) >= 8
 
 
 @settings(max_examples=100, deadline=None)
@@ -360,3 +379,20 @@ def test_redact_key_split_across_lines(secret, cut, sep):
     out = keystore.redact(f"error: {wrapped}", secret)
     assert wrapped not in out
     assert secret not in out.replace(sep, "")
+
+
+def test_redact_percent_escapes_in_any_hex_case():
+    secret = "sk-ABC/DEF123456"
+    for echo in ("sk-ABC%2fDEF123456", "sk-ABC%2FDEF123456"):
+        assert echo not in keystore.redact(f"bad key {echo}", secret)
+    mixed = "a/b/cdefgh123"
+    echo = "a%2Fb%2fcdefgh123"
+    assert echo not in keystore.redact(f"bad {echo}", mixed)
+
+
+def test_oracle_catches_a_canary_split_across_lines(tmp_path):
+    split = canary("openai")[:10] + "\n    " + canary("openai")[10:]
+    net = Net()
+    with pytest.raises(AssertionError):
+        assert_clean(net, f"error: {split}")
+    assert_clean(net, f"error: {keystore.mask(canary('openai'))}")

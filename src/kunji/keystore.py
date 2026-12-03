@@ -115,6 +115,13 @@ def _spellings(secret: str) -> list[str]:
     return sorted(set(forms), key=len, reverse=True)
 
 
+def _char_pattern(token: str) -> str:
+    """Regex for one character of a spelling; the hex digits of a %XX escape match in any case."""
+    if len(token) == 3 and token[0] == "%":
+        return "%" + "".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else c for c in token[1:])
+    return re.escape(token)
+
+
 def redact(text: str, *secrets: str | None) -> str:
     """Remove secrets from any text before it is shown or logged.
 
@@ -126,6 +133,7 @@ def redact(text: str, *secrets: str | None) -> str:
             continue
         replacement = mask(secret)
         for form in _spellings(secret):
-            wrapped = r"(?:\r?\n[ \t]*)?".join(re.escape(ch) for ch in form)
+            tokens = re.findall(r"%[0-9A-Fa-f]{2}|.", form, re.DOTALL)
+            wrapped = r"(?:\r?\n[ \t]*)?".join(_char_pattern(tok) for tok in tokens)
             text = re.sub(wrapped, lambda _m, r=replacement: r, text)
     return text
