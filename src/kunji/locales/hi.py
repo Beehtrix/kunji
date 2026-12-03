@@ -38,4 +38,14 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} तैयार है",
     "home.menu.exit": "बाहर निकलें",
     "home.bye": "अलविदा",
+    # Command palette (ctrl+k)
+    "palette.kind.command": "कमांड",
+    "palette.kind.prompt": "प्रॉम्प्ट",
+    "palette.kind.model": "मॉडल",
+    "palette.kind.alias": "उपनाम",
+    "palette.kind.chat": "चैट",
+    "palette.desc.model": "इस मॉडल पर जाएँ",
+    "palette.desc.chat": "हाल की चैट, {model} ({id})",
+    "palette.empty": "कुछ नहीं मिला",
+    "palette.hint": "खोजने के लिए टाइप करें · ↑/↓ चुनें · enter चलाएँ या डालें · esc बंद करें",
 }

@@ -40,4 +40,14 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} is ready",
     "home.menu.exit": "Exit",
     "home.bye": "bye",
+    # Command palette (ctrl+k)
+    "palette.kind.command": "command",
+    "palette.kind.prompt": "prompt",
+    "palette.kind.model": "model",
+    "palette.kind.alias": "alias",
+    "palette.kind.chat": "chat",
+    "palette.desc.model": "Switch to this model",
+    "palette.desc.chat": "Recent chat, {model} ({id})",
+    "palette.empty": "Nothing matches",
+    "palette.hint": "type to search · ↑/↓ choose · enter run or insert · esc close",
 }

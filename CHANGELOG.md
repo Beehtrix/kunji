@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Command palette in chat (Ctrl+K).** Press Ctrl+K to search slash commands, saved `@prompts`,
+  models, aliases and recent chats in one list, with a short description and the keyboard
+  shortcut for each. Letters only need to appear in order, so `mdl` finds `/model`. Enter runs
+  the item, or puts it in the input when it needs more from you (like `/file` or a prompt). Esc
+  closes it. It opens instantly even with hundreds of models. In a terminal that cannot draw it
+  (piped input, `TERM=dumb`) Ctrl+K does nothing and `/help` still works.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
