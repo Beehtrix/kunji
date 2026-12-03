@@ -27,14 +27,17 @@ from rich.console import (
     RenderResult,
 )
 from rich.live import Live
+from rich.markdown import CodeBlock as _RichCodeBlock
 from rich.markdown import Markdown
 from rich.padding import Padding
 from rich.panel import Panel
 from rich.segment import Segment
 from rich.spinner import Spinner
+from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
+from kunji.i18n import t
 from kunji.ui.theme import get_console, get_err_console, palette
 
 DEFAULT_MAX_WIDTH = 100
@@ -521,6 +524,7 @@ class _LiveAnswer:
         self._lines: list[list[Segment]] = []
         self._width = 0
         self._defs = False  # a reference definition showed up: links in any block may need it
+        self._blocks = 0  # code blocks inside the settled text, so the open block is numbered on
 
     def update(self, text: str) -> _LiveAnswer:
         self.text = text
@@ -570,11 +574,11 @@ class _LiveAnswer:
 
     @staticmethod
     def _render(
-        console: Console, options: ConsoleOptions, markdown_text: str, gap: bool
+        console: Console, options: ConsoleOptions, markdown_text: str, gap: bool, first: int = 1
     ) -> list[list[Segment]]:
         """Render one block; `gap` puts the blank line Markdown leaves between two blocks first
         (unless the block, like a table, already starts with a blank line)."""
-        lines = console.render_lines(answer(markdown_text), options, pad=False)
+        lines = console.render_lines(answer(markdown_text, first), options, pad=False)
         if gap and not (lines and all(_is_blank(seg) for seg in lines[0])):
             lines = [
                 *console.render_lines(Padding(Text(""), (0, 0, 0, 2)), options, pad=False),
@@ -587,19 +591,22 @@ class _LiveAnswer:
         height = max(3, console.size.height)
         if width != self._width or not self.text.startswith(self._done):
             self._done, self._lines, self._width, self._defs = "", [], width, False
+            self._blocks = 0
         if not self._defs and _has_ref_def(self.text, len(self._done)):
             self._defs = True
-            self._done, self._lines = "", []
+            self._done, self._lines, self._blocks = "", [], 0
         cut = 0 if self._defs else self._cut()
         if cut > len(self._done):
             block = self.text[len(self._done) : cut]
-            self._lines += self._render(console, options, block, gap=bool(self._lines))
+            first = self._blocks + 1
+            self._lines += self._render(console, options, block, bool(self._lines), first)
+            self._blocks += len(code_blocks(block))
             self._done = self.text[:cut]
         start = len(self._done)
         tail = self._tail_text(start, height) if start < len(self.text) else ""
         lines = self._lines[-height:]
         if tail.strip():
-            rendered = self._render(console, options, tail, gap=bool(self._lines))
+            rendered = self._render(console, options, tail, bool(self._lines), self._blocks + 1)
             lines = [*lines, *rendered][-height:]
         for line in lines:
             yield from line
@@ -658,8 +665,79 @@ def _can_cut(before: str, after: str) -> bool:
     return not after[0].isdigit() and after[0] not in "-*+"  # a list continues the one before
 
 
-def answer(markdown_text: str) -> RenderableType:
-    return Padding(Markdown(markdown_text, code_theme=palette().code_theme), (0, 0, 0, 2))
+@dataclass(frozen=True)
+class CodeSnippet:
+    """One fenced (or indented) code block of an answer, as the model wrote it."""
+
+    language: str
+    code: str
+
+
+_CODE_TOKENS = ("fence", "code_block")
+
+
+def code_blocks(markdown_text: str) -> list[CodeSnippet]:
+    """The code blocks of `markdown_text` in order; block N here is the `[N]` in the header."""
+    tokens = Markdown(markdown_text).parsed
+    return [
+        CodeSnippet((tok.info or "").partition(" ")[0] or "text", tok.content.rstrip("\n"))
+        for tok in tokens
+        if tok.type in _CODE_TOKENS
+    ]
+
+
+LINE_NUMBER_MIN_LINES = 16  # blocks longer than 15 lines get line numbers...
+LINE_NUMBER_MIN_WIDTH = 60  # ...on terminals at least this wide
+
+
+class CodeBlock(_RichCodeBlock):
+    """A highlighted code block under a header: `language · N lines · [i]`.
+
+    The theme follows the active palette. Long lines wrap, so nothing runs off a narrow screen.
+    """
+
+    def __init__(self, lexer_name: str, theme: str, index: int = 1) -> None:
+        super().__init__(lexer_name, theme)
+        self.index = index
+
+    @classmethod
+    def create(cls, markdown: Markdown, token: Any) -> CodeBlock:
+        base = _RichCodeBlock.create(markdown, token)
+        before = 0
+        for earlier in markdown.parsed:
+            if earlier is token:
+                break
+            before += earlier.type in _CODE_TOKENS
+        return cls(base.lexer_name, base.theme, getattr(markdown, "first_block", 1) + before)
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        code = str(self.text).rstrip()
+        count = code.count("\n") + 1 if code else 0
+        size = t("code.line") if count == 1 else t("code.lines", count=count)
+        yield Text(f"{self.lexer_name} · {size} · [{self.index}]", style="k.dim")
+        numbered = count >= LINE_NUMBER_MIN_LINES and console.width >= LINE_NUMBER_MIN_WIDTH
+        yield Syntax(
+            code,
+            self.lexer_name,
+            theme=self.theme,
+            word_wrap=True,
+            padding=(0, 1),
+            line_numbers=numbered,
+        )
+
+
+class _AnswerMarkdown(Markdown):
+    elements = {**Markdown.elements, "fence": CodeBlock, "code_block": CodeBlock}
+
+    def __init__(self, markup: str, first_block: int = 1) -> None:
+        super().__init__(markup, code_theme=palette().code_theme)
+        self.first_block = first_block
+
+
+def answer(markdown_text: str, first_block: int = 1) -> RenderableType:
+    """The answer as Markdown. `first_block` numbers the code blocks when the text is a piece of a
+    longer answer (the live view draws it in pieces)."""
+    return Padding(_AnswerMarkdown(markdown_text, first_block), (0, 0, 0, 2))
 
 
 # One-line messages ------------------------------------------------------------

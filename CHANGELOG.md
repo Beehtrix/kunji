@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Code blocks you can read and copy.** Code in answers is now highlighted in a theme that
+  follows `display.theme`, under a small header such as `python · 12 lines · [1]`. Blocks over 15
+  lines get line numbers on terminals 60 columns or wider, and long lines wrap instead of running
+  off the screen (40 to 200 columns). `/copy code` copies the last code block, `/copy code 2` a
+  specific one by its `[n]`, and `/copy all` the whole answer. Plain `/copy` works as before.
+  While an answer streams, only the block still being written is redrawn.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
