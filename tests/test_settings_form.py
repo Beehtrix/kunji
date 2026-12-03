@@ -40,6 +40,28 @@ def screen_text(app: Any) -> list[str]:
     return rows
 
 
+async def _wait_for(ready: Any, timeout: float = 10.0) -> None:
+    """Poll until `ready()`; fixed sleeps made these tests flaky on a loaded machine."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not ready() and loop.time() < deadline:
+        await asyncio.sleep(0.01)
+
+
+async def _settled(app: Any, task: Any, timeout: float = 10.0) -> list[str]:
+    """The screen once it has stopped changing (keys are handled asynchronously)."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    lines: list[str] = []
+    same = 0
+    while same < 5 and not task.done() and loop.time() < deadline:
+        await asyncio.sleep(0.02)
+        now = screen_text(app) if app.renderer.last_rendered_screen is not None else []
+        same = same + 1 if now == lines else 0
+        lines = now
+    return [] if task.done() else lines
+
+
 def drive(
     make: Any, keys: str, columns: int = 80, rows: int = 40
 ) -> tuple[Any, list[str], FormApp]:
@@ -52,12 +74,10 @@ def drive(
         ):
             form = make()
             task = asyncio.ensure_future(form.application.run_async())
-            await asyncio.sleep(0.05)
+            await _wait_for(lambda: form.application.renderer.last_rendered_screen is not None)
             pipe.send_text(keys)
-            await asyncio.sleep(0.1)
-            lines: list[str] = []
+            lines = await _settled(form.application, task)
             if not task.done():
-                lines = screen_text(form.application)
                 pipe.send_text(CTRL_C)
             return await task, lines, form
 
