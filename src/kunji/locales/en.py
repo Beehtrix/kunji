@@ -40,17 +40,13 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} is ready",
     "home.menu.exit": "Exit",
     "home.bye": "bye",
-    "providers.status.title": "Provider status",
-    "providers.status.none": "No providers to check. Add one: kunji keys add",
-    "providers.status.col.provider": "Provider",
-    "providers.status.col.status": "Status",
-    "providers.status.col.latency": "Latency",
-    "providers.status.col.reason": "Reason",
-    "providers.status.no_key": "no key",
-    "providers.status.key_rejected": "key rejected",
-    "providers.status.rate_limited": "rate limited",
-    "providers.status.server_error": "server error",
-    "providers.status.timeout": "timeout",
-    "providers.status.http_error": "error",
-    "providers.status.unreachable": "unreachable",
+    "project.using": "using {name} ({tokens} tokens)",
+    "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
+    "project.none": (
+        "No project instructions loaded "
+        "(KUNJI.md or AGENTS.md in this folder or a parent up to the git root)."
+    ),
+    "project.edit_note": (
+        "Changes to the file apply to the next chat. /system replaces these instructions."
+    ),
 }
