@@ -37,6 +37,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
+from kunji.engine import CAP_EXIT_CODE, CostCapError
 from kunji.i18n import set_language
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
@@ -272,6 +273,38 @@ def resolve_system(system: str | None, system_file: str | None) -> str | None:
     return text
 
 
+MaxCostOption = Annotated[
+    str | None,
+    typer.Option(
+        "--max-cost",
+        help="Stop this run once it has cost this much (in your display currency). Exit code 3.",
+    ),
+]
+
+
+def make_cap(cfg: Config, value: str | None):
+    """The per-run cap for `--max-cost`, or None when the flag is not used."""
+    if value is None:
+        return None
+    from kunji.engine import RunCap
+    from kunji.i18n import t
+
+    try:
+        limit = float(value)
+    except ValueError:
+        limit = math.nan
+    if not math.isfinite(limit) or limit <= 0:
+        error(t("cap.invalid"))
+        raise typer.Exit(2)
+    return RunCap(cfg, limit)
+
+
+def finish_capped(cap) -> None:
+    """Exit 3 when the cap stopped or refused something in this run."""
+    if cap is not None and cap.hit:
+        raise typer.Exit(CAP_EXIT_CODE)
+
+
 @app.command()
 def chat(
     model: str = typer.Option(None, "--model", "-m", help="provider:model, e.g. openai:gpt-4o"),
@@ -282,6 +315,7 @@ def chat(
         False, "--no-history", help="Don't save this chat (overrides chat.history)."
     ),
     system_file: SystemFileOption = None,
+    max_cost: MaxCostOption = None,
 ) -> None:
     """Interactive chat with streaming answers, /commands and a live cost meter."""
     from kunji import history
@@ -289,6 +323,7 @@ def chat(
 
     system = resolve_system(system, system_file)
     cfg = load_config()
+    cap = make_cap(cfg, max_cost)
     record = None
     if resume:
         record = history.find(resume)
@@ -301,7 +336,8 @@ def chat(
         raise typer.Exit()
     require_interactive("Chat", 'For scripts use: kunji ask "your question"')
     _auto_prune(cfg, keep=[record.id] if record else [])
-    ChatSession(cfg, model, system, resume=record, no_history=no_history).run()
+    ChatSession(cfg, model, system, resume=record, no_history=no_history, cap=cap).run()
+    finish_capped(cap)
 
 
 def _auto_prune(cfg: Config, keep: list[str] | None = None) -> None:
@@ -354,6 +390,7 @@ def one_shot(
     system: str | None,
     raw: bool,
     images: list[ImagePart] | None = None,
+    cap=None,
 ) -> None:
     from kunji.engine import stream_turn
 
@@ -361,32 +398,48 @@ def one_shot(
     sys_prompt = system if system is not None else str(cfg.get("chat.system_prompt") or "")
     messages = [Message("user", content, images=list(images or []))]
     if raw or not sys.stdout.isatty():
-        stream_turn(
-            cfg,
-            spec,
-            model_id,
-            messages,
-            sys_prompt,
-            on_text=lambda t: (sys.stdout.write(t), sys.stdout.flush()),
-        )
+        try:
+            stream_turn(
+                cfg,
+                spec,
+                model_id,
+                messages,
+                sys_prompt,
+                on_text=lambda t: (sys.stdout.write(t), sys.stdout.flush()),
+                cap=cap,
+            )
+        except CostCapError as exc:
+            error(exc.message, exc.hint)
+            raise typer.Exit(CAP_EXIT_CODE) from exc
         sys.stdout.write("\n")
+        if cap is not None and cap.hit:
+            warn(cap.stopped_message())
+        finish_capped(cap)
         return
     from rich.live import Live
 
     from kunji.chat import meta_line
 
     view = StreamView(motion=cfg.motion)
-    with Live(view, console=console, refresh_per_second=12, transient=True):
-        result = stream_turn(
-            cfg,
-            spec,
-            model_id,
-            messages,
-            sys_prompt,
-            on_text=lambda t: setattr(view, "text", view.text + t),
-        )
+    try:
+        with Live(view, console=console, refresh_per_second=12, transient=True):
+            result = stream_turn(
+                cfg,
+                spec,
+                model_id,
+                messages,
+                sys_prompt,
+                on_text=lambda t: setattr(view, "text", view.text + t),
+                cap=cap,
+            )
+    except CostCapError as exc:
+        error(exc.message, exc.hint)
+        raise typer.Exit(CAP_EXIT_CODE) from exc
     console.print(Capped(answer(result.text)))
     console.print(meta_line(result, cfg))
+    if result.capped:
+        warn(cap.stopped_message())
+    finish_capped(cap)
 
 
 FILE_OPTION = typer.Option(
@@ -405,17 +458,19 @@ def ask(
     file: list[str] = FILE_OPTION,
     raw: bool = typer.Option(False, "--raw", help="Plain text output (default when piped)."),
     system_file: SystemFileOption = None,
+    max_cost: MaxCostOption = None,
 ) -> None:
     """One question, one answer. Works with pipes: [dim]npm test 2>&1 | kunji ask "fix this"[/]"""
     system = resolve_system(system, system_file)
     cfg = load_config()
+    cap = make_cap(cfg, max_cost)
     question = " ".join(prompt or []).strip()
     piped = read_piped()
     if not question and not piped.strip() and not file:
         error("Nothing to ask.", 'Usage: kunji ask "your question"')
         raise typer.Exit(2)
     content, images = combine_parts(question, piped, file)
-    one_shot(cfg, content, model, system, raw, images)
+    one_shot(cfg, content, model, system, raw, images, cap)
 
 
 @app.command("run-prompt", hidden=True)
@@ -447,11 +502,13 @@ def compare(
     as_json: bool = typer.Option(
         False, "--json", help="Print one JSON object for scripts (costs in USD), no live screen."
     ),
+    max_cost: MaxCostOption = None,
 ) -> None:
     """Same prompt, several models, side by side — with speed and cost."""
     from kunji.compare import collect_lanes, compare_json, default_refs, run_compare
 
     cfg = load_config()
+    cap = make_cap(cfg, max_cost)
     try:
         refs = list(dict.fromkeys(expand_alias(cfg, m) for m in model or [])) or default_refs(cfg)
     except ProviderError as exc:
@@ -462,12 +519,18 @@ def compare(
         raise typer.Exit(2)
     text = " ".join(prompt)
     if as_json:
-        lanes = collect_lanes(cfg, text, refs, live=False)
+        lanes = collect_lanes(cfg, text, refs, live=False, cap=cap)
         print(json.dumps(compare_json(text, lanes), indent=2, allow_nan=False))
+        if cap is not None and cap.hit:
+            warn(cap.stopped_message())
+        finish_capped(cap)
         return
     if len(refs) == 1:
         hint("  Tip: add more models with -m provider:model")
-    run_compare(cfg, text, refs)
+    run_compare(cfg, text, refs, **({} if cap is None else {"cap": cap}))
+    if cap is not None and cap.hit:
+        warn(cap.stopped_message())
+    finish_capped(cap)
 
 
 @app.command()

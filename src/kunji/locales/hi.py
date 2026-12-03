@@ -38,4 +38,17 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} तैयार है",
     "home.menu.exit": "बाहर निकलें",
     "home.bye": "अलविदा",
+    "cap.refused": (
+        "भेजा नहीं गया: --max-cost {limit} पार हो जाएगा। इस रन में अब तक {spent} खर्च हुआ है, "
+        "और केवल यह इनपुट लगभग {estimate} का है।"
+    ),
+    "cap.refused_hint": "--max-cost बढ़ाएँ, या कम टेक्स्ट भेजें।",
+    "cap.stopped": (
+        "--max-cost की सीमा {limit} पर रोका गया (लगभग {spent} खर्च)। ऊपर का उत्तर अधूरा है।"
+    ),
+    "cap.unpriced": "{model} की कीमत पता नहीं है, इसलिए --max-cost लागू नहीं हो सकता।",
+    "cap.unpriced_hint": (
+        "[pricing] में कीमत जोड़ें (docs/CONFIG.md देखें), कीमत वाला मॉडल चुनें, या --max-cost हटाएँ।"
+    ),
+    "cap.invalid": "--max-cost 0 से बड़ी संख्या होनी चाहिए, जैसे 0.50।",
 }

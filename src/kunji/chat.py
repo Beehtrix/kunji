@@ -20,7 +20,7 @@ from kunji import attachments, checkin, editor, history, history_index, prompts,
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
-from kunji.engine import TurnResult, fallback_chain, stream_turn
+from kunji.engine import RunCap, TurnResult, fallback_chain, stream_turn
 from kunji.providers import (
     ImagePart,
     Message,
@@ -222,8 +222,10 @@ class ChatSession:
         resume: history.ChatRecord | None = None,
         from_menu: bool = False,
         no_history: bool = False,
+        cap: RunCap | None = None,
     ):
         self.cfg = cfg
+        self.cap = cap
         self.from_menu = from_menu
         self.console = get_console()
         self.spec, self.model = resolve_ref(cfg, model_ref or (resume.model if resume else None))
@@ -566,6 +568,8 @@ class ChatSession:
             self.known_messages = len(self.messages)
             self.known_ref = result.ref
         self.console.print(meta_line(result, self.cfg))
+        if result.capped and self.cap is not None:
+            warn(self.cap.stopped_message())
         self.console.print()
         self.turns += 1
         if result.cost_usd is None:
@@ -594,6 +598,7 @@ class ChatSession:
                         on_text=lambda t, v=view: setattr(v, "text", v.text + t),
                         catalog=self.catalog,
                         on_wait=lambda n, v=view: setattr(v, "countdown", n or None),
+                        cap=self.cap,
                     )
                 return result
             except ProviderError as exc:

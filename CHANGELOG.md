@@ -7,6 +7,13 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`--max-cost` caps what one run can spend.** `kunji chat`, `ask` and `compare` accept
+  `--max-cost 0.50` (in your display currency). Before each turn kunji estimates the input cost
+  and refuses to send it if the run would pass the limit. While an answer streams, kunji stops
+  the request once the running cost passes the limit, keeps the partial answer and says why.
+  When the cap is hit, the command exits with code 3 so scripts can tell. Prices come from your
+  `[pricing]` overrides, the kunji catalog or OpenRouter; a model with no known price is refused
+  because its cost cannot be limited. `compare --json` adds a `capped` field per model.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
