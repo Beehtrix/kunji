@@ -54,6 +54,31 @@ def test_configured_provider_without_key_is_no_key(transport):
     assert result.id == "openai" and not result.ok and result.code == "no_key"
 
 
+def test_custom_providers_are_checked_with_and_without_key(transport):
+    cfg = load_config()
+    cfg.set(
+        "custom_providers.lmstudio", {"base_url": "http://localhost:1234/v1", "needs_key": False}
+    )
+    cfg.set("custom_providers.keyed", {"base_url": "http://example.test/v1", "needs_key": True})
+    results = {r.id: r for r in pstatus.check_all(cfg)}
+    assert set(results) == {"lmstudio", "keyed"}
+    assert results["lmstudio"].code == "server_error"  # the mock answers 500 for unknown hosts
+    assert results["keyed"].code == "no_key"
+
+
+def test_short_keys_are_masked_in_error_text(monkeypatch):
+    short = "k3y-1"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": {"message": f"bad key {short}"}})
+
+    monkeypatch.setattr(pstatus, "TEST_TRANSPORT", httpx.MockTransport(handler))
+    keystore.set_key("groq", short)
+    (result,) = pstatus.check_all(load_config())
+    assert result.code == "key_rejected"
+    assert short not in json.dumps(result.as_dict())
+
+
 def test_unconfigured_providers_are_skipped(transport):
     assert pstatus.check_all(load_config()) == []
 

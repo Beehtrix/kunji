@@ -40,13 +40,19 @@ class ProviderStatus:
         }
 
 
+def _scrub(text: str, key: str | None) -> str:
+    """redact() skips keys under 8 characters; a status line must never show any key."""
+    text = redact(text, key)
+    return text.replace(key, "•" * 8) if key else text
+
+
 def _short(text: str, limit: int = 80) -> str:
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def _classify(exc: ProviderError, key: str | None) -> tuple[str, int | None, str]:
-    detail = _short(redact(exc.message, key))
+    detail = _short(_scrub(exc.message, key))
     status = exc.status
     if isinstance(exc.__cause__, httpx.TimeoutException):
         return "timeout", None, detail
@@ -77,7 +83,7 @@ def check_provider(spec: ProviderSpec, cfg: Config) -> ProviderStatus:
         code, status, detail = _classify(exc, key)
         return ProviderStatus(spec.id, spec.name, False, code, status, detail=detail)
     except (httpx.HTTPError, ValueError) as exc:  # a reply that is not the expected JSON
-        detail = _short(redact(str(exc) or type(exc).__name__, key))
+        detail = _short(_scrub(str(exc) or type(exc).__name__, key))
         return ProviderStatus(spec.id, spec.name, False, "unreachable", detail=detail)
     finally:
         provider.close()
@@ -86,11 +92,12 @@ def check_provider(spec: ProviderSpec, cfg: Config) -> ProviderStatus:
 
 
 def configured(cfg: Config) -> list[ProviderSpec]:
-    """Providers that have a key, or that the user has set up in the config file."""
+    """Providers that have a key, a `providers.<id>` entry, or are custom (`providers add`)."""
+    entries = cfg.get("providers") or {}
     return [
         spec
         for pid, spec in all_specs(cfg).items()
-        if cfg.provider_entry(pid) or (spec.needs_key and key_for(spec)[0])
+        if spec.custom or pid in entries or (spec.needs_key and key_for(spec)[0])
     ]
 
 
