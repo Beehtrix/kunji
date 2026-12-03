@@ -7,9 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
-- **Context-window meter in the chat toolbar.** The toolbar shows `ctx 38%` (tokens used of the
-  model's context limit), amber from 75% and red from 90%. Terminals under 60 columns show only
-  the percentage, and it is hidden when the limit is unknown.
+- **Project instructions.** `kunji chat` and `kunji ask` add a `KUNJI.md` (or `AGENTS.md`) from the
+  current folder or a parent, up to the git root, to the system prompt (32 KB at most). The chat
+  header shows `using KUNJI.md (1.2k tokens)` and `/context` prints what was loaded. Turn it off
+  with `--no-project` or `chat.project_file = false`.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
