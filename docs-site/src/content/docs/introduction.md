@@ -9,6 +9,11 @@ your bill, your keys or your conversations.
 
 *Kunji (कुंजी) means "key" in Hindi.*
 
+```bash
+curl -fsSL https://kunji.iamsuraj.me/install.sh | sh   # Windows: irm https://kunji.iamsuraj.me/install.ps1 | iex
+kunji
+```
+
 ## What you can do with it
 
 - **Chat with any model** from OpenAI, Anthropic, Google, Groq, OpenRouter, DeepSeek, Mistral,

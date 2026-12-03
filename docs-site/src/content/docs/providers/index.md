@@ -28,6 +28,10 @@ Ollama, which runs on your computer.
 
 Free tiers change over time; check each provider's site.
 
+```bash
+kunji providers    # list every supported provider
+```
+
 ## Add a provider
 
 ```bash
