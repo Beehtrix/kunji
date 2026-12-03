@@ -114,7 +114,13 @@ def stream_turn(
         thinking_seconds = (think_end or time.monotonic()) - think_start
     if usage is None or usage.total == 0:
         guess = estimate_tokens(system) + sum(m.estimated_tokens() for m in messages)
-        usage = Usage(guess, estimate_tokens(text), estimated=True)
+        thought_tokens = estimate_tokens(thinking)
+        usage = Usage(
+            guess,
+            estimate_tokens(text) + thought_tokens,
+            estimated=True,
+            reasoning_tokens=thought_tokens,
+        )
     cost = catalog.cost(
         spec.id,
         model,

@@ -226,3 +226,39 @@ def test_thinking_lane_shows_last_lines(console_at, width):
 def test_thought_summary_text():
     assert thought_summary(12.0, 1800).plain.strip() == "Thought for 12.0s · 1.8k tokens"
     assert thought_summary(1.0, 40).plain.strip() == "Thought for 1.0s · 40 tokens"
+
+
+def test_config_set_reasoning_off_is_kept_as_text():
+    from typer.testing import CliRunner
+
+    from kunji.cli import app
+
+    runner = CliRunner()
+    assert runner.invoke(app, ["config", "set", "chat.reasoning", "high"]).exit_code == 0
+    result = runner.invoke(app, ["config", "set", "chat.reasoning", "off"])
+    assert result.exit_code == 0, result.output
+    assert Config.load().get("chat.reasoning") == "off"
+
+
+def test_estimated_usage_counts_thinking_tokens(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k-123456789")
+    events = [
+        {
+            "type": "content_block_delta",
+            "delta": {"type": "thinking_delta", "thinking": "t" * 400},
+        },
+        {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "42"}},
+        {"type": "message_stop"},
+    ]
+    result = stream_turn(
+        Config.load(),
+        BUILTIN["anthropic"],
+        "claude",
+        [Message("user", "q")],
+        transport=transport(events, {}),
+        record=False,
+        reasoning="low",
+    )
+    assert result.usage.estimated
+    assert result.usage.reasoning_tokens >= 100
+    assert result.usage.output_tokens >= result.usage.reasoning_tokens
