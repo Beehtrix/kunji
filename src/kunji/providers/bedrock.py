@@ -134,7 +134,9 @@ class BedrockProvider(Provider):
             {
                 item["modelId"]
                 for item in summaries
-                if "modelId" in item and "TEXT" in (item.get("outputModalities") or ["TEXT"])
+                if "modelId" in item
+                and "TEXT" in (item.get("outputModalities") or ["TEXT"])
+                and item.get("responseStreamingSupported") is not False
             }
         )
 
@@ -177,6 +179,7 @@ class BedrockProvider(Provider):
             raise self._network_error(exc) from exc
 
     def _parse(self, response: httpx.Response) -> Iterator[StreamEvent]:
+        stopped = False
         try:
             for headers, payload in iter_event_stream(response.iter_bytes()):
                 kind = headers.get(":event-type")
@@ -194,7 +197,9 @@ class BedrockProvider(Provider):
                         f"{self.spec.name}: {detail[:300]}",
                         retryable=name in _RETRYABLE_EXCEPTIONS,
                     )
-                if kind == "contentBlockDelta":
+                if kind == "messageStop":
+                    stopped = True
+                elif kind == "contentBlockDelta":
                     text = (obj.get("delta") or {}).get("text")
                     if text:
                         yield StreamEvent(text=text)
@@ -215,3 +220,8 @@ class BedrockProvider(Provider):
             raise ProviderError(
                 f"{self.spec.name}: " + t("bedrock.stream.damaged", detail=exc), retryable=True
             ) from exc
+        if not stopped:
+            raise ProviderError(
+                f"{self.spec.name}: " + t("bedrock.stream.damaged", detail="no messageStop"),
+                retryable=True,
+            )

@@ -80,7 +80,7 @@ def test_region_from_env(monkeypatch):
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["host"] = request.url.host
-        return httpx.Response(200, content=delta("x"))
+        return httpx.Response(200, content=delta("x") + frame("messageStop", {}))
 
     p = make_provider(BUILTIN["bedrock"], api_key=KEY, transport=httpx.MockTransport(handler))
     list(p.stream("m", [Message("user", "hi")]))
@@ -138,7 +138,9 @@ def test_http_error_never_shows_key():
     assert KEY not in str(info.value)
 
 
-def test_list_models_uses_control_plane():
+def test_list_models_uses_control_plane(monkeypatch):
+    monkeypatch.delenv("AWS_REGION", raising=False)
+    monkeypatch.delenv("AWS_DEFAULT_REGION", raising=False)
     seen = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -171,3 +173,33 @@ def test_damaged_stream_message_is_translated_and_english_unchanged():
 
     assert t("bedrock.stream.damaged", detail="x") == "the response stream was damaged (x)"
     assert t("bedrock.stream.error") == "stream error"
+
+
+def test_stream_ending_before_message_stop_is_a_retryable_error():
+    body = delta("partial")
+    p = make_provider(
+        BUILTIN["bedrock"],
+        api_key=KEY,
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body)),
+    )
+    with pytest.raises(ProviderError) as info:
+        list(p.stream("m", [Message("user", "hi")]))
+    assert info.value.retryable
+
+
+def test_list_models_skips_models_that_cannot_stream(monkeypatch):
+    monkeypatch.delenv("AWS_REGION", raising=False)
+    monkeypatch.delenv("AWS_DEFAULT_REGION", raising=False)
+    summaries = [
+        {"modelId": "ok", "outputModalities": ["TEXT"], "responseStreamingSupported": True},
+        {"modelId": "unknown", "outputModalities": ["TEXT"]},
+        {"modelId": "nostream", "outputModalities": ["TEXT"], "responseStreamingSupported": False},
+    ]
+    p = make_provider(
+        BUILTIN["bedrock"],
+        api_key=KEY,
+        transport=httpx.MockTransport(
+            lambda r: httpx.Response(200, json={"modelSummaries": summaries})
+        ),
+    )
+    assert p.list_models() == ["ok", "unknown"]
