@@ -152,7 +152,9 @@ class Home:
         if not self.configured():
             hint("  " + t("home.welcome"))
             self.console.print()
-            self.run_safely(self._keys_add)
+            self.run_safely(self._scan_local)
+            if not self.configured():
+                self.run_safely(self._keys_add)
         while True:
             action = select(t("home.menu.question"), self.main_choices())
             self._prune_for(action)
@@ -407,6 +409,15 @@ class Home:
             from kunji.cli import use
 
             self.run_safely(use, f"{pid}:{model.strip()}")
+
+    def _scan_local(self) -> None:
+        """First-run step: look for local servers, but only if the user says yes."""
+        from kunji.cli import providers_scan
+        from kunji.ui.input import confirm
+
+        if interactive() and confirm(t("scan.first_run"), default=False):
+            providers_scan(yes=False)
+            self.console.print()
 
     def _keys_add(self) -> None:
         from kunji.cli import keys_add

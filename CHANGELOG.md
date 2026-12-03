@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`kunji providers scan` finds local model servers.** It looks on this computer only
+  (`127.0.0.1`) for Ollama, LM Studio, llama.cpp, vLLM and Jan, shows how many models each one
+  has, and asks whether to save each as a provider (`--yes` saves them all). Nothing is probed
+  unless you run the command (first-run setup asks before it looks), and it ignores proxy
+  settings.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).

@@ -37,7 +37,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
-from kunji.i18n import set_language
+from kunji.i18n import set_language, t
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -923,6 +923,66 @@ def providers_add(
     )
     cfg.save()
     success(f"Added {name or provider_id}", "next: kunji keys add " + provider_id)
+
+
+@providers_app.command("scan")
+def providers_scan(
+    yes: bool = typer.Option(False, "--yes", "-y", help="Save every server found, without asking."),
+) -> None:
+    """Look for local model servers (Ollama, LM Studio, llama.cpp, vLLM, Jan) on this computer."""
+    from kunji import scan as scanner
+
+    cfg = load_config()
+    hint(t("scan.start"))
+    found = scanner.scan()
+    if not found:
+        warn(t("scan.none"), t("scan.none_hint"))
+        return
+    specs = all_specs(cfg)
+    known_urls = {
+        s.base_url.rstrip("/").replace("//localhost", "//127.0.0.1"): s for s in specs.values()
+    }
+    rows = []
+    for item in found:
+        existing = known_urls.get(item.base_url)
+        state = t("scan.state.saved", id=existing.id) if existing else t("scan.state.new")
+        rows.append([item.server.name, str(item.server.port), str(item.models), state])
+    get_console().print(
+        ResponsiveTable(
+            [
+                Column(t("scan.col.server"), min_width=8),
+                Column(t("scan.col.port"), priority=2, min_width=5),
+                Column(t("scan.col.models"), min_width=6),
+                Column(t("scan.col.status"), priority=1, min_width=8),
+            ],
+            rows,
+            title=t("scan.title"),
+        )
+    )
+    todo = [f for f in found if f.base_url not in known_urls]
+    if not todo:
+        return
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if not yes and not interactive:
+        hint(t("scan.save_hint"))
+        return
+    from kunji.ui.input import confirm
+
+    saved = 0
+    for item in todo:
+        pid = item.server.id
+        if not valid_provider_id(pid) or pid in specs:
+            continue
+        if not yes and not confirm(t("scan.ask", name=item.server.name), default=True):
+            continue
+        cfg.set(
+            f"custom_providers.{pid}",
+            {"name": item.server.name, "base_url": item.base_url, "needs_key": False},
+        )
+        saved += 1
+        success(t("scan.saved", name=item.server.name), t("scan.next", id=pid))
+    if saved:
+        cfg.save()
 
 
 @providers_app.command("remove")
