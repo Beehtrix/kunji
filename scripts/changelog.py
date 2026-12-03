@@ -149,21 +149,21 @@ def load(path: Path = CHANGELOG) -> list[Release]:
 
 def inline(text: str) -> str:
     """Escape HTML, then turn `code`, **bold** and [links](url) into tags."""
-    parts = re.split(r"(`[^`]+`)", text)
-    out = []
-    for part in parts:
-        if part.startswith("`") and part.endswith("`") and len(part) > 1:
-            out.append(f"<code>{html.escape(part[1:-1])}</code>")
-            continue
-        esc = html.escape(part, quote=False)
-        esc = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc)
-        esc = re.sub(
-            r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
-            lambda m: f'<a href="{html.escape(m.group(2), quote=True)}">{m.group(1)}</a>',
-            esc,
-        )
-        out.append(esc)
-    return "".join(out)
+    codes: list[str] = []
+
+    def stash(m: re.Match[str]) -> str:
+        codes.append(f"<code>{html.escape(m.group(1))}</code>")
+        return f"\x00{len(codes) - 1}\x00"
+
+    esc = html.escape(re.sub(r"`([^`]+)`", stash, text), quote=False)
+    esc = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc)
+    # `esc` is already entity-escaped, so a destination only needs its quotes escaped.
+    esc = re.sub(
+        r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+        lambda m: f'<a href="{m.group(2).replace(chr(34), "&quot;")}">{m.group(1)}</a>',
+        esc,
+    )
+    return re.sub(r"\x00(\d+)\x00", lambda m: codes[int(m.group(1))], esc)
 
 
 def anchor(rel: Release) -> str:
@@ -256,6 +256,7 @@ def render_feed(releases: list[Release]) -> str:
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<feed xmlns="http://www.w3.org/2005/Atom">\n'
         "  <title>kunji changelog</title>\n"
+        "  <author><name>Kunji contributors</name></author>\n"
         f'  <link href="{SITE}changelog/feed.xml" rel="self"/>\n'
         f'  <link href="{SITE}changelog/"/>\n'
         f"  <id>{SITE}changelog/</id>\n"

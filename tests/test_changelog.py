@@ -86,6 +86,20 @@ def test_feed_is_atom_with_one_entry_per_release():
     ids = [e.find("a:id", ns).text for e in root.findall("a:entry", ns)]
     assert ids == [f"{cl.SITE}changelog/#0.2.0", f"{cl.SITE}changelog/#0.1.0"]
     assert root.find("a:updated", ns).text == "2026-02-01T00:00:00Z"
+    assert root.find("a:author/a:name", ns).text == "Kunji contributors"
+
+
+def test_inline_bold_spans_code_and_escapes_once():
+    assert cl.inline("**Faster `a<b`.**") == "<strong>Faster <code>a&lt;b</code>.</strong>"
+    assert "**" not in cl.inline("**Faster `kunji history search`.** Rest")
+    out = cl.inline("[Compare](https://example.com/?a=1&b=2)")
+    assert 'href="https://example.com/?a=1&amp;b=2"' in out
+    assert "amp;amp;" not in out
+
+
+def test_site_check_also_catches_untracked_generated_files():
+    wf = (SCRIPTS.parent / ".github" / "workflows" / "changelog.yml").read_text(encoding="utf-8")
+    assert "git status --porcelain" in wf
 
 
 def test_built_site_files_match_changelog():
