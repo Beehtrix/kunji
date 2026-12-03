@@ -10,9 +10,16 @@ your bill, your keys or your conversations.
 *Kunji (कुंजी) means "key" in Hindi.*
 
 ```bash
-curl -fsSL https://kunji.iamsuraj.me/install.sh | sh   # Windows: irm https://kunji.iamsuraj.me/install.ps1 | iex
-kunji
+curl -fsSL https://kunji.iamsuraj.me/install.sh | sh
 ```
+
+On Windows, run this in PowerShell instead:
+
+```powershell
+irm https://kunji.iamsuraj.me/install.ps1 | iex
+```
+
+Then open a new terminal and run `kunji`.
 
 ## What you can do with it
 

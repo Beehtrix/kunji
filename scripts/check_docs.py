@@ -40,12 +40,19 @@ def opening(body: str) -> list[str]:
     """Lines before the first `##` heading, without imports and comments."""
     lines = []
     in_code = False
+    in_comment = False
     for line in body.splitlines():
+        if in_comment:
+            in_comment = "-->" not in line
+            continue
         if line.startswith(("```", "~~~")):
             in_code = not in_code
         elif not in_code and line.startswith("## "):
             break
-        if not in_code and (line.startswith("import ") or line.startswith("<!--")):
+        if not in_code and line.startswith("<!--"):
+            in_comment = "-->" not in line
+            continue
+        if not in_code and line.startswith("import "):
             continue
         lines.append(line)
     return lines

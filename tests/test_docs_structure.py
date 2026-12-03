@@ -83,3 +83,10 @@ def test_theme_is_minimal():
 def test_the_build_rejects_a_page_without_a_description():
     schema = (DOCS_SITE / "src" / "content.config.ts").read_text(encoding="utf-8")
     assert "description: z.string().min(1)" in schema
+
+
+def test_opening_skips_multiline_html_comments():
+    body = "<!--\n## hidden heading\n-->\nSummary.\n\n```bash\nkunji\n```\n\n## Next\n"
+    lines = check_docs.opening(body)
+    assert "## hidden heading" not in lines
+    assert "Summary." in lines and "```bash" in lines

@@ -17,7 +17,7 @@ Prices below are examples at the time of writing. Always check
 :::
 
 ```bash
-kunji usage -d 30    # what you really spent in the last 30 days
+kunji usage -d 30    # what kunji recorded for the last 30 days
 ```
 
 ## How API pricing works

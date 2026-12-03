@@ -19,7 +19,7 @@ kunji keys add            # pick a provider from a list
 kunji keys add openai     # or name it
 ```
 
-Paste the key when asked (nothing is shown as you type). kunji makes one small request to the provider to check the key. A key the provider rejects is never saved. Use `--no-verify` to skip that check, for example when you are offline.
+Paste the key when asked (nothing is shown as you type). kunji makes one small request to the provider to check the key. A key the provider rejects (HTTP 401 or 403) is never saved. If the check cannot finish for another reason, such as a network error, kunji warns and saves the key unverified. Use `--no-verify` to skip that check, for example when you are offline.
 
 Providers that run on your own computer, such as Ollama, need no key. See
 [Providers](/docs/providers/) for where to create a key for each company.
@@ -39,6 +39,8 @@ kunji keys test groq      # check just one
 kunji keys remove groq          # asks before deleting
 kunji keys remove groq --yes    # no question, for scripts
 ```
+
+This also removes the provider's settings, and clears the default model if it came from that provider. With `--yes` this happens without a question, so note your settings first if you may want them back.
 
 ## Use keys in scripts and CI
 
