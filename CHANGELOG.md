@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`kunji ask --json-schema schema.json` and `--json`.** Get a JSON answer for scripts: only the
+  JSON is printed, so it pipes into `jq`. The schema is sent the way each provider expects
+  (`response_format` for OpenAI-compatible providers including Gemini, a forced tool call for
+  Anthropic) and the answer is checked locally. An invalid answer is sent back once with the
+  error, then kunji exits 4. `--json` accepts any JSON object. Providers or models that cannot
+  do structured output give a clear error. Adds the `jsonschema` dependency.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
@@ -237,6 +243,12 @@ All notable changes are listed here. The format follows
 ## [0.1.3] - 2026-11-15
 
 ### Added
+- **`kunji ask --json-schema schema.json` and `--json`.** Get a JSON answer for scripts: only the
+  JSON is printed, so it pipes into `jq`. The schema is sent the way each provider expects
+  (`response_format` for OpenAI-compatible providers including Gemini, a forced tool call for
+  Anthropic) and the answer is checked locally. An invalid answer is sent back once with the
+  error, then kunji exits 4. `--json` accepts any JSON object. Providers or models that cannot
+  do structured output give a clear error. Adds the `jsonschema` dependency.
 - **One-line installer, no Python needed.** macOS/Linux:
   `curl -fsSL https://kunji.iamsuraj.me/install.sh | sh`,
   Windows: `irm https://kunji.iamsuraj.me/install.ps1 | iex`.
@@ -260,6 +272,12 @@ All notable changes are listed here. The format follows
 First release with these features (0.1.1 was built but never published).
 
 ### Added
+- **`kunji ask --json-schema schema.json` and `--json`.** Get a JSON answer for scripts: only the
+  JSON is printed, so it pipes into `jq`. The schema is sent the way each provider expects
+  (`response_format` for OpenAI-compatible providers including Gemini, a forced tool call for
+  Anthropic) and the answer is checked locally. An invalid answer is sent back once with the
+  error, then kunji exits 4. `--json` accepts any JSON object. Providers or models that cannot
+  do structured output give a clear error. Adds the `jsonschema` dependency.
 - **A menu, so you don't have to remember commands.** Run `kunji` and pick what you want
   with the arrow keys: chat, saved chats, prompts, compare, models, providers, usage,
   budgets and settings. It stays open until you choose Exit, and leaving a chat brings you
@@ -285,6 +303,12 @@ First release with these features (0.1.1 was built but never published).
 ## [0.1.0] - 2026-11-02
 
 ### Added
+- **`kunji ask --json-schema schema.json` and `--json`.** Get a JSON answer for scripts: only the
+  JSON is printed, so it pipes into `jq`. The schema is sent the way each provider expects
+  (`response_format` for OpenAI-compatible providers including Gemini, a forced tool call for
+  Anthropic) and the answer is checked locally. An invalid answer is sent back once with the
+  error, then kunji exits 4. `--json` accepts any JSON object. Providers or models that cannot
+  do structured output give a clear error. Adds the `jsonschema` dependency.
 - Interactive chat with streaming markdown answers, slash commands and history.
 - Providers: OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek, Mistral, xAI, Together,
   Ollama, and custom OpenAI-compatible servers.
