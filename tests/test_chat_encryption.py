@@ -5,6 +5,7 @@ import json
 import os
 import threading
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 import keyring
@@ -390,6 +391,27 @@ def test_encrypt_creates_the_key_when_missing(isolated):
     assert keystore.get_chat_key() is None
     assert runner.invoke(app, ["history", "encrypt"]).exit_code == 0
     assert keystore.get_chat_key() is not None
+
+
+def test_convert_counts_a_finished_chat_once_whatever_the_directory_order(isolated, monkeypatch):
+    for text in ("a", "b"):
+        chat(text)
+    history.convert(True)
+    # An interrupted run: one chat has both its encrypted copy and its plain original.
+    record = history.list_all()[0]
+    (history.chats_dir() / f"{record.id}.json").write_text(
+        json.dumps(asdict(record)), encoding="utf-8"
+    )
+    real = history.chat_files
+    # The plain original is visited before its encrypted copy (iterdir order is arbitrary).
+    monkeypatch.setattr(
+        history,
+        "chat_files",
+        lambda *a, **k: sorted(real(*a, **k), key=lambda p: p.suffix != ".json"),
+    )
+    result = history.convert(True)
+    assert result.converted == 1 and result.skipped == 1 and not result.failed
+    assert files(".json") == [] and len(files(".kenc")) == 2
 
 
 def test_encrypt_interrupted_then_rerun_finishes(isolated, monkeypatch):

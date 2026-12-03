@@ -521,10 +521,16 @@ def convert(to_encrypted: bool) -> Conversion:
                 hint="Restore it with: kunji history key import   (or set KUNJI_CHAT_KEY)",
             )
     box = _Key()
+    # Directory order is arbitrary: a chat converted just now must not also be counted as skipped.
+    converted_ids: set[str] = set()
     for path in chat_files():
         old_form, new_form = (PLAIN, ENCRYPTED) if to_encrypted else (ENCRYPTED, PLAIN)
         if path.suffix != old_form:
-            if path.suffix == new_form and not path.with_suffix(old_form).exists():
+            if (
+                path.suffix == new_form
+                and path.stem not in converted_ids
+                and not path.with_suffix(old_form).exists()
+            ):
                 result.skipped += 1
             continue
         with _chats_lock():
@@ -552,6 +558,7 @@ def convert(to_encrypted: bool) -> Conversion:
                         raise OSError("the copy did not read back the same")
                 path.unlink()
                 result.converted += 1
+                converted_ids.add(path.stem)
             except OSError as exc:
                 result.failed.append((path.name, exc.strerror or str(exc)))
     if to_encrypted:
