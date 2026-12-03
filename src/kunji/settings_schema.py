@@ -115,6 +115,14 @@ SETTINGS: tuple[Setting, ...] = (
             "Let Anthropic cache the system prompt and earlier messages, so long chats cost less.",
         )
     ),
+    Setting(
+        Field(
+            "chat.project_file",
+            "Project instructions",
+            "bool",
+            "Add KUNJI.md or AGENTS.md from the current folder to the system prompt.",
+        )
+    ),
 )
 
 
