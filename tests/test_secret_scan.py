@@ -5,6 +5,8 @@ import json
 import httpx
 import keyring
 import pytest
+from prompt_toolkit.application import create_app_session
+from prompt_toolkit.output import DummyOutput
 from typer.testing import CliRunner
 
 import kunji.chat as chat_mod
@@ -260,12 +262,13 @@ def test_input_history_does_not_keep_secrets(tmp_path):
     from kunji.ui.input import chat_prompt
 
     path = tmp_path / "history.txt"
-    session = chat_prompt(
-        str(path),
-        lambda: [],
-        lambda: [],
-        scrub=lambda text: secret_scan.redact_text(text),
-    )
+    with create_app_session(output=DummyOutput()):  # no real console on Windows CI
+        session = chat_prompt(
+            str(path),
+            lambda: [],
+            lambda: [],
+            scrub=lambda text: secret_scan.redact_text(text),
+        )
     session.history.store_string(f"deploy with {OPENAI} please")
     session.history.store_string("an ordinary question")
     saved = path.read_text(encoding="utf-8")
