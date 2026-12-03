@@ -107,6 +107,14 @@ SETTINGS: tuple[Setting, ...] = (
             "Download the model price list so costs can be shown.",
         )
     ),
+    Setting(
+        Field(
+            "chat.project_file",
+            "Project instructions",
+            "bool",
+            "Add KUNJI.md or AGENTS.md from the current folder to the system prompt.",
+        )
+    ),
 )
 
 
