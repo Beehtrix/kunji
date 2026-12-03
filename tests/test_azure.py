@@ -152,3 +152,34 @@ def test_azure_resource_english_text_unchanged():
     with pytest.raises(ProviderError) as info:
         make_provider(all_specs(_azure_cfg(resource="bad/x"))["azure"], api_key=KEY)
     assert "No Azure resource set for Azure OpenAI." in str(info.value)
+
+
+def test_home_add_provider_passes_plain_resource_default(monkeypatch):
+    """Home calls keys_add directly, so `resource` must not be a Typer OptionInfo."""
+    import typer
+
+    from kunji import cli
+    from kunji.home import Home
+
+    monkeypatch.setattr(cli, "_choose_provider", lambda cfg: "azure")
+    with pytest.raises(typer.Exit):  # no resource known, not a tty: clean error, no crash
+        Home._keys_add(object.__new__(Home))
+
+
+def test_failed_key_entry_keeps_previous_resource():
+    cfg = _azure_cfg()
+    cfg.save()
+    result = runner.invoke(
+        app,
+        ["keys", "add", "azure", "--resource", "other", "--key-stdin", "--no-verify"],
+        input="\n",
+    )
+    assert result.exit_code == 1
+    assert Config.load().get("providers.azure.resource") == "acme"
+
+
+def test_azure_refuses_cleartext_base_url():
+    cfg = _azure_cfg(base_url="http://acme.openai.azure.com")
+    with pytest.raises(ProviderError) as exc:
+        make_provider(all_specs(cfg)["azure"], api_key=KEY)
+    assert "https" in str(exc.value)

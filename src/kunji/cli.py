@@ -650,8 +650,7 @@ def _ask_azure_resource(cfg: Config, spec: ProviderSpec, resource: str | None) -
         raise typer.Exit(1)
     entry = cfg.provider_entry(spec.id) or {}
     entry["resource"] = name
-    cfg.set(f"providers.{spec.id}", entry)
-    cfg.save()
+    cfg.set(f"providers.{spec.id}", entry)  # saved by keys_add once the key is stored
     return get_spec(cfg, spec.id)
 
 

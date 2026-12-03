@@ -300,6 +300,11 @@ def make_provider(
             t("azure.resource.unset", name=spec.name),
             hint=t("azure.resource.unset_hint"),
         )
+    if spec.kind == "azure" and not spec.base_url.lower().startswith("https://"):
+        raise ProviderError(
+            t("azure.base_url.insecure", name=spec.name),
+            hint=t("azure.base_url.insecure_hint"),
+        )
     cls: type[Provider] = OpenAICompatProvider
     if spec.kind == "anthropic":
         cls = AnthropicProvider

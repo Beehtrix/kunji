@@ -43,4 +43,10 @@ MESSAGES: dict[str, str] = {
     "azure.resource.help": "Azure OpenAI रिसोर्स का नाम (केवल azure के लिए)।",
     "azure.resource.unset": "{name} के लिए कोई Azure रिसोर्स सेट नहीं है।",
     "azure.resource.unset_hint": "इसे सेट करें: kunji keys add azure --resource NAME",
+    "azure.base_url.insecure": (
+        "{name} का base_url https होना चाहिए, वरना आपकी कुंजी सादे पाठ में भेजी जाएगी।"
+    ),
+    "azure.base_url.insecure_hint": (
+        "https://<resource>.openai.azure.com उपयोग करें या providers.azure.base_url हटाएँ।"
+    ),
 }
