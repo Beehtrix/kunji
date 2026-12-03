@@ -37,7 +37,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
-from kunji.i18n import set_language, t
+from kunji.i18n import set_language
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -262,16 +262,6 @@ NoProjectOption = Annotated[
 ]
 
 
-def load_project(cfg: Config, no_project: bool = False) -> project.Project | None:
-    """The project instructions to send, or None when off (--no-project, chat.project_file)."""
-    if no_project or not cfg.get("chat.project_file", True):
-        return None
-    found = project.find()
-    if found and found.truncated:
-        warn(t("project.truncated", name=found.name, kb=project.MAX_BYTES // 1024))
-    return found
-
-
 def resolve_system(system: str | None, system_file: str | None) -> str | None:
     """The system prompt from -s, or from --system-file; giving both is an error."""
     if system_file is None:
@@ -323,10 +313,7 @@ def chat(
     _auto_prune(cfg, keep=[record.id] if record else [])
     found = None
     if record is None:  # a resumed chat keeps the system prompt it was saved with
-        found = load_project(cfg, no_project)
-        if found:
-            base = system if system is not None else str(cfg.get("chat.system_prompt") or "")
-            system = project.with_project(found, base)
+        system, found = project.apply(cfg, system, no_project)
     ChatSession(cfg, model, system, resume=record, no_history=no_history, project=found).run()
 
 
@@ -442,12 +429,9 @@ def ask(
         error("Nothing to ask.", 'Usage: kunji ask "your question"')
         raise typer.Exit(2)
     content, images = combine_parts(question, piped, file)
-    found = load_project(cfg, no_project)
-    if found:
-        base = system if system is not None else str(cfg.get("chat.system_prompt") or "")
-        system = project.with_project(found, base)
-        if sys.stdout.isatty() and not raw:
-            hint("  " + project.describe(found))
+    system, found = project.apply(cfg, system, no_project)
+    if found and sys.stdout.isatty() and not raw:
+        hint("  " + project.describe(found))
     one_shot(cfg, content, model, system, raw, images)
 
 

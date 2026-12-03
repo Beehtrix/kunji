@@ -765,6 +765,7 @@ class ChatSession:
             hint("  Set: /system You are a concise assistant.   Clear: /system off")
             return
         self.system = "" if arg.lower() in {"off", "none", "clear"} else arg
+        self.project = None  # the project instructions were part of what was just replaced
         self.forget_token_count()  # the last real count included the old system prompt
         success("System prompt cleared" if not self.system else "System prompt updated")
 

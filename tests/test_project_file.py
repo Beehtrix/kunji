@@ -223,3 +223,59 @@ def test_context_command_without_a_file(repo, console_at):
     cfg.set("default_model", "ollama:llama")
     ChatSession(cfg).command("/context")
     assert "No project instructions loaded" in console.export_text(styles=False, clear=False)
+
+
+def test_a_link_loop_is_skipped_and_the_next_file_is_used(repo):
+    loop = repo / "KUNJI.md"
+    try:
+        loop.symlink_to(loop)
+    except OSError:
+        pytest.skip("symlinks are not available here")
+    assert project.find() is None
+    (repo / "AGENTS.md").write_text("agents", encoding="utf-8")
+    found = project.find()
+    assert found is not None and found.name == "AGENTS.md"
+
+
+def test_chat_from_the_home_menu_loads_the_project_file(repo, monkeypatch):
+    from kunji.home import Home
+
+    (repo / "KUNJI.md").write_text("Project rules", encoding="utf-8")
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    cfg.set("chat.system_prompt", "from config")
+    cfg.save()
+    sessions = []
+    monkeypatch.setattr(ChatSession, "run", lambda self: sessions.append(self))
+    Home()._chat()
+    assert sessions[0].system == "Project rules\n\nfrom config"
+    assert sessions[0].project is not None
+
+
+def test_home_menu_resume_keeps_the_saved_system_prompt(repo, monkeypatch):
+    from kunji import history
+    from kunji.home import Home
+
+    (repo / "KUNJI.md").write_text("Project rules", encoding="utf-8")
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    cfg.save()
+    record = history.new_record("ollama:llama", "saved prompt")
+    sessions = []
+    monkeypatch.setattr(ChatSession, "run", lambda self: sessions.append(self))
+    Home()._chat(record)
+    assert sessions[0].system == "saved prompt" and sessions[0].project is None
+
+
+def test_system_command_replaces_the_project_instructions(repo, console_at):
+    (repo / "KUNJI.md").write_text("Project rules", encoding="utf-8")
+    console = console_at(100)
+    cfg = Config.load()
+    cfg.set("default_model", "ollama:llama")
+    session = ChatSession(cfg, system="Project rules", project=project.find())
+    session.command("/system")  # only shows the prompt
+    assert session.project is not None
+    session.command("/system off")
+    assert session.project is None
+    session.command("/context")
+    assert "No project instructions loaded" in console.export_text(styles=False, clear=False)

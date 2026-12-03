@@ -45,7 +45,7 @@ all its options.
 | `/prompts` | List saved prompts |
 | `/history` or `/history docker` | Recent chats, or search them |
 | `/cost` | What this chat and today have cost |
-| `/context` | Show the project instructions (`KUNJI.md` / `AGENTS.md`) loaded for this chat |
+| `/context` | Show which project instructions file (`KUNJI.md` / `AGENTS.md`) is loaded for this chat |
 | `/tokens` | Roughly how many tokens the next message sends, and what that input costs |
 | `/system You are concise.` | Set the system prompt (`/system off` clears it) |
 | `/retry` | Ask again for a new answer |

@@ -11,8 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from kunji.config import Config
 from kunji.i18n import t
 from kunji.providers.base import estimate_tokens
+from kunji.ui import warn
 
 NAMES = ("KUNJI.md", "AGENTS.md")  # KUNJI.md wins when a folder has both
 MAX_BYTES = 32 * 1024
@@ -66,7 +68,7 @@ def find(start: Path | None = None) -> Project | None:
                 real = candidate.resolve(strict=True)
                 if not real.is_file() or not real.is_relative_to(root):
                     continue
-            except OSError:
+            except (OSError, RuntimeError, ValueError):  # RuntimeError: link loop on Python < 3.13
                 continue
             loaded = _read(real)
             if loaded and loaded[0]:
@@ -91,3 +93,22 @@ def size_label(tokens: int) -> str:
 def describe(project: Project) -> str:
     """`using KUNJI.md (1.2k tokens)`"""
     return t("project.using", name=project.name, tokens=size_label(project.tokens))
+
+
+def apply(
+    cfg: Config, system: str | None, no_project: bool = False
+) -> tuple[str | None, Project | None]:
+    """The system prompt for a new chat or question, and the project file it now includes.
+
+    Unchanged (and None) when `no_project` is set, `chat.project_file` is off or there is no file.
+    A file that had to be cut is reported with a warning.
+    """
+    if no_project or not cfg.get("chat.project_file", True):
+        return system, None
+    found = find()
+    if found is None:
+        return system, None
+    if found.truncated:
+        warn(t("project.truncated", name=found.name, kb=MAX_BYTES // 1024))
+    base = system if system is not None else str(cfg.get("chat.system_prompt") or "")
+    return with_project(found, base), found
