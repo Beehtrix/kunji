@@ -23,8 +23,12 @@ in a new release. CI runs `pip-audit` on every change and fails on known vulnera
 have a fixed version, and Dependabot proposes dependency updates weekly. When a vulnerability
 in a bundled dependency has a fix, we publish a patch release with rebuilt binaries within 7
 days (within 3 days if it is critical or reachable from kunji's code). Each release includes
-a CycloneDX SBOM (`kunji-<version>.cdx.json`) listing the bundled dependencies. Installs from
-PyPI pick up fixes with `pip install --upgrade kunji` or `kunji upgrade`.
+a CycloneDX SBOM (`kunji-<version>.cdx.json`) listing kunji's runtime dependencies as resolved
+on Linux x64; binaries for other platforms resolve their own dependencies, so versions or
+platform-specific packages can differ. Installs from PyPI pick up fixes with
+`pip install --upgrade --upgrade-strategy eager kunji`, because a plain `--upgrade` keeps an
+installed dependency that still satisfies kunji's requirements. The fixed version must be
+allowed by those requirements.
 
 ## Scope
 

@@ -91,7 +91,8 @@ jobs:
           name: dist
           path: dist/
 
-  # CycloneDX SBOM of the runtime dependencies bundled into the binaries; attached to the release.
+  # CycloneDX SBOM of kunji's runtime dependencies as resolved on Linux x64 (Python 3.12); attached
+  # to the release. The binaries resolve their own dependencies per platform, so it can differ.
   sbom:
     needs: verify
     if: needs.verify.outputs.release == 'true'
@@ -113,6 +114,7 @@ jobs:
           mkdir out
           cyclonedx-py environment "$RUNNER_TEMP/sbom-env" --pyproject pyproject.toml \
             --of JSON --sv 1.6 -o "out/kunji-${VERSION}.cdx.json"
+          python scripts/stamp_sbom.py "out/kunji-${VERSION}.cdx.json" "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
