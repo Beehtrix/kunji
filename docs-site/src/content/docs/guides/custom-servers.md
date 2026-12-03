@@ -80,10 +80,12 @@ Checked against the [vLLM 0.34.0 quickstart](https://docs.vllm.ai/en/stable/gett
 These commands have not been run against a live vLLM server, because vLLM needs a GPU or a recent
 Linux for its CPU build. Corrections are welcome.
 
-1. Install vLLM (Linux, Python 3.11 to 3.14, and an NVIDIA GPU for the default build) and start
-   the server with a Hugging Face model:
+1. Install vLLM in a new virtual environment (Linux, Python 3.11 to 3.14, and an NVIDIA GPU for
+   the default build), then start the server with a Hugging Face model:
 
    ```bash
+   uv venv --python 3.12 --seed
+   source .venv/bin/activate
    uv pip install vllm --torch-backend=auto
    vllm serve Qwen/Qwen2.5-1.5B-Instruct
    ```
@@ -147,14 +149,15 @@ Tested with llama.cpp build b12939 (`llama-server`, the Linux x86_64 release bin
 | `Could not reach <server>: ... Connection refused` | The server is not running, or the port in `--base-url` is wrong. Start the server and compare the port it prints with your `--base-url`. Windows and macOS word this error differently. |
 | `<server>: not found (Not Found)` | Something answered, but not your server: the port belongs to another program, or the path is wrong. The address should end in `/v1`. |
 | An empty answer, `No models matched.` from `kunji models`, or `UNVERIFIED` after `kunji keys add` | The address is missing `/v1`. LM Studio replies `Unexpected endpoint or method` with a success code, so kunji has no error to show. Add the server again with `/v1` at the end. llama.cpp also accepts addresses without `/v1`; use it anyway, so the same address works on every server. |
-| `<server> rejected the API key (401)` | The server was started with an API key. Run `kunji keys add <id>` and enter the same key. To try a key for one command, set `KUNJI_<ID>_API_KEY`, for example `KUNJI_LLAMACPP_API_KEY`. |
+| `<server> rejected the API key (401)` | The server was started with an API key. If you added it with `--no-key`, first add it again without that flag (same `--base-url` and `--name`), because kunji sends no key to a server added with `--no-key`, even one set in `KUNJI_<ID>_API_KEY`. Then run `kunji keys add <id>` and enter the same key. To try a key for one command, set `KUNJI_<ID>_API_KEY`, for example `KUNJI_LLAMACPP_API_KEY`. |
 | `No API key found for <server>` | You added the server without `--no-key` but did not store a key. Run `kunji keys add <id>`, or add the server again with `--no-key` if it needs none. |
 | `LM Studio error (400): No models loaded` | LM Studio has no model by that name. Copy a name from `kunji models lmstudio`, or load one with `lms load <model>`. |
 | `No secure OS keychain is available on this system` (Linux) | Install GNOME Keyring or KWallet, or set `KUNJI_<ID>_API_KEY` instead. |
 
-To fix the address of a server you already added, run the same `kunji providers add <id>
---base-url <new address>` command again. It replaces the old entry. `kunji config show` lists
-every address.
+To fix the address of a server you already added, run the same `kunji providers add` command
+again with the new address, and keep the `--no-key` and `--name` options you used the first time.
+It replaces the old entry, so leaving an option out resets it. `kunji config show` lists every
+address.
 
 ## Other servers
 

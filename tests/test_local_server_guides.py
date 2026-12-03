@@ -30,7 +30,9 @@ def test_guide_has_a_section_for_each_server_and_the_common_errors():
         assert heading in TEXT
     for tested in ("llmster", "b12939"):
         assert tested in TEXT  # says which version was tested
-    assert "vllm serve" in TEXT and "lms server start" in TEXT and "llama-server" in TEXT
+    assert "vllm serve" in TEXT
+    assert "lms server start" in TEXT
+    assert "llama-server" in TEXT
 
 
 @pytest.mark.parametrize("server_id", ["lmstudio", "vllm", "llamacpp"])
@@ -59,3 +61,24 @@ def test_every_error_message_in_the_guide_is_one_kunji_prints():
     ):
         assert message.strip(": (") in TEXT, message
         assert message.strip(": (") in source, message
+
+
+def test_vllm_steps_create_and_activate_an_environment_before_installing():
+    steps = TEXT[TEXT.index("### vLLM") : TEXT.index("### llama.cpp server")]
+    create = steps.index("uv venv")
+    activate = steps.index("source .venv/bin/activate")
+    install = steps.index("uv pip install vllm")
+    assert create < activate < install < steps.index("vllm serve")
+
+
+def test_rejected_key_fix_covers_servers_added_with_no_key():
+    row = next(line for line in TEXT.splitlines() if "rejected the API key (401)" in line)
+    assert "--no-key" in row
+    assert "add it again" in row
+
+
+def test_changing_an_address_keeps_the_original_options():
+    tail = TEXT[TEXT.index("To fix the address of a server") :]
+    paragraph = tail.split("\n\n", 1)[0]
+    assert "--no-key" in paragraph
+    assert "--name" in paragraph
