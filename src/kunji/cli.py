@@ -460,6 +460,7 @@ def compare(
     if len(refs) < 1:
         error("No models to compare.", "Add providers with: kunji keys add   or pass -m a -m b")
         raise typer.Exit(2)
+    keystore.unlock()  # one passphrase prompt, before the lane threads start
     text = " ".join(prompt)
     if as_json:
         lanes = collect_lanes(cfg, text, refs, live=False)
@@ -845,13 +846,20 @@ def keys_migrate(
         require_interactive_or_env()
     moved, missing = keystore.migrate(list(all_specs(cfg)), to)
     cfg.set("keys.backend", to)
-    cfg.save()
+    cfg.save()  # the old copies stay until the new backend is saved
+    kept = keystore.remove_old_copies(moved, to) if moved else []
     keystore.forget_passphrase()
+    if not moved:
+        detail = t("keys.migrate.none_found")
+    elif kept:
+        detail = t("keys.migrate.kept_old", names=", ".join(kept))
+    else:
+        detail = t("keys.migrate.removed_old")
     success(
         t("keys.migrate.moved_one", count=1, store=keystore.backend_name())
         if len(moved) == 1
         else t("keys.migrate.moved", count=len(moved), store=keystore.backend_name()),
-        t("keys.migrate.removed_old") if moved else t("keys.migrate.none_found"),
+        detail,
     )
     if missing and moved:
         hint("  " + t("keys.migrate.missing", names=", ".join(missing)))

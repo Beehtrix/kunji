@@ -52,6 +52,8 @@ MESSAGES: dict[str, str] = {
     "keys.migrate.moved": "{count} कुंजियाँ {store} में ले जाई गईं",
     "keys.migrate.moved_one": "{count} कुंजी {store} में ले जाई गई",
     "keys.migrate.removed_old": "पुरानी प्रतियाँ हटा दी गईं",
+    "keys.migrate.kept_old": "पुरानी प्रतियाँ हटाई नहीं जा सकीं: {names}",
+    "keystore.keychain_read_failed": "कीचेन से {name} की कुंजी पढ़ी नहीं जा सकी: {error}",
     "keys.migrate.none_found": "कोई संग्रहीत कुंजी नहीं मिली",
     "keys.migrate.missing": "इनके लिए कोई संग्रहीत कुंजी नहीं: {names}",
     "keys.migrate.choose_passphrase": "पासफ़्रेज़ चुनने",

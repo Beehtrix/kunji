@@ -155,3 +155,78 @@ def test_doctor_recommends_file_without_keychain(monkeypatch):
     keyring.set_keyring(keyring.backends.fail.Keyring())
     result = runner.invoke(app, ["doctor"])
     assert "keys migrate --to file" in " ".join(result.output.split())
+
+
+class _FlakyKeyring:
+    """Wraps the in-memory keyring and fails selected operations."""
+
+    def __init__(self, inner, fail_get=(), fail_delete=()):
+        self.inner, self.fail_get, self.fail_delete = inner, set(fail_get), set(fail_delete)
+
+    def get_password(self, service, name):
+        if name in self.fail_get:
+            raise keyring.errors.KeyringError("locked")
+        return self.inner.get_password(service, name)
+
+    def set_password(self, service, name, value):
+        self.inner.set_password(service, name, value)
+
+    def delete_password(self, service, name):
+        if name in self.fail_delete:
+            raise keyring.errors.KeyringError("locked")
+        self.inner.delete_password(service, name)
+
+
+def _use_keychain():
+    cfg = Config.load()
+    cfg.set("keys.backend", "keychain")
+    cfg.save()
+
+
+def test_migrate_aborts_when_a_keychain_key_cannot_be_read(isolated, monkeypatch):
+    _use_keychain()
+    keyring.set_password(KEYRING_SERVICE, "groq", "gsk-1")
+    flaky = _FlakyKeyring(isolated, fail_get={"groq"})
+    monkeypatch.setattr(keystore, "keyring", flaky)
+    monkeypatch.setattr(keystore, "_keychain_available", lambda: True)
+    with pytest.raises(keystore.KeyStoreError):
+        keystore.migrate(["groq"], "file")
+    assert not keystore.keys_file().exists()
+    assert isolated.store[(KEYRING_SERVICE, "groq")] == "gsk-1"
+
+
+def test_migrate_reports_old_copies_it_could_not_remove(isolated, monkeypatch):
+    _use_keychain()
+    keyring.set_password(KEYRING_SERVICE, "groq", "gsk-1")
+    flaky = _FlakyKeyring(isolated, fail_delete={"groq"})
+    monkeypatch.setattr(keystore, "keyring", flaky)
+    monkeypatch.setattr(keystore, "_keychain_available", lambda: True)
+    result = runner.invoke(app, ["keys", "migrate", "--to", "file"])
+    assert result.exit_code == 0, result.output
+    out = " ".join(result.output.split())
+    assert "old copies were removed" not in out
+    assert "groq" in out
+    assert Config.load().get("keys.backend") == "file"
+
+
+def test_migrate_keeps_old_copies_if_config_cannot_be_saved(isolated, monkeypatch):
+    _use_keychain()
+    keyring.set_password(KEYRING_SERVICE, "groq", "gsk-1")
+
+    def boom(self):
+        raise OSError("read-only")
+
+    monkeypatch.setattr(Config, "save", boom)
+    result = runner.invoke(app, ["keys", "migrate", "--to", "file"])
+    assert result.exit_code != 0
+    assert isolated.store[(KEYRING_SERVICE, "groq")] == "gsk-1"
+
+
+def test_compare_unlocks_the_store_once_before_the_workers(monkeypatch):
+    calls = []
+    monkeypatch.setattr(keystore, "unlock", lambda: calls.append("unlock"))
+    monkeypatch.setattr(
+        "kunji.compare.collect_lanes", lambda *a, **k: calls.append("collect") or []
+    )
+    runner.invoke(app, ["compare", "--json", "-m", "openai:a", "-m", "groq:b", "hi"])
+    assert calls[:1] == ["unlock"]

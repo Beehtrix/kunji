@@ -54,6 +54,8 @@ MESSAGES: dict[str, str] = {
     "keys.migrate.moved": "Moved {count} keys to the {store}",
     "keys.migrate.moved_one": "Moved {count} key to the {store}",
     "keys.migrate.removed_old": "the old copies were removed",
+    "keys.migrate.kept_old": "the old copies could not be removed: {names}",
+    "keystore.keychain_read_failed": "Could not read the {name} key from the keychain: {error}",
     "keys.migrate.none_found": "no stored keys were found",
     "keys.migrate.missing": "No stored key for: {names}",
     "keys.migrate.choose_passphrase": "Choosing a passphrase",

@@ -8,7 +8,6 @@ writes keys to its config file and never sends them anywhere except the provider
 
 from __future__ import annotations
 
-import contextlib
 import getpass
 import json
 import os
@@ -281,10 +280,10 @@ def delete_key(provider_id: str) -> bool:
 
 
 def migrate(provider_ids: list[str], target: str) -> tuple[list[str], list[str]]:
-    """Copy stored keys to `target` ("file" or "keychain"), verify them, then remove the old copy.
+    """Copy stored keys to `target` ("file" or "keychain") and verify they read back identical.
 
-    Returns (moved, missing). Old copies are deleted only after the new ones read back
-    identical. The caller switches keys.backend afterwards.
+    Returns (moved, missing). Nothing is removed here: the caller saves keys.backend and then
+    calls remove_old_copies(), so a failed save leaves the old store intact and in use.
     """
     if target not in BACKENDS:
         raise KeyStoreError(t("keystore.unknown_store", target=target))
@@ -302,8 +301,11 @@ def migrate(provider_ids: list[str], target: str) -> tuple[list[str], list[str]]
             for pid in provider_ids:
                 try:
                     value = keyring.get_password(KEYRING_SERVICE, pid)
-                except KeyringError:
-                    value = None
+                except KeyringError as exc:
+                    # An unreadable key is not a missing key: stop before changing anything.
+                    raise KeyStoreError(
+                        t("keystore.keychain_read_failed", name=pid, error=str(exc))
+                    ) from exc
                 if value:
                     old[pid] = value
     wanted = {pid: old[pid] for pid in provider_ids if pid in old}
@@ -323,16 +325,33 @@ def migrate(provider_ids: list[str], target: str) -> tuple[list[str], list[str]]
                     raise KeyStoreError(t("keystore.readback_keychain"))
             except KeyringError as exc:
                 raise KeyStoreError(t("keystore.keychain_save_failed", error=str(exc))) from exc
-    # Everything is safely in the new place; remove the old copies.
-    if source == "keychain":
-        for pid in wanted:
-            with contextlib.suppress(KeyringError):
-                keyring.delete_password(KEYRING_SERVICE, pid)
-    else:
-        with contextlib.suppress(OSError):
-            keys_file().unlink()
     missing = [pid for pid in provider_ids if pid not in wanted]
     return list(wanted), missing
+
+
+def remove_old_copies(moved: list[str], target: str) -> list[str]:
+    """Delete the copies left in the store `target` replaced. Call after the new backend is saved.
+
+    Returns what could not be removed (provider ids, or the keys file path), so the caller can
+    say so instead of claiming the old copies are gone.
+    """
+    kept: list[str] = []
+    if target == "file":
+        for pid in moved:
+            try:
+                keyring.delete_password(KEYRING_SERVICE, pid)
+            except PasswordDeleteError:
+                pass  # already gone
+            except KeyringError:
+                kept.append(pid)
+    else:
+        try:
+            keys_file().unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            kept.append(str(keys_file()))
+    return kept
 
 
 def mask(value: str | None) -> str:
