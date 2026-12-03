@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`kunji providers status`.** Checks every provider that has a key (or is set up in your
+  config) in one go, in parallel, with a 5 second limit each. A table shows ✓ or ✗, how long the
+  provider took, and a short reason such as `401 key rejected`, `timeout` or `no key`. Add
+  `--json` for scripts. The exit code is 1 if any provider fails. It makes one "list models"
+  request per provider, the same one `kunji keys test` makes. Keys are never printed.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).

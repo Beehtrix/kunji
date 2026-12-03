@@ -7,7 +7,7 @@ servers in the path of your conversations.
 
 | Request | When | What is sent | Turn off |
 | --- | --- | --- | --- |
-| Your provider's API | When you chat, ask, compare, list models | Your prompt + your key, to that provider only | — |
+| Your provider's API | When you chat, ask, compare, list models, test keys or run `kunji providers status` | Your prompt + your key, to that provider only | — |
 | `pypi.org/pypi/kunji/json` | At most once a day | Nothing about you (plain GET) | `kunji config set updates.check false` |
 | `openrouter.ai/api/v1/models` | At most once a day | Nothing about you (plain GET, public price list) | `kunji config set network.catalog false` |
 | `raw.githubusercontent.com/…/catalog/pricing.json` | At most once a day | Nothing about you | `kunji config set network.catalog false` |
