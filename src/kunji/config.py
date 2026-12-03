@@ -28,6 +28,7 @@ DEFAULTS: dict[str, Any] = {
         "keep_days": 0,
         "reasoning": "off",
         "save_thinking": False,
+        "project_file": True,
     },
     "display": {
         "currency": "USD",
