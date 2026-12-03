@@ -13,6 +13,10 @@ All notable changes are listed here. The format follows
   Anthropic) and the answer is checked locally. An invalid answer is sent back once with the
   error, then kunji exits 4. `--json` accepts any JSON object. Providers or models that cannot
   do structured output give a clear error. Adds the `jsonschema` dependency.
+- **Project instructions.** `kunji chat` and `kunji ask` add a `KUNJI.md` (or `AGENTS.md`) from the
+  current folder or a parent, up to the git root, to the system prompt (32 KB at most). The chat
+  header shows `using KUNJI.md (1.2k tokens)` and `/context` prints what was loaded. Turn it off
+  with `--no-project` or `chat.project_file = false`.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).

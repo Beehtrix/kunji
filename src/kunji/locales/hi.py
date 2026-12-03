@@ -52,4 +52,11 @@ MESSAGES: dict[str, str] = {
     "ask.json.unsupported_hint": "दूसरा मॉडल या प्रोवाइडर आज़माएँ, या सामान्य `kunji ask` इस्तेमाल करें।",
     "ask.json.anthropic_object": "Anthropic को ऐसा स्कीमा चाहिए जिसका ऊपरी स्तर ऑब्जेक्ट हो।",
     "ask.json.anthropic_object_hint": 'उसे लपेटें, जैसे {{"type": "object", "properties": {{...}}}}',
+    "project.using": "{name} इस्तेमाल हो रही है ({tokens} tokens)",
+    "project.truncated": "{name} {kb} KB से बड़ी है; सिर्फ़ पहले {kb} KB इस्तेमाल होंगे।",
+    "project.none": (
+        "कोई project निर्देश लोड नहीं हुए "
+        "(इस folder या git root तक के parent folder में KUNJI.md या AGENTS.md)।"
+    ),
+    "project.edit_note": "फ़ाइल में बदलाव अगली chat में लागू होंगे। /system इन निर्देशों को बदल देता है।",
 }
