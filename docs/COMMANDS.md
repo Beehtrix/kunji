@@ -125,7 +125,7 @@ Chats are stored only on your computer. Stop saving with
 | `kunji keys remove groq` | Delete a key and its settings (`--yes` skips the question) |
 | `kunji providers` | All supported providers |
 | `kunji providers remove lmstudio` | Remove a custom server you added |
-| `kunji providers add lmstudio --base-url http://localhost:1234/v1 --no-key` | Add your own OpenAI-compatible server (see [Custom providers](CUSTOM_PROVIDERS.md)) |
+| `kunji providers add lmstudio --base-url http://localhost:1234/v1 --no-key` | Add your own OpenAI-compatible server (see [Custom providers](CUSTOM_PROVIDERS.md)). `--name "LM Studio"` sets the name shown in lists |
 
 ## Cost and budgets
 

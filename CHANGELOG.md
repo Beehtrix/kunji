@@ -6,6 +6,14 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Docs refresh.** The README, `ROADMAP.md`, `docs/COMMANDS.md` and `docs/CONFIG.md` now match
+  the current commands and settings. The docs site has new guides for undo and branch, the
+  settings form and the language setting, and the install page covers Homebrew, the macOS
+  Gatekeeper warning and the glibc 2.35 requirement of the Linux ARM64 download. A new check,
+  `python scripts/check_settings_docs.py`, fails CI when a setting in the Settings form is missing
+  from the configuration docs.
+
 ### Added
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
