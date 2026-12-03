@@ -629,6 +629,32 @@ def _choose_provider(cfg: Config) -> str:
     return choice
 
 
+def _ask_azure_resource(cfg: Config, spec: ProviderSpec, resource: str | None) -> ProviderSpec:
+    """Azure URLs contain the resource name, so `keys add azure` needs it too."""
+    from kunji.providers.azure import valid_resource
+
+    current = str(cfg.provider_entry(spec.id).get("resource", ""))
+    name = (resource or "").strip()
+    if not name and not current and spec.base_url:
+        return spec  # a full providers.azure.base_url is already set
+    if not name:
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            from kunji.ui.input import pick_or_type
+
+            asked = pick_or_type("Azure resource name (before .openai.azure.com)", [], current)
+            name = (asked or "").strip()
+        else:
+            name = current
+    if not valid_resource(name):
+        error("Azure needs a resource name, e.g. --resource my-company-openai.")
+        raise typer.Exit(1)
+    entry = cfg.provider_entry(spec.id) or {}
+    entry["resource"] = name
+    cfg.set(f"providers.{spec.id}", entry)
+    cfg.save()
+    return get_spec(cfg, spec.id)
+
+
 @keys_app.command("add")
 def keys_add(
     provider: str = typer.Argument(None, help="Provider id, e.g. openai, anthropic, gemini."),
@@ -637,6 +663,9 @@ def keys_add(
         False, "--key-stdin", help="Read the key from stdin (for scripts)."
     ),
     no_verify: bool = typer.Option(False, "--no-verify", help="Skip the online key check."),
+    resource: str = typer.Option(
+        None, "--resource", help="Azure OpenAI resource name (azure only)."
+    ),
 ) -> None:
     """Add or replace a provider's API key (stored in your OS keychain)."""
     from kunji.chat import save_models_cache
@@ -645,6 +674,8 @@ def keys_add(
     cfg = load_config()
     pid = provider or _choose_provider(cfg)
     spec = get_spec(cfg, pid)
+    if spec.kind == "azure":
+        spec = _ask_azure_resource(cfg, spec, resource)
 
     key: str | None = None
     if spec.needs_key:

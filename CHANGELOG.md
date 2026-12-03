@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Azure OpenAI.** Use your company's Azure deployments with `kunji chat -m azure:<deployment>`.
+  `kunji keys add azure` asks for your resource name and checks the key; the key can also come
+  from `AZURE_OPENAI_API_KEY`. kunji sends it in the `api-key` header, and streaming, usage and
+  cost work as with OpenAI. Pick the API version with `providers.azure.api_version`, or set
+  `providers.azure.base_url` to your `https://<resource>.openai.azure.com/openai/v1/` address.
+  See the new Azure OpenAI page in the docs.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
