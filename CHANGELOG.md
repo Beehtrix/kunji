@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Amazon Bedrock.** `kunji chat -m bedrock:anthropic.claude-3-5-sonnet-20241022-v2:0` now
+  streams answers, with token usage, from Bedrock's Converse API, so you can use Claude, Llama,
+  Mistral and Nova models billed to your AWS account. Sign in with a Bedrock API key
+  (`kunji keys add bedrock`, or `AWS_BEARER_TOKEN_BEDROCK`). The region comes from
+  `providers.bedrock.region` or `AWS_REGION` and defaults to `us-east-1`. Signing in with
+  your normal AWS credentials is not supported yet.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
