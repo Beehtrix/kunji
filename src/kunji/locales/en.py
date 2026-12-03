@@ -51,4 +51,13 @@ MESSAGES: dict[str, str] = {
     "azure.base_url.insecure_hint": (
         "Use https://<resource>.openai.azure.com or remove providers.azure.base_url."
     ),
+    "project.using": "using {name} ({tokens} tokens)",
+    "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
+    "project.none": (
+        "No project instructions loaded "
+        "(KUNJI.md or AGENTS.md in this folder or a parent up to the git root)."
+    ),
+    "project.edit_note": (
+        "Changes to the file apply to the next chat. /system replaces these instructions."
+    ),
 }
