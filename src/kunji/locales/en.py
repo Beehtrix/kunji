@@ -40,4 +40,7 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} is ready",
     "home.menu.exit": "Exit",
     "home.bye": "bye",
+    # Chat: the line under each answer
+    "chat.meta.cached": "({count} cached)",
+    "chat.meta.saved": "saved {amount}",
 }

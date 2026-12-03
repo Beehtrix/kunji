@@ -107,10 +107,23 @@ SETTINGS: tuple[Setting, ...] = (
             "Download the model price list so costs can be shown.",
         )
     ),
+    Setting(
+        Field(
+            "providers.anthropic.prompt_cache",
+            "Claude prompt cache",
+            "bool",
+            "Let Anthropic cache the system prompt and earlier messages, so long chats cost less.",
+        )
+    ),
 )
 
 
+_SETTING_DEFAULTS: dict[str, Any] = {"providers.anthropic.prompt_cache": True}
+
+
 def _default(key: str) -> Any:
+    if key in _SETTING_DEFAULTS:
+        return _SETTING_DEFAULTS[key]
     node: Any = DEFAULTS
     for part in key.split("."):
         node = node.get(part) if isinstance(node, dict) else None

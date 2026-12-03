@@ -38,4 +38,7 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} तैयार है",
     "home.menu.exit": "बाहर निकलें",
     "home.bye": "अलविदा",
+    # Chat: the line under each answer
+    "chat.meta.cached": "({count} कैश्ड)",
+    "chat.meta.saved": "{amount} बचाए",
 }

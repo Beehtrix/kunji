@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Anthropic prompt caching.** Claude requests now mark the system prompt and the last earlier
+  message with `cache_control: {"type": "ephemeral"}`, so long chats pay the cheaper cached rate
+  for the repeated part. The line under each answer shows it, for example
+  `12,400 in (9,800 cached) · saved $0.03`. Turn it off with
+  `kunji config set providers.anthropic.prompt_cache false`.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
