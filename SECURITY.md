@@ -23,7 +23,8 @@ file was built by the `release.yml` workflow of this repository.
 With the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-gh attestation verify kunji-linux-x64 --repo testwithsuraj/kunji
+gh attestation verify kunji-linux-x64 --repo testwithsuraj/kunji \
+  --signer-workflow testwithsuraj/kunji/.github/workflows/release.yml
 ```
 
 `SHA256SUMS.txt` is also signed with [cosign](https://github.com/sigstore/cosign) (keyless).

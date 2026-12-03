@@ -134,7 +134,8 @@ The checksum only catches a corrupted download. To prove the file was built by t
 repository's release workflow, verify its attestation with the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-gh attestation verify kunji-macos-arm64 --repo testwithsuraj/kunji
+gh attestation verify kunji-macos-arm64 --repo testwithsuraj/kunji \
+  --signer-workflow testwithsuraj/kunji/.github/workflows/release.yml
 ```
 
 The same works for `kunji-linux-x64`, `kunji-linux-arm64` and `kunji-windows-x64.exe`. The

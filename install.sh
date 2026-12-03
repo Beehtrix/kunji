@@ -162,5 +162,5 @@ esac
 say "Update later with: kunji upgrade"
 say ""
 say "Note: this installs kunji from PyPI, which carries signed build attestations (PEP 740)."
-say "Single-file downloads can be checked with: gh attestation verify <file> --repo testwithsuraj/kunji"
+say "Single-file downloads can be checked with: gh attestation verify <file> --repo testwithsuraj/kunji --signer-workflow testwithsuraj/kunji/.github/workflows/release.yml"
 say "(see SECURITY.md). The installer itself does not check attestations, so it never needs gh."
