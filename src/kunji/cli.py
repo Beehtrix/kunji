@@ -2103,9 +2103,12 @@ def version() -> None:
 
 
 def _rewrite_prompt_shortcut(argv: list[str]) -> list[str]:
-    """`kunji @commit ...` → `kunji run-prompt commit ...`"""
-    if len(argv) > 1 and argv[1].startswith("@") and len(argv[1]) > 1:
-        return [argv[0], "run-prompt", argv[1][1:], *argv[2:]]
+    """`kunji @commit ...` → `kunji run-prompt commit ...`, also after root flags (`--plain`)."""
+    i = 1
+    while i < len(argv) and argv[i] in ("--plain", "--verbose"):
+        i += 1
+    if i < len(argv) and argv[i].startswith("@") and len(argv[i]) > 1:
+        return [*argv[:i], "run-prompt", argv[i][1:], *argv[i + 1 :]]
     return argv
 
 

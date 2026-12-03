@@ -2,7 +2,9 @@
 tables as `label: value` lines. Also the WCAG AA contrast check for both themes."""
 
 import io
+import os
 import re
+import sys
 
 import pytest
 from rich.console import Console
@@ -117,6 +119,21 @@ def test_config_set_applies_it_at_once(tmp_path, monkeypatch):
     assert is_plain() is True
 
 
+def test_settings_form_is_not_offered_in_plain_mode(monkeypatch):
+    from kunji import home
+
+    monkeypatch.setattr(home, "interactive", lambda: True)
+    monkeypatch.setattr(
+        "shutil.get_terminal_size", lambda fallback=(80, 24): os.terminal_size((120, 40))
+    )
+    assert home.form_available() is True
+    set_plain_flag(True)
+    assert home.form_available() is False
+    set_plain_flag(False)
+    set_plain_setting(True)
+    assert home.form_available() is False
+
+
 # Colour ------------------------------------------------------------------------------------
 
 
@@ -126,6 +143,7 @@ def _fresh_console(monkeypatch, **env):
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(theme, "_console", None)
+    monkeypatch.setattr(sys, "stdout", io.StringIO())  # a pipe, even under `pytest -s`
     return theme.get_console()
 
 
