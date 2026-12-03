@@ -29,6 +29,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from kunji.config import Config
+from kunji.i18n import t
 from kunji.keystore import redact
 from kunji.providers.base import Message, ProviderError, ProviderSpec, StreamEvent
 from kunji.providers.openai_compat import OpenAICompatProvider
@@ -87,11 +88,11 @@ def describe_source(cfg: Config | None) -> tuple[bool, str]:
             else "GOOGLE_APPLICATION_CREDENTIALS"
         )
         if not Path(path).expanduser().is_file():
-            return False, f"service account file from {where} was not found"
-        return True, f"service account file from {where}"
+            return False, t("vertex.src.file_missing", where=where)
+        return True, t("vertex.src.file", where=where)
     if shutil.which("gcloud") is None:
-        return False, "gcloud not found and no service account file set"
-    return True, "gcloud (gcloud auth print-access-token)"
+        return False, t("vertex.src.none")
+    return True, t("vertex.src.gcloud")
 
 
 def _b64url(data: bytes) -> str:
@@ -103,14 +104,13 @@ def _load_service_account(path: str) -> dict[str, Any]:
         data = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
     except OSError as exc:
         raise ProviderError(
-            "Could not read the Google service account file.",
-            hint="Check providers.vertex.credentials or GOOGLE_APPLICATION_CREDENTIALS. "
-            f"({type(exc).__name__})",
+            t("vertex.sa.read"),
+            hint=t("vertex.sa.read_hint", error=type(exc).__name__),
         ) from exc
     except ValueError as exc:
         raise ProviderError(
-            "The Google service account file is not valid JSON.",
-            hint="Download a fresh key from IAM & Admin > Service Accounts.",
+            t("vertex.sa.json"),
+            hint=t("vertex.sa.fresh_key"),
         ) from exc
     if (
         not isinstance(data, dict)
@@ -119,9 +119,8 @@ def _load_service_account(path: str) -> dict[str, Any]:
         or not data.get("private_key")
     ):
         raise ProviderError(
-            "That file is not a Google service account key.",
-            hint="It needs type, client_email and private_key. "
-            "For your own login, unset it and use: gcloud auth login",
+            t("vertex.sa.not_key"),
+            hint=t("vertex.sa.not_key_hint"),
         )
     return data
 
@@ -152,11 +151,11 @@ def _signed_jwt(account: dict[str, Any], now: float) -> str:
         key = serialization.load_pem_private_key(account["private_key"].encode(), password=None)
     except (ValueError, TypeError) as exc:
         raise ProviderError(
-            "The private key in the Google service account file could not be read.",
-            hint="Download a fresh key from IAM & Admin > Service Accounts.",
+            t("vertex.sa.private_key"),
+            hint=t("vertex.sa.fresh_key"),
         ) from exc
     if not isinstance(key, rsa.RSAPrivateKey):
-        raise ProviderError("The service account private key is not an RSA key.")
+        raise ProviderError(t("vertex.sa.not_rsa"))
     signature = key.sign(signing_input.encode("ascii"), padding.PKCS1v15(), hashes.SHA256())
     return signing_input + "." + _b64url(signature)
 
@@ -204,7 +203,7 @@ class TokenSource:
             )
         except httpx.HTTPError as exc:
             raise ProviderError(
-                f"Could not reach Google to sign in: {redact(str(exc), assertion)}",
+                t("vertex.token.unreachable", detail=redact(str(exc), assertion)),
                 retryable=True,
             ) from exc
         try:
@@ -217,10 +216,10 @@ class TokenSource:
             if isinstance(body, dict):
                 reason = str(body.get("error_description") or body.get("error") or "")
             raise ProviderError(
-                f"Google rejected the service account ({response.status_code})"
+                t("vertex.token.rejected", status=response.status_code)
                 + (f": {redact(reason, assertion)}" if reason else ""),
                 status=response.status_code,
-                hint="Check that the key is active and the account may use Vertex AI.",
+                hint=t("vertex.token.rejected_hint"),
             )
         try:
             lifetime = float(body.get("expires_in") or 3600)
@@ -233,9 +232,8 @@ class TokenSource:
         exe = shutil.which("gcloud")
         if exe is None:
             raise ProviderError(
-                "No Google credentials found.",
-                hint="Install gcloud and run: gcloud auth login   "
-                "(or set GOOGLE_APPLICATION_CREDENTIALS to a service account file)",
+                t("vertex.gcloud.none"),
+                hint=t("vertex.gcloud.none_hint"),
             )
         try:
             done = subprocess.run(
@@ -247,8 +245,8 @@ class TokenSource:
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise ProviderError(
-                f"Could not run gcloud ({type(exc).__name__}).",
-                hint="Try it yourself: gcloud auth print-access-token",
+                t("vertex.gcloud.run", error=type(exc).__name__),
+                hint=t("vertex.gcloud.run_hint"),
             ) from exc
         token = done.stdout.strip()
         if done.returncode != 0 or not token:
@@ -256,8 +254,8 @@ class TokenSource:
                 done.stderr.strip().splitlines()[-1] if done.stderr.strip() else "", token
             )
             raise ProviderError(
-                "gcloud could not give an access token" + (f": {detail}" if detail else "."),
-                hint="Sign in with: gcloud auth login",
+                t("vertex.gcloud.token") + (f": {detail}" if detail else "."),
+                hint=t("vertex.gcloud.token_hint"),
             )
         return token, GCLOUD_TOKEN_LIFETIME
 
@@ -288,8 +286,8 @@ class VertexProvider(OpenAICompatProvider):
             value = service_account_project(self.tokens.path)
         if not value:
             raise ProviderError(
-                "No Google Cloud project set for Vertex AI.",
-                hint="Set it with: kunji config set providers.vertex.project <project-id>",
+                t("vertex.project.unset"),
+                hint=t("vertex.project.unset_hint"),
             )
         return value
 
@@ -317,11 +315,8 @@ class VertexProvider(OpenAICompatProvider):
     def _error_from_response(self, response: httpx.Response) -> ProviderError:
         err = super()._error_from_response(response)
         if err.status in (401, 403):
-            err.message = f"{self.spec.name} refused the credentials ({err.status})"
-            err.hint = (
-                "Check the project, the Vertex AI API is enabled, and the account has "
-                "the 'Vertex AI User' role. Run: kunji doctor"
-            )
+            err.message = t("vertex.refused", name=self.spec.name, status=err.status)
+            err.hint = t("vertex.refused_hint")
         return err
 
     # Requests ---------------------------------------------------------------

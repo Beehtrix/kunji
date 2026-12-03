@@ -21,6 +21,7 @@ from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
 from kunji.engine import TurnResult, fallback_chain, stream_turn
+from kunji.i18n import t
 from kunji.providers import (
     ImagePart,
     Message,
@@ -330,7 +331,7 @@ class ChatSession:
             ("Model", self.model, 0),
             (
                 "Key",
-                "Google login"
+                t("vertex.login")
                 if self.spec.kind == "vertex"
                 else "local"
                 if not self.spec.needs_key

@@ -37,7 +37,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
-from kunji.i18n import set_language
+from kunji.i18n import set_language, t
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -871,7 +871,7 @@ def providers_list(ctx: typer.Context) -> None:
     rows = []
     for pid, spec in all_specs(cfg).items():
         kind = (
-            "Google login"
+            t("vertex.login")
             if spec.kind == "vertex"
             else "local"
             if not spec.needs_key
@@ -882,7 +882,7 @@ def providers_list(ctx: typer.Context) -> None:
         key, _ = key_for(spec)
         state = "LOCAL" if not spec.needs_key else ("KEY SET" if key else "—")
         if spec.kind == "vertex":
-            state = "LOGIN"
+            state = t("vertex.state.login")
         rows.append(
             [pid, spec.name, kind, spec.env_vars[0] if spec.env_vars else "—", status_text(state)]
         )
@@ -1956,10 +1956,10 @@ def _doctor_checks(
         add(
             DoctorCheck(
                 "vertex_credentials",
-                "Vertex AI credentials" if usable else "Vertex AI has no credentials",
+                t("doctor.vertex.ok") if usable else t("doctor.vertex.fail"),
                 "ok" if usable else "fail",
                 how,
-                None if usable else "run: gcloud auth login",
+                None if usable else t("doctor.vertex.fix"),
                 not usable,
                 "ok" if usable else "warn",
             )
