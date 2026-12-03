@@ -37,7 +37,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
-from kunji.i18n import set_language
+from kunji.i18n import set_language, t
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -912,6 +912,59 @@ def providers_list(ctx: typer.Context) -> None:
         )
     )
     hint("  Add a custom OpenAI-compatible server: kunji providers add <id> --base-url <url>")
+
+
+@providers_app.command("status")
+def providers_status(
+    as_json: bool = typer.Option(False, "--json", help="Print JSON for scripts."),
+) -> None:
+    """Check every configured provider and key at once. Exit code 1 if any fails."""
+    from kunji.providers.status import check_all
+
+    results = check_all(load_config())
+    failed = any(not r.ok for r in results)
+    if as_json:
+        print(json.dumps({"providers": [r.as_dict() for r in results]}, indent=2))
+        raise typer.Exit(1 if failed else 0)
+    if not results:
+        hint(t("providers.status.none"))
+        return
+    reasons = {
+        "no_key": t("providers.status.no_key"),
+        "key_rejected": t("providers.status.key_rejected"),
+        "rate_limited": t("providers.status.rate_limited"),
+        "server_error": t("providers.status.server_error"),
+        "timeout": t("providers.status.timeout"),
+        "http_error": t("providers.status.http_error"),
+        "unreachable": t("providers.status.unreachable"),
+    }
+    rows = []
+    for r in results:
+        if r.ok:
+            mark, note = "OK", ""
+        else:
+            reason = reasons[r.code]
+            if r.status is not None and r.code != "http_error":
+                reason = f"{r.status} {reason}"
+            elif r.status is not None:
+                reason = f"{reason} {r.status}"
+            mark, note = "FAIL", reason
+        latency = "" if r.latency_ms is None else f"{r.latency_ms} ms"
+        rows.append([r.name, status_text(("✓ " if r.ok else "✗ ") + mark), latency, note])
+    console.print(
+        ResponsiveTable(
+            [
+                Column(t("providers.status.col.provider"), min_width=8),
+                Column(t("providers.status.col.status"), min_width=6),
+                Column(t("providers.status.col.latency"), priority=1, min_width=6),
+                Column(t("providers.status.col.reason"), min_width=10, ratio=1),
+            ],
+            rows,
+            title=t("providers.status.title"),
+        )
+    )
+    if failed:
+        raise typer.Exit(1)
 
 
 @providers_app.command("add")
