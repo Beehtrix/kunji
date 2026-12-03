@@ -44,10 +44,10 @@ def kind_of(exc: ProviderError) -> str:
             return "proxy"
         return "dns" if _DNS_RE.search(text) else "network"
     status = exc.status
-    if status in (401, 403):
-        return "auth"
     if status == 402 or (status in (429, 400, 403) and _CREDITS_RE.search(text)):
         return "credits"
+    if status in (401, 403):
+        return "auth"
     if status == 404:
         return "notfound"
     if status == 429:
@@ -123,7 +123,7 @@ def provider_error_card(
             reason += " " + t("errors.notfound.close", matches=", ".join(matches))
             tries = [f"/model {pid}:{matches[0]}" if in_chat else f"kunji models {pid}"]
         else:
-            tries = [f"/models {pid}" if in_chat else f"kunji models {pid}"]
+            tries = ["/models" if in_chat else f"kunji models {pid}"]  # /models takes a name filter
     elif kind == "credits":
         reason = t("errors.credits.reason", name=name)
         tries = [f"kunji keys add {pid}", "kunji doctor"]
@@ -132,10 +132,12 @@ def provider_error_card(
             reason = t("errors.rate.reason_wait", name=name, wait=_wait_text(exc.retry_after))
         else:
             reason = t("errors.rate.reason", name=name)
-        tries = (["/retry"] if in_chat else []) + ["kunji config set fallback '[\"groq:...\"]'"]
+        # No /retry here: chat drops a refused question, so /retry would resend the one before it.
+        tries = ["kunji config set fallback '[\"groq:...\"]'"]
     elif kind == "context":
         reason = t("errors.context.reason", name=name)
-        tries = ["/undo", "/new"] if in_chat else [f"kunji models {pid}"]
+        # No /undo here: chat drops the refused question, so /undo would delete the last answer.
+        tries = ["/new"] if in_chat else [f"kunji models {pid}"]
     elif kind == "timeout":
         seconds = float(exc.extra.get("seconds") or 0)
         key = str(exc.extra.get("config_key") or "network.timeout")
@@ -152,7 +154,7 @@ def provider_error_card(
         tries = (["ollama serve"] if pid == "ollama" else []) + ["kunji doctor"]
     elif kind == "server":
         reason = t("errors.server.reason", name=name)
-        tries = (["/retry"] if in_chat else []) + ["kunji doctor"]
+        tries = ["kunji doctor"]
     else:
         # Not a known failure: show the message as the reason and keep the provider's own hint.
         reason = details

@@ -236,7 +236,7 @@ class Provider(ABC):
         exc = self._tag(self._build_response_error(response))
         try:
             code = _extract_error_code(response.text)
-        except httpx.HTTPError:
+        except (httpx.HTTPError, httpx.StreamError):  # the body may have failed to download
             code = ""
         if code:
             exc.extra.setdefault("code", code)

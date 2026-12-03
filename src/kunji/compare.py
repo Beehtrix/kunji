@@ -251,11 +251,12 @@ def collect_lanes(cfg: Config, prompt: str, refs: list[str], *, live: bool = Tru
                 on_text=lambda t: setattr(lane, "chars", lane.chars + len(t)),
             )
         except ProviderError as exc:
-            lane.error = keystore.redact(exc.message, secret)
+            # `lane.error` marks the lane done, so everything else is set before it
             lane.error_hint = exc.hint
             lane.card = provider_error_card(
                 exc, spec=spec, model=model, secret=secret, label=lane.ref
             )
+            lane.error = keystore.redact(exc.message, secret)
         except Exception as exc:  # noqa: BLE001 - one lane failing must not break the others
             lane.error = keystore.redact(str(exc), secret) or type(exc).__name__
 

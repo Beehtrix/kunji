@@ -204,7 +204,7 @@ def test_rate_limit_shows_the_wait(console_at):
     console.print(provider_error_card(exc, spec=OPENAI, in_chat=True))
     text = _flat(console)
     assert "Wait 30 s" in text
-    assert "/retry" in text
+    assert "/retry" not in text  # the failed question is already dropped from the chat
 
 
 def test_model_not_found_suggests_close_matches(console_at):
@@ -218,6 +218,39 @@ def test_model_not_found_suggests_close_matches(console_at):
     assert "/model openai:gpt-4o-mini" in text
 
 
+def test_model_not_found_in_chat_lists_the_current_models(console_at):
+    exc = fail_with(status=404, body="no such model", model="zzz")
+    console = console_at(120)
+    console.print(provider_error_card(exc, spec=OPENAI, in_chat=True))
+    assert re.search(r"/models(\s|$)", _flat(console))
+    assert "/models openai" not in _flat(console)  # /models takes a name filter, not a provider
+
+
+def test_server_error_in_chat_does_not_suggest_retry(console_at):
+    exc = fail_with(status=503, body="down")
+    console = console_at(100)
+    console.print(provider_error_card(exc, spec=OPENAI, in_chat=True))
+    assert "/retry" not in _flat(console)
+
+
+def test_forbidden_with_a_quota_code_is_a_credits_error():
+    body = '{"error": {"code": "insufficient_quota", "message": "You exceeded your quota"}}'
+    assert kind_of(fail_with(status=403, body=body)) == "credits"
+
+
+def test_error_body_that_fails_to_read_still_gives_a_provider_error():
+    class Broken(httpx.SyncByteStream):
+        def __iter__(self):
+            raise httpx.ReadError("connection dropped")
+
+    response = httpx.Response(503, stream=Broken())
+    from kunji.providers import make_provider
+
+    with make_provider(OPENAI, api_key=KEY) as provider:
+        exc = provider._error_from_response(response)
+    assert exc.status == 503
+
+
 def test_card_without_spec_uses_the_provider_on_the_error(console_at):
     exc = fail_with(status=401, body="no")
     console = console_at(80)
@@ -225,12 +258,13 @@ def test_card_without_spec_uses_the_provider_on_the_error(console_at):
     assert "kunji keys add openai" in _flat(console)
 
 
-def test_context_too_long_in_chat_suggests_undo_and_new(console_at):
+def test_context_too_long_in_chat_suggests_new_not_undo(console_at):
     exc = fail_with(status=400, body="This model's maximum context length is 8192 tokens")
     console = console_at(100)
     console.print(provider_error_card(exc, spec=OPENAI, in_chat=True))
     text = _flat(console)
-    assert "/undo" in text and "/new" in text
+    assert "/new" in text
+    assert "/undo" not in text  # it would delete the previous, successful answer
 
 
 def test_card_is_translated(console_at):
@@ -381,6 +415,27 @@ def test_compare_failed_lane_renders_card(console_at, monkeypatch):
     assert "openai:gpt-4o: Key rejected" in text
     assert "kunji keys add openai" in text
     assert KEY not in console.export_text(clear=False)
+
+
+def test_compare_returns_lanes_with_their_cards_even_when_a_card_is_slow(monkeypatch):
+    import time
+
+    from kunji import compare as compare_mod
+
+    real_card = compare_mod.provider_error_card
+
+    def slow_card(*args, **kwargs):
+        time.sleep(0.3)  # a 404 card reads the cached model list
+        return real_card(*args, **kwargs)
+
+    def fail(*args, **kwargs):
+        raise ProviderError("down", status=503)
+
+    monkeypatch.setattr(compare_mod, "provider_error_card", slow_card)
+    monkeypatch.setattr(compare_mod, "stream_turn", fail)
+    lanes = compare_mod.collect_lanes(Config.load(), "hi", ["openai:gpt-4o"], live=True)
+    assert lanes[0].error
+    assert lanes[0].card is not None
 
 
 def test_keys_test_failure_renders_card(console_at, monkeypatch):
