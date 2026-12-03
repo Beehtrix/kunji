@@ -156,7 +156,8 @@ def _bindings() -> KeyBindings:
 
     # Ctrl+K ends this prompt; the chat loop shows the palette and then prompts again. With no
     # real terminal (pipe, TERM=dumb) it does nothing, and /help still lists everything.
-    @kb.add("c-k")
+    # Not during Ctrl+R search: there the current buffer is the search query, not the draft.
+    @kb.add("c-k", filter=~is_searching)
     def _palette(event: KeyPressEvent) -> None:
         if command_palette.palette_available():
             event.app.exit(exception=PaletteRequested(event.current_buffer.text))

@@ -33,7 +33,6 @@ SEPARATORS = "/:-_. @"
 # Keys that do the same thing as a command, shown next to it.
 SHORTCUTS: dict[str, str] = {
     "/exit": "ctrl+d",
-    "/history": "ctrl+r",
 }
 # Commands that need something typed after them, so the palette inserts them instead of running.
 NEEDS_ARGUMENT = {"/model", "/file"}

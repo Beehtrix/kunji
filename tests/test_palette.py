@@ -13,6 +13,7 @@ from kunji.ui import palette as pal
 from kunji.ui.input import SLASH_COMMANDS, PaletteRequested, chat_prompt
 
 CTRL_K = "\x0b"
+CTRL_R = "\x12"
 
 
 def _items(models=()):
@@ -52,6 +53,7 @@ def test_collect_items_kinds_and_actions():
     assert items["/help"].run and items["/help"].text == "/help"
     assert not items["/model"].run  # needs an argument
     assert items["/exit"].shortcut == "ctrl+d"
+    assert items["/history"].shortcut == ""  # ctrl+r searches typed input, it is not /history
     assert items["@explain"].kind == "prompt" and not items["@explain"].run
     assert items["@explain"].text == "@explain "
     assert items["fast"].kind == "alias" and items["fast"].text == "/model fast"
@@ -66,12 +68,13 @@ def test_opens_fast_with_500_models():
     models = [f"prov{n % 20}:model-{n}" for n in range(600)]
     best = 1.0
     for _ in range(5):
-        start = time.perf_counter()
-        items = _items(models)
-        found = pal.filter_items(items, "mod5")
-        pal.render_rows(found, 0, 80)
-        pal.build_palette(items)
-        best = min(best, time.perf_counter() - start)
+        with create_app_session(output=DummyOutput()):  # no real console on Windows CI
+            start = time.perf_counter()
+            items = _items(models)
+            found = pal.filter_items(items, "mod5")
+            pal.render_rows(found, 0, 80)
+            pal.build_palette(items)
+            best = min(best, time.perf_counter() - start)
     assert found
     assert best < 0.1  # best of five, so a busy CI machine does not flake it
 
@@ -144,6 +147,11 @@ def test_ctrl_k_requests_palette_and_keeps_typed_text(monkeypatch):
     with pytest.raises(PaletteRequested) as caught:
         _prompt_with(f"hello{CTRL_K}")
     assert caught.value.text == "hello"
+
+
+def test_ctrl_k_is_ignored_during_history_search(monkeypatch):
+    monkeypatch.setattr(pal, "palette_available", lambda: True)
+    assert _prompt_with(f"hello{CTRL_R}abc{CTRL_K}\r\r") == "hello"
 
 
 def test_ctrl_k_does_nothing_without_a_terminal(monkeypatch):
