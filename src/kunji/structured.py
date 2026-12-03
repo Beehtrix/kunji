@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
 import jsonschema
+import jsonschema.validators
+from jsonschema.exceptions import ValidationError
 
 from kunji.i18n import t
 from kunji.providers import Message
@@ -51,17 +55,50 @@ def _unfence(text: str) -> str:
     return text
 
 
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not allowed in JSON")
+
+
+def _finite(value: Any) -> bool:
+    """False if a number anywhere inside `value` is infinite or NaN (e.g. from `1e999`)."""
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict):
+        return all(_finite(v) for v in value.values())
+    if isinstance(value, list):
+        return all(_finite(v) for v in value)
+    return True
+
+
+def _multiple_of(validator: Any, divisor: Any, instance: Any, schema: Any) -> Any:
+    """`multipleOf` on decimal text, so 4.35 is a multiple of 0.01 (binary floats say no)."""
+    if not validator.is_type(instance, "number"):
+        return
+    try:
+        ok = Decimal(repr(instance)) % Decimal(repr(divisor)) == 0
+    except (InvalidOperation, ZeroDivisionError):
+        yield from jsonschema.Draft202012Validator.VALIDATORS["multipleOf"](
+            validator, divisor, instance, schema
+        )
+        return
+    if not ok:
+        yield ValidationError(f"{instance!r} is not a multiple of {divisor!r}")
+
+
 def check_answer(text: str, schema: dict[str, Any] | None) -> tuple[Any, str]:
     """(parsed JSON, "") when the answer is valid, else (None, what is wrong with it)."""
     try:
-        value = json.loads(_unfence(text))
-    except json.JSONDecodeError as exc:
+        value = json.loads(_unfence(text), parse_constant=_reject_constant)
+    except ValueError as exc:  # includes json.JSONDecodeError
         return None, f"The answer is not valid JSON: {exc}"
+    if not _finite(value):
+        return None, "The answer is not valid JSON: a number is too large."
     if schema is None:
         if not isinstance(value, dict):
             return None, "The answer must be a JSON object."
         return value, ""
-    validator = jsonschema.validators.validator_for(schema)(schema)
+    base = jsonschema.validators.validator_for(schema)
+    validator = jsonschema.validators.extend(base, {"multipleOf": _multiple_of})(schema)
     errors = sorted(validator.iter_errors(value), key=lambda e: list(map(str, e.absolute_path)))
     if errors:
         where = "/".join(str(p) for p in errors[0].absolute_path) or "(top level)"

@@ -455,7 +455,10 @@ def _ask_json(
     sys_prompt = f"{base}\n\n{structured.JSON_RULE}".strip()
 
     def run(messages: list[Message], wanted: StructuredOutput) -> str:
-        return stream_turn(cfg, spec, model_id, messages, sys_prompt, structured=wanted).text
+        result = stream_turn(cfg, spec, model_id, messages, sys_prompt, structured=wanted)
+        if result.interrupted:
+            raise KeyboardInterrupt  # cancelled: do not validate or retry a partial answer
+        return result.text
 
     try:
         value = structured.ask_structured(

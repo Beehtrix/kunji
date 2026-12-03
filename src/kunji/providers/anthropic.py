@@ -96,7 +96,11 @@ class AnthropicProvider(Provider):
                     "input_schema": schema,
                 }
             ]
-            body["tool_choice"] = {"type": "tool", "name": STRUCTURED_TOOL}
+            body["tool_choice"] = {
+                "type": "tool",
+                "name": STRUCTURED_TOOL,
+                "disable_parallel_tool_use": True,
+            }
         try:
             with self.client.stream(
                 "POST", self._url("/v1/messages"), json=body, headers=self._headers()

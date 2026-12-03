@@ -253,3 +253,58 @@ def test_cli_json_flag_and_conflict(cli, tmp_path):
     schema.write_text("{}")
     assert run_ask(["--json", "--json-schema", str(schema)], tmp_path).exit_code == 2
     assert run_ask(["--json-schema", str(tmp_path / "nope.json")], tmp_path).exit_code == 2
+
+
+@pytest.mark.parametrize("text", ['{"total": NaN}', '{"total": Infinity}', '{"total": 1e999}'])
+def test_check_answer_rejects_non_finite_numbers(text):
+    value, problem = structured.check_answer(text, SCHEMA)
+    assert value is None
+    assert problem
+
+
+def test_check_answer_rejects_non_finite_numbers_without_schema():
+    assert structured.check_answer('{"a": NaN}', None)[1]
+
+
+@pytest.mark.parametrize("text", ['{"total": 4.35}', '{"total": 19.99}'])
+def test_check_answer_multiple_of_is_decimal_exact(text):
+    schema = {"type": "object", "properties": {"total": {"type": "number", "multipleOf": 0.01}}}
+    assert structured.check_answer(text, schema)[1] == ""
+    assert structured.check_answer('{"total": 4.355}', schema)[1]
+
+
+def test_cli_interrupt_does_not_start_a_retry(monkeypatch, tmp_path):
+    import kunji.engine as engine
+    from kunji.providers import Usage
+
+    calls = []
+
+    def fake(*a, **kw):
+        calls.append(1)
+        return engine.TurnResult(
+            BUILTIN["openai"], "gpt-test", "", Usage(), None, 0.1, interrupted=True
+        )
+
+    monkeypatch.setattr(engine, "stream_turn", fake)
+    monkeypatch.setenv("KUNJI_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-123456789")
+    result = run_ask(["--json"], tmp_path)
+    assert len(calls) == 1
+    assert result.exit_code != 4
+
+
+def test_anthropic_forces_a_single_tool_call():
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        body = sse({"type": "message_stop"})
+        return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
+
+    p = make_provider(
+        BUILTIN["anthropic"],
+        api_key="sk-ant-test-123456789",
+        transport=httpx.MockTransport(handler),
+    )
+    list(p.stream("m", [Message("user", "hi")], structured=StructuredOutput(SCHEMA)))
+    assert seen["body"]["tool_choice"]["disable_parallel_tool_use"] is True
