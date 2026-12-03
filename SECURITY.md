@@ -16,6 +16,16 @@ time to release a fix before disclosing publicly; we're happy to credit you.
 
 Only the latest minor release receives security fixes.
 
+## Dependency updates and rebuilds
+
+The release binaries bundle their dependencies, so a fixed dependency only reaches binary users
+in a new release. CI runs `pip-audit` on every change and fails on known vulnerabilities that
+have a fixed version, and Dependabot proposes dependency updates weekly. When a vulnerability
+in a bundled dependency has a fix, we publish a patch release with rebuilt binaries within 7
+days (within 3 days if it is critical or reachable from kunji's code). Each release includes
+a CycloneDX SBOM (`kunji-<version>.cdx.json`) listing the bundled dependencies. Installs from
+PyPI pick up fixes with `pip install --upgrade kunji` or `kunji upgrade`.
+
 ## Scope
 
 In scope:

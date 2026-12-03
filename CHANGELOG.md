@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Dependency vulnerability scanning and an SBOM.** CI now runs `pip-audit` and fails when a
+  dependency has a known vulnerability with a fixed version. Each release includes a CycloneDX
+  SBOM (`kunji-<version>.cdx.json`) that lists the dependencies bundled in the binaries, and
+  `SECURITY.md` says how quickly binaries are rebuilt for dependency fixes.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
