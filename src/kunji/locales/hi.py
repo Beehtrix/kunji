@@ -38,4 +38,6 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} तैयार है",
     "home.menu.exit": "बाहर निकलें",
     "home.bye": "अलविदा",
+    "bedrock.stream.error": "स्ट्रीम में त्रुटि",
+    "bedrock.stream.damaged": "रिस्पॉन्स स्ट्रीम क्षतिग्रस्त हो गई ({detail})",
 }

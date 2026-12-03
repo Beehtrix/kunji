@@ -164,3 +164,10 @@ def test_resolve_ref_keeps_model_colon(tmp_path):
         Config(path=tmp_path / "c.toml", data={}), "bedrock:anthropic.claude-3-haiku-20240307-v1:0"
     )
     assert spec.id == "bedrock" and model.endswith("v1:0")
+
+
+def test_damaged_stream_message_is_translated_and_english_unchanged():
+    from kunji.i18n import t
+
+    assert t("bedrock.stream.damaged", detail="x") == "the response stream was damaged (x)"
+    assert t("bedrock.stream.error") == "stream error"

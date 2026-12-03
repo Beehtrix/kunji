@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 import httpx
 
+from kunji.i18n import t
 from kunji.keystore import redact
 from kunji.providers.base import (
     Message,
@@ -186,7 +187,9 @@ class BedrockProvider(Provider):
                     continue
                 if message_type != "event":
                     name = str(headers.get(":exception-type") or headers.get(":error-code") or "")
-                    detail = redact(str(obj.get("message", "stream error")), self.api_key)
+                    detail = redact(
+                        str(obj.get("message") or t("bedrock.stream.error")), self.api_key
+                    )
                     raise ProviderError(
                         f"{self.spec.name}: {detail[:300]}",
                         retryable=name in _RETRYABLE_EXCEPTIONS,
@@ -210,5 +213,5 @@ class BedrockProvider(Provider):
                     )
         except ValueError as exc:
             raise ProviderError(
-                f"{self.spec.name}: the response stream was damaged ({exc})", retryable=True
+                f"{self.spec.name}: " + t("bedrock.stream.damaged", detail=exc), retryable=True
             ) from exc
