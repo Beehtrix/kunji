@@ -7,16 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
-- **Provider plugins.** Other packages can now add providers that are not OpenAI-compatible
-  (Bedrock, Cohere, a company gateway) through the `kunji.providers` entry point. Nothing loads
-  by default: install the package, then `kunji config set plugins.allow '["name"]'`.
-  `kunji config set plugins.enabled false` turns plugins off completely. Loaded plugins appear in
-  `kunji providers` (type `plugin`) and `kunji doctor` shows each installed plugin as loaded, not
-  allowed or failed. A plugin that fails to load is skipped, and one that crashes while answering
-  shows a normal error with your key removed, never a traceback. Keys work as usual
-  (`kunji keys add <id>`). The standalone single-file download cannot load plugins. See
-  [Write a provider plugin](docs/WRITING_PLUGINS.md) and the example in
-  `examples/kunji-provider-example`.
+- **Project instructions.** `kunji chat` and `kunji ask` add a `KUNJI.md` (or `AGENTS.md`) from the
+  current folder or a parent, up to the git root, to the system prompt (32 KB at most). The chat
+  header shows `using KUNJI.md (1.2k tokens)` and `/context` prints what was loaded. Turn it off
+  with `--no-project` or `chat.project_file = false`.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
