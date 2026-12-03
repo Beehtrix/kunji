@@ -265,7 +265,9 @@ def test_cli_has_no_bypass_flag(flag):
 def test_do_help_mentions_confirmation():
     result = runner.invoke(app, ["do", "--help"])
     assert result.exit_code == 0
-    assert "--dry-run" in result.output and "--shell" in result.output
+    # Rich colours the help on CI, which splits "--dry-run" into styled runs.
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    assert "--dry-run" in plain and "--shell" in plain
 
 
 def test_environment_and_config_cannot_skip_the_card(cfg, executed, monkeypatch):
