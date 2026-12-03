@@ -58,6 +58,7 @@ export default defineConfig({
           label: "Guides",
           items: [
             { label: "Chatting", slug: "guides/chatting" },
+            { label: "Project instructions", slug: "guides/project-instructions" },
             { label: "Switch and pick models", slug: "guides/models" },
             { label: "Saved prompts", slug: "guides/saved-prompts" },
             { label: "Chat history", slug: "guides/chat-history" },

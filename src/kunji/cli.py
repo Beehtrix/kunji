@@ -37,7 +37,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
-from kunji.i18n import set_language
+from kunji.i18n import set_language, t
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -253,6 +253,15 @@ SystemFileOption = Annotated[
 ]
 
 
+NoProjectOption = Annotated[
+    bool,
+    typer.Option(
+        "--no-project",
+        help="Don't add KUNJI.md or AGENTS.md from this project (overrides chat.project_file).",
+    ),
+]
+
+
 def resolve_system(system: str | None, system_file: str | None) -> str | None:
     """The system prompt from -s, or from --system-file; giving both is an error."""
     if system_file is None:
@@ -282,6 +291,7 @@ def chat(
         False, "--no-history", help="Don't save this chat (overrides chat.history)."
     ),
     system_file: SystemFileOption = None,
+    no_project: NoProjectOption = False,
 ) -> None:
     """Interactive chat with streaming answers, /commands and a live cost meter."""
     from kunji import history
@@ -301,7 +311,9 @@ def chat(
         raise typer.Exit()
     require_interactive("Chat", 'For scripts use: kunji ask "your question"')
     _auto_prune(cfg, keep=[record.id] if record else [])
-    ChatSession(cfg, model, system, resume=record, no_history=no_history).run()
+    ChatSession(
+        cfg, model, system, resume=record, no_history=no_history, no_project=no_project
+    ).run()
 
 
 def _auto_prune(cfg: Config, keep: list[str] | None = None) -> None:
@@ -354,11 +366,17 @@ def one_shot(
     system: str | None,
     raw: bool,
     images: list[ImagePart] | None = None,
+    no_project: bool = False,
 ) -> None:
+    from kunji import project
     from kunji.engine import stream_turn
 
     spec, model_id = resolve_ref(cfg, model)
     sys_prompt = system if system is not None else str(cfg.get("chat.system_prompt") or "")
+    found = project.load(cfg, no_project)
+    if found is not None and found.truncated:
+        warn(t("project.too_big", name=found.name, kb=project.MAX_BYTES // 1024))
+    sys_prompt = project.with_project(sys_prompt, found)
     messages = [Message("user", content, images=list(images or []))]
     if raw or not sys.stdout.isatty():
         stream_turn(
@@ -405,6 +423,7 @@ def ask(
     file: list[str] = FILE_OPTION,
     raw: bool = typer.Option(False, "--raw", help="Plain text output (default when piped)."),
     system_file: SystemFileOption = None,
+    no_project: NoProjectOption = False,
 ) -> None:
     """One question, one answer. Works with pipes: [dim]npm test 2>&1 | kunji ask "fix this"[/]"""
     system = resolve_system(system, system_file)
@@ -415,7 +434,7 @@ def ask(
         error("Nothing to ask.", 'Usage: kunji ask "your question"')
         raise typer.Exit(2)
     content, images = combine_parts(question, piped, file)
-    one_shot(cfg, content, model, system, raw, images)
+    one_shot(cfg, content, model, system, raw, images, no_project)
 
 
 @app.command("run-prompt", hidden=True)

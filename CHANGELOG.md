@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Project instructions from `KUNJI.md`.** `kunji chat` and `kunji ask` look for a `KUNJI.md`
+  (or else an `AGENTS.md`) in the current folder and its parents up to the git root, and add it
+  after your system prompt. The chat header shows `using KUNJI.md (1.2k tokens)` and `/context`
+  prints what was loaded. Files outside the git root are never read, and only the first 32 KB is
+  used, with a warning. Turn it off for one run with `--no-project`, or always with
+  `kunji config set chat.project_file false`.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).

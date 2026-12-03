@@ -12,6 +12,7 @@ system_prompt = ""        # default system prompt
 max_tokens = 4096         # max tokens per answer
 history = true            # save chats on this computer (kunji history)
 keep_days = 0             # delete chats unused for this many days, when starting a chat or the menu (0 = off)
+project_file = true       # add KUNJI.md or AGENTS.md from the current git project to the system prompt
 
 [display]
 currency = "USD"          # USD, INR, EUR, GBP, JPY, BRL, CNY, KRW, IDR, AUD, CAD, CHF, SGD, AED,

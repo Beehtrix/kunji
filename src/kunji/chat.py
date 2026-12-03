@@ -16,11 +16,22 @@ from rich.cells import cell_len
 from rich.live import Live
 from rich.text import Text
 
-from kunji import attachments, checkin, editor, history, history_index, prompts, upgrade, usage
+from kunji import (
+    attachments,
+    checkin,
+    editor,
+    history,
+    history_index,
+    project,
+    prompts,
+    upgrade,
+    usage,
+)
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
 from kunji.engine import TurnResult, fallback_chain, stream_turn
+from kunji.i18n import t
 from kunji.providers import (
     ImagePart,
     Message,
@@ -222,8 +233,10 @@ class ChatSession:
         resume: history.ChatRecord | None = None,
         from_menu: bool = False,
         no_history: bool = False,
+        no_project: bool = False,
     ):
         self.cfg = cfg
+        self.project = project.load(cfg, no_project)
         self.from_menu = from_menu
         self.console = get_console()
         self.spec, self.model = resolve_ref(cfg, model_ref or (resume.model if resume else None))
@@ -255,6 +268,11 @@ class ChatSession:
         refresh_in_background(cfg)
         checkin.check_updates_in_background(cfg)
         self.catalog = Catalog(cfg)
+
+    @property
+    def sent_system(self) -> str:
+        """Your system prompt plus the project instructions: what the model receives."""
+        return project.with_project(self.system, self.project)
 
     # UI pieces ---------------------------------------------------------------
     @property
@@ -355,6 +373,7 @@ class ChatSession:
             line = notice(self.cfg)
             if line:
                 self.console.print(Capped(line))
+        self.project_line()
         if self.no_history:
             hint("  This chat won't be saved (--no-history).")
         if self.resumed and self.record:
@@ -391,6 +410,16 @@ class ChatSession:
             )
         )
         self.console.print()
+
+    def project_line(self) -> None:
+        if self.project is None:
+            return
+        hint(
+            "  "
+            + t("project.header", name=self.project.name, tokens=fmt_tokens(self.project.tokens))
+        )
+        if self.project.truncated:
+            warn(t("project.too_big", name=self.project.name, kb=project.MAX_BYTES // 1024))
 
     # Main loop -----------------------------------------------------------------
     def run(self) -> None:
@@ -468,7 +497,7 @@ class ChatSession:
             fresh = self.messages[self.known_messages :]
             known = min(self.known_tokens, MAX_TOKENS)
             return known + sum(m.estimated_tokens() for m in fresh)
-        return estimate_tokens(self.system) + sum(m.estimated_tokens() for m in self.messages)
+        return estimate_tokens(self.sent_system) + sum(m.estimated_tokens() for m in self.messages)
 
     def forget_token_count(self) -> None:
         """Drop the last real count after the history or system prompt changed under it."""
@@ -590,7 +619,7 @@ class ChatSession:
                         spec,
                         model,
                         self.messages,
-                        self.system,
+                        self.sent_system,
                         on_text=lambda t, v=view: setattr(v, "text", v.text + t),
                         catalog=self.catalog,
                         on_wait=lambda n, v=view: setattr(v, "countdown", n or None),
@@ -647,6 +676,7 @@ class ChatSession:
         "/system": "cmd_system",
         "/cost": "cmd_cost",
         "/tokens": "cmd_tokens",
+        "/context": "cmd_context",
         "/retry": "cmd_retry",
         "/edit": "cmd_edit",
         "/undo": "cmd_undo",
@@ -808,6 +838,23 @@ class ChatSession:
             share = tokens * 100 // limit
             hint(f"  {'<1' if share < 1 else share}% of the model's context window")
         hint("  Tip: /new starts a fresh conversation")
+
+    def cmd_context(self, _: str) -> None:
+        found = self.project
+        if found is None:
+            hint("  " + t("project.none"))
+            return
+        rows = [
+            (t("project.file"), found.name, 0),
+            (t("project.size"), t("project.bytes", count=f"{found.size:,}"), 2),
+            (t("project.tokens"), f"~{fmt_tokens(found.tokens)}", 1),
+        ]
+        self.console.print(Strip(rows, title=t("project.title")))
+        hint(f"  {found.path}")
+        if found.truncated:
+            warn(t("project.too_big", name=found.name, kb=project.MAX_BYTES // 1024))
+        self.console.print(Capped(Text(found.text)))
+        self.console.print()
 
     def cmd_retry(self, arg: str) -> None:
         if not self.messages:

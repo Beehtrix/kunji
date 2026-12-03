@@ -38,4 +38,13 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} तैयार है",
     "home.menu.exit": "बाहर निकलें",
     "home.bye": "अलविदा",
+    # Project instructions (KUNJI.md / AGENTS.md)
+    "project.header": "{name} इस्तेमाल हो रही है ({tokens} टोकन)",
+    "project.title": "प्रोजेक्ट निर्देश",
+    "project.file": "फ़ाइल",
+    "project.size": "आकार",
+    "project.bytes": "{count} बाइट",
+    "project.tokens": "टोकन",
+    "project.none": "कोई प्रोजेक्ट निर्देश लोड नहीं हुआ। अपने git प्रोजेक्ट में KUNJI.md या AGENTS.md जोड़ें।",
+    "project.too_big": "{name} {kb} KB से बड़ी है, इसलिए सिर्फ़ पहले {kb} KB इस्तेमाल होंगे।",
 }

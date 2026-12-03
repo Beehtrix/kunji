@@ -77,6 +77,9 @@ new chat, set it in **Settings → Default system prompt** or:
 kunji config set chat.system_prompt "Be concise."
 ```
 
+To give the model the same background every time you work in a repo, put it in a
+`KUNJI.md` file. See [Project instructions](/docs/guides/project-instructions/).
+
 ## Starting a chat with a specific model
 
 ```bash

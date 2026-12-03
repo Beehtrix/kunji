@@ -97,6 +97,14 @@ SETTINGS: tuple[Setting, ...] = (
         "Instructions sent at the start of every new chat. Leave empty for none.",
     ),
     Setting(
+        Field(
+            "chat.project_file",
+            "Project instructions",
+            "bool",
+            "Add KUNJI.md or AGENTS.md from the current git project to the system prompt.",
+        )
+    ),
+    Setting(
         Field("updates.check", "Update check", "bool", "Look for a new kunji release once a day.")
     ),
     Setting(

@@ -40,4 +40,15 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} is ready",
     "home.menu.exit": "Exit",
     "home.bye": "bye",
+    # Project instructions (KUNJI.md / AGENTS.md)
+    "project.header": "using {name} ({tokens} tokens)",
+    "project.title": "project instructions",
+    "project.file": "File",
+    "project.size": "Size",
+    "project.bytes": "{count} bytes",
+    "project.tokens": "Tokens",
+    "project.none": (
+        "No project instructions loaded. Add a KUNJI.md or AGENTS.md in your git project."
+    ),
+    "project.too_big": "{name} is over {kb} KB, so only the first {kb} KB is used.",
 }

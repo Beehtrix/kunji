@@ -26,6 +26,7 @@ all its options.
 | `kunji chat -s "Answer in Hindi"` | Chat with a system prompt |
 | `kunji chat --system-file reviewer.md` | Read the system prompt from a text file (UTF-8, up to 200 KB, not empty). Can't be combined with `-s` |
 | `kunji chat --no-history` | Private chat: nothing is saved to your chats folder, and your typed prompts are not added to the saved ↑ input history (↑ recalls them only until the chat ends) |
+| `kunji chat --no-project` | Don't add `KUNJI.md` or `AGENTS.md` from this project to the system prompt (also works with `kunji ask`) |
 | `kunji ask "What is a closure?"` | One question, one answer, no chat |
 | `kunji ask -f app.py "What does this do?"` | Ask about a file |
 | `kunji ask -f error.png "What's wrong here?"` | Ask about an image (PNG, JPEG, WebP or GIF; needs a vision model) |
@@ -45,6 +46,7 @@ all its options.
 | `/history` or `/history docker` | Recent chats, or search them |
 | `/cost` | What this chat and today have cost |
 | `/tokens` | Roughly how many tokens the next message sends, and what that input costs |
+| `/context` | Show the project instructions (`KUNJI.md` or `AGENTS.md`) loaded for this chat, with its size |
 | `/system You are concise.` | Set the system prompt (`/system off` clears it) |
 | `/retry` | Ask again for a new answer |
 | `/retry openai:gpt-4o` | Ask again with that model for this one answer, then go back to the current model |

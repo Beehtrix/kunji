@@ -154,6 +154,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `/models [filter]` | List models of the current provider |
 | `/cost` | Session and today's cost |
 | `/tokens` | Size of the conversation and the next message's input cost |
+| `/context` | Show the project instructions (`KUNJI.md` or `AGENTS.md`) loaded for this chat |
 | `/file path` | Attach a text file or an image (PNG/JPEG/WebP/GIF) to your next message (tab completes paths) |
 | `@name text` | Use a saved prompt, e.g. `@explain this error` |
 | `/prompts` · `/history` | List saved prompts · recent chats |
