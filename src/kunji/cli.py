@@ -966,10 +966,14 @@ def providers_scan(
     if not yes and not interactive:
         hint(t("scan.save_hint"))
         return
+    _save_scanned(cfg, todo, set(specs), yes)
+
+
+def _save_scanned(cfg: Config, todo: list, taken: set[str], yes: bool) -> None:
+    """Save each found server as a custom provider, asking first unless --yes."""
     from kunji.ui.input import confirm
 
     saved = 0
-    taken = set(specs)
     for item in todo:
         pid = item.server.id
         n = 2
