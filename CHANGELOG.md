@@ -7,6 +7,13 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Reasoning effort and visible thinking.** `chat.reasoning` (`off`, `low`, `medium`, `high`) and
+  `/think <level>` in chat set how hard a reasoning model thinks: Anthropic gets a
+  `thinking.budget_tokens` (and a larger `max_tokens`, as the API requires), OpenAI-compatible
+  providers get `reasoning_effort`. While the model thinks, a dim lane shows the last three lines
+  of its reasoning, then it collapses to `Thought for 12.0s · 1.8k tokens`. `/thoughts` prints
+  the full reasoning of the last answer. Reasoning is not saved to history unless
+  `chat.save_thinking` is `true`. Works from 40 to 200 columns; English and Hindi text.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).

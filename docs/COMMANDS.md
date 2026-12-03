@@ -46,6 +46,8 @@ all its options.
 | `/cost` | What this chat and today have cost |
 | `/tokens` | Roughly how many tokens the next message sends, and what that input costs |
 | `/system You are concise.` | Set the system prompt (`/system off` clears it) |
+| `/think low` | Set reasoning effort for this chat: `off`, `low`, `medium` or `high` (default from `chat.reasoning`). Reasoning models only |
+| `/thoughts` | Show the full reasoning behind the last answer |
 | `/retry` | Ask again for a new answer |
 | `/retry openai:gpt-4o` | Ask again with that model for this one answer, then go back to the current model |
 | `/edit` | Edit your last message in your editor (`$VISUAL` or `$EDITOR`), then resend it |
