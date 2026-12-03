@@ -10,6 +10,7 @@ fallback = ["groq:llama-3.3-70b-versatile", "ollama:qwen2.5"]
 [chat]
 system_prompt = ""        # default system prompt
 max_tokens = 4096         # max tokens per answer
+project_file = true       # add KUNJI.md or AGENTS.md from the current repo to the system prompt
 history = true            # save chats on this computer (kunji history)
 keep_days = 0             # delete chats unused for this many days, when starting a chat or the menu (0 = off)
 

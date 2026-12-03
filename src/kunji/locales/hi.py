@@ -47,4 +47,11 @@ MESSAGES: dict[str, str] = {
     "secrets.cancelled": "कुछ नहीं भेजा गया।",
     "secrets.refused": "इनपुट में गोपनीय जानकारी लगती है, इसलिए कुछ नहीं भेजा गया।",
     "secrets.refused_hint": "उसे हटाएँ, या फिर भी भेजें: kunji ask --allow-secrets",
+    "project.using": "{name} इस्तेमाल हो रही है ({tokens} tokens)",
+    "project.truncated": "{name} {kb} KB से बड़ी है; सिर्फ़ पहले {kb} KB इस्तेमाल होंगे।",
+    "project.none": (
+        "कोई project निर्देश लोड नहीं हुए "
+        "(इस folder या git root तक के parent folder में KUNJI.md या AGENTS.md)।"
+    ),
+    "project.edit_note": "फ़ाइल में बदलाव अगली chat में लागू होंगे। /system इन निर्देशों को बदल देता है।",
 }

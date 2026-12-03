@@ -115,6 +115,14 @@ SETTINGS: tuple[Setting, ...] = (
             "Warn before a message or file with a likely password or API key is sent.",
         )
     ),
+    Setting(
+        Field(
+            "chat.project_file",
+            "Project instructions",
+            "bool",
+            "Add KUNJI.md or AGENTS.md from the current folder to the system prompt.",
+        )
+    ),
 )
 
 
