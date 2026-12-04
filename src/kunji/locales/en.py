@@ -6,7 +6,7 @@ in every translation too. `python scripts/check_i18n.py` verifies all of this.
 
 MESSAGES: dict[str, str] = {
     # Shared by every picker
-    "picker.hint": "(↑/↓ enter · ctrl+c back)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c back)",
     # Home menu: header
     "home.tagline": "your keys · every model · one terminal",
     "home.header.default_model": "Default model",
@@ -40,20 +40,6 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} is ready",
     "home.menu.exit": "Exit",
     "home.bye": "bye",
-    "ask.json.both": "Use either --json or --json-schema, not both.",
-    "ask.json.invalid": "{model} did not return valid JSON after a retry.",
-    "ask.json.schema_unreadable": "Cannot read schema file {path}: {error}",
-    "ask.json.schema_not_json": "{path} is not valid JSON: {error}",
-    "ask.json.schema_not_object": "{path} must hold a JSON Schema object.",
-    "ask.json.schema_invalid": "{path} is not a valid JSON Schema: {error}",
-    "ask.json.no_schema": "{provider} cannot enforce a JSON Schema.",
-    "ask.json.no_schema_hint": "Use --json for any JSON object, or pick another provider.",
-    "ask.json.unsupported": (
-        "{model} does not support structured JSON output. Provider said: {message}"
-    ),
-    "ask.json.unsupported_hint": "Try another model or provider, or use plain `kunji ask`.",
-    "ask.json.anthropic_object": "Anthropic needs a schema whose top level is an object.",
-    "ask.json.anthropic_object_hint": 'Wrap it, e.g. {{"type": "object", "properties": {{...}}}}',
     "project.using": "using {name} ({tokens} tokens)",
     "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
     "project.none": (
@@ -63,4 +49,20 @@ MESSAGES: dict[str, str] = {
     "project.edit_note": (
         "Changes to the file apply to the next chat. /system replaces these instructions."
     ),
+    # Chat toolbar
+    "chat.ctx": "ctx",
+    # Providers status
+    "providers.status.title": "Provider status",
+    "providers.status.none": "No providers to check. Add one: kunji keys add",
+    "providers.status.col.provider": "Provider",
+    "providers.status.col.status": "Status",
+    "providers.status.col.latency": "Latency",
+    "providers.status.col.reason": "Reason",
+    "providers.status.no_key": "no key",
+    "providers.status.key_rejected": "key rejected",
+    "providers.status.rate_limited": "rate limited",
+    "providers.status.server_error": "server error",
+    "providers.status.timeout": "timeout",
+    "providers.status.http_error": "error",
+    "providers.status.unreachable": "unreachable",
 }
