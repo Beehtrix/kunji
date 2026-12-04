@@ -31,6 +31,16 @@ All notable changes are listed here. The format follows
   are removed from the environment the command sees. A command with control characters, zero-width characters (joiners used in Indic text and emoji are allowed) or
   hidden text direction marks is refused, and a command kunji does not recognise is shown as
   "not recognised" instead of read-only. See [docs/shell-mode.md](docs/shell-mode.md).
+- **Optional encryption of saved chats.** `kunji config set chat.encrypt true` saves new chats
+  encrypted (AES-256-GCM) with a random key kept in your OS keychain, so someone who copies your
+  data folder can't read them. It is off by default. Where there is no keychain, set
+  `KUNJI_CHAT_KEY`. `kunji history encrypt` and `kunji history decrypt` convert the chats you
+  already have, safely and in either direction. `kunji history key export`, `import` and `delete`
+  back up and restore the key: without it encrypted chats can't be opened, and `kunji history`
+  tells you how many are waiting instead of hiding them. Titles, prompts and answers are
+  protected; the chat id, last-used time and size are not, and `history export`, input history
+  (↑) and old plain copies stay plain. Search keeps working, but while encryption is on it reads
+  each chat instead of using the search index, which is deleted when you turn encryption on.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
