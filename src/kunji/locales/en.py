@@ -6,7 +6,7 @@ in every translation too. `python scripts/check_i18n.py` verifies all of this.
 
 MESSAGES: dict[str, str] = {
     # Shared by every picker
-    "picker.hint": "(↑/↓ enter · ctrl+c back)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c back)",
     # Home menu: header
     "home.tagline": "your keys · every model · one terminal",
     "home.header.default_model": "Default model",
@@ -40,16 +40,6 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} is ready",
     "home.menu.exit": "Exit",
     "home.bye": "bye",
-    # Command palette (ctrl+k)
-    "palette.kind.command": "command",
-    "palette.kind.prompt": "prompt",
-    "palette.kind.model": "model",
-    "palette.kind.alias": "alias",
-    "palette.kind.chat": "chat",
-    "palette.desc.model": "Switch to this model",
-    "palette.desc.chat": "Recent chat, {model} ({id})",
-    "palette.empty": "Nothing matches",
-    "palette.hint": "type to search · ↑/↓ choose · enter run or insert · esc close",
     "project.using": "using {name} ({tokens} tokens)",
     "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
     "project.none": (
@@ -59,4 +49,20 @@ MESSAGES: dict[str, str] = {
     "project.edit_note": (
         "Changes to the file apply to the next chat. /system replaces these instructions."
     ),
+    # Chat toolbar
+    "chat.ctx": "ctx",
+    # Providers status
+    "providers.status.title": "Provider status",
+    "providers.status.none": "No providers to check. Add one: kunji keys add",
+    "providers.status.col.provider": "Provider",
+    "providers.status.col.status": "Status",
+    "providers.status.col.latency": "Latency",
+    "providers.status.col.reason": "Reason",
+    "providers.status.no_key": "no key",
+    "providers.status.key_rejected": "key rejected",
+    "providers.status.rate_limited": "rate limited",
+    "providers.status.server_error": "server error",
+    "providers.status.timeout": "timeout",
+    "providers.status.http_error": "error",
+    "providers.status.unreachable": "unreachable",
 }
