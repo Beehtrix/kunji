@@ -8,7 +8,7 @@ Draft: needs a review by a native speaker before it is relied on.
 """
 
 MESSAGES: dict[str, str] = {
-    "picker.hint": "(↑/↓ enter · ctrl+c वापस)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c वापस)",
     "home.tagline": "आपकी keys · हर मॉडल · एक टर्मिनल",
     "home.header.default_model": "डिफ़ॉल्ट मॉडल",
     "home.header.provider": "प्रोवाइडर",
@@ -38,19 +38,6 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} तैयार है",
     "home.menu.exit": "बाहर निकलें",
     "home.bye": "अलविदा",
-    "code.line": "1 पंक्ति",
-    "code.lines": "{count} पंक्तियाँ",
-    "copy.latest": "नवीनतम उत्तर कॉपी हो गया",
-    "copy.code": "कोड ब्लॉक [{index}] ({language}) कॉपी हो गया",
-    "copy.none": "अभी कॉपी करने के लिए कोई उत्तर नहीं है।",
-    "copy.failed": "क्लिपबोर्ड में कॉपी नहीं हो सका।",
-    "copy.no_code": "नवीनतम उत्तर में कोई कोड ब्लॉक नहीं है।",
-    "copy.bad_number": "कोड ब्लॉक {index} मौजूद नहीं है।",
-    "copy.bad_number_hint": (
-        "नवीनतम उत्तर में {count} हैं। /copy code 1 से /copy code {count} तक इस्तेमाल करें।"
-    ),
-    "copy.usage": "अज्ञात विकल्प: {arg}",
-    "copy.usage_hint": "/copy, /copy all, /copy code या /copy code <संख्या> इस्तेमाल करें।",
     "project.using": "{name} इस्तेमाल हो रही है ({tokens} tokens)",
     "project.truncated": "{name} {kb} KB से बड़ी है; सिर्फ़ पहले {kb} KB इस्तेमाल होंगे।",
     "project.none": (
@@ -58,4 +45,20 @@ MESSAGES: dict[str, str] = {
         "(इस folder या git root तक के parent folder में KUNJI.md या AGENTS.md)।"
     ),
     "project.edit_note": "फ़ाइल में बदलाव अगली chat में लागू होंगे। /system इन निर्देशों को बदल देता है।",
+    # Chat toolbar
+    "chat.ctx": "ctx",
+    # Providers status
+    "providers.status.title": "Provider की स्थिति",
+    "providers.status.none": "जाँचने के लिए कोई provider नहीं। जोड़ें: kunji keys add",
+    "providers.status.col.provider": "Provider",
+    "providers.status.col.status": "स्थिति",
+    "providers.status.col.latency": "देरी",
+    "providers.status.col.reason": "कारण",
+    "providers.status.no_key": "key नहीं है",
+    "providers.status.key_rejected": "key अस्वीकार",
+    "providers.status.rate_limited": "rate limit",
+    "providers.status.server_error": "server में गड़बड़ी",
+    "providers.status.timeout": "timeout",
+    "providers.status.http_error": "त्रुटि",
+    "providers.status.unreachable": "पहुँच नहीं हुई",
 }
