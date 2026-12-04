@@ -138,6 +138,14 @@ All notable changes are listed here. The format follows
   `kunji chat -m fireworks:accounts/fireworks/models/glm-5p3-flash`. Prices for Fireworks models are
   not taken from OpenRouter's list, so costs show as unknown until you set them under
   `[pricing."fireworks:<model>"]`.
+- **Eight more providers.** Add each with `kunji keys add <id>`, or set its key variable, and list
+  its models with `kunji models <id>`. All use OpenAI-compatible APIs:
+  `moonshot` (Moonshot AI Kimi, `MOONSHOT_API_KEY`), `qwen` (Alibaba Qwen through DashScope's
+  international endpoint, `DASHSCOPE_API_KEY`), `zai` (Z.ai GLM, `ZAI_API_KEY`), `minimax`
+  (`MINIMAX_API_KEY`), `cohere` (`COHERE_API_KEY`), `nvidia` (NVIDIA NIM at build.nvidia.com,
+  `NVIDIA_API_KEY`), `nebius` (Nebius Token Factory, `NEBIUS_API_KEY`) and `vercel` (Vercel AI
+  Gateway, `AI_GATEWAY_API_KEY`). Prices for these models are not taken from OpenRouter's list, so
+  costs show as unknown until you set them under `[pricing."<id>:<model>"]`.
 - **Hugging Face provider.** Add it with `kunji keys add huggingface` (key from `HF_TOKEN` or a
   token from huggingface.co/settings/tokens; a read token is enough). It uses Hugging Face
   Inference Providers' OpenAI-compatible router (`https://router.huggingface.co/v1`), and
