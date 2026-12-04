@@ -8,7 +8,7 @@ Draft: needs a review by a native speaker before it is relied on.
 """
 
 MESSAGES: dict[str, str] = {
-    "picker.hint": "(↑/↓ enter · ctrl+c वापस)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c वापस)",
     "home.tagline": "आपकी keys · हर मॉडल · एक टर्मिनल",
     "home.header.default_model": "डिफ़ॉल्ट मॉडल",
     "home.header.provider": "प्रोवाइडर",
@@ -38,10 +38,6 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} तैयार है",
     "home.menu.exit": "बाहर निकलें",
     "home.bye": "अलविदा",
-    # Changelog links (kunji upgrade, update notice)
-    "upgrade.whats_new": "नया क्या है",
-    "upgrade.whats_new_in": "{version} में नया क्या है: {url}",
-    "upgrade.whats_new_url": "नया क्या है: {url}",
     "project.using": "{name} इस्तेमाल हो रही है ({tokens} tokens)",
     "project.truncated": "{name} {kb} KB से बड़ी है; सिर्फ़ पहले {kb} KB इस्तेमाल होंगे।",
     "project.none": (
@@ -49,4 +45,20 @@ MESSAGES: dict[str, str] = {
         "(इस folder या git root तक के parent folder में KUNJI.md या AGENTS.md)।"
     ),
     "project.edit_note": "फ़ाइल में बदलाव अगली chat में लागू होंगे। /system इन निर्देशों को बदल देता है।",
+    # Chat toolbar
+    "chat.ctx": "ctx",
+    # Providers status
+    "providers.status.title": "Provider की स्थिति",
+    "providers.status.none": "जाँचने के लिए कोई provider नहीं। जोड़ें: kunji keys add",
+    "providers.status.col.provider": "Provider",
+    "providers.status.col.status": "स्थिति",
+    "providers.status.col.latency": "देरी",
+    "providers.status.col.reason": "कारण",
+    "providers.status.no_key": "key नहीं है",
+    "providers.status.key_rejected": "key अस्वीकार",
+    "providers.status.rate_limited": "rate limit",
+    "providers.status.server_error": "server में गड़बड़ी",
+    "providers.status.timeout": "timeout",
+    "providers.status.http_error": "त्रुटि",
+    "providers.status.unreachable": "पहुँच नहीं हुई",
 }
