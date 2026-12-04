@@ -6,7 +6,7 @@ in every translation too. `python scripts/check_i18n.py` verifies all of this.
 
 MESSAGES: dict[str, str] = {
     # Shared by every picker
-    "picker.hint": "(↑/↓ enter · ctrl+c back)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c back)",
     # Home menu: header
     "home.tagline": "your keys · every model · one terminal",
     "home.header.default_model": "Default model",
@@ -39,36 +39,6 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade": "Upgrade kunji",
     "home.menu.upgrade_note": "{version} is ready",
     "home.menu.exit": "Exit",
-    "do.question": "Run this command?",
-    "do.choice.run": "Run",
-    "do.choice.run_twice": "Run (asks once more)",
-    "do.choice.edit": "Edit",
-    "do.choice.cancel": "Cancel",
-    "do.confirm_word": "This looks dangerous. Type run to run it, anything else cancels",
-    "do.card.title": "Proposed command",
-    "do.card.command": "Command",
-    "do.card.shell": "Shell",
-    "do.card.why": "What it does",
-    "do.card.risk": "Risk",
-    "do.card.checks": "Checks",
-    "do.risk.none": "not recognised, read it carefully",
-    "do.unknown": "Could not be checked, treat as dangerous.",
-    "do.thinking": "Thinking of a command…",
-    "do.empty_reply": "(the model sent no text)",
-    "do.no_command": "No usable command in that reply. Nothing was run. Try rephrasing.",
-    "do.dry_run": "Dry run: nothing was run.",
-    "do.cancelled": "Cancelled. Nothing was run.",
-    "do.unchanged": "No change made.",
-    "do.one_line": "The command must be a single line with no control characters.",
-    "do.privacy": (
-        "Sent to the model: your request, the shell and OS names, this folder and your home "
-        "folder. Turn off the folders: kunji config set do.share_cwd false"
-    ),
-    "do.privacy_no_cwd": "Sent to the model: your request and the shell and OS names.",
-    "do.run.not_found": "command not found for {shell}. The model may have picked a tool you lack.",
-    "do.run.signal": "killed by signal {signal} after {seconds}",
-    "do.run.not_started": "could not start {shell}: {error}",
-    "do.menu": "Run a command from a description",
     "home.bye": "bye",
     "project.using": "using {name} ({tokens} tokens)",
     "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
@@ -79,7 +49,9 @@ MESSAGES: dict[str, str] = {
     "project.edit_note": (
         "Changes to the file apply to the next chat. /system replaces these instructions."
     ),
+    # Chat toolbar
     "chat.ctx": "ctx",
+    # Providers status
     "providers.status.title": "Provider status",
     "providers.status.none": "No providers to check. Add one: kunji keys add",
     "providers.status.col.provider": "Provider",
