@@ -324,7 +324,13 @@ def chat(
     if record is None:  # a resumed chat keeps the system prompt it was saved with
         system, found = project.apply(cfg, system, no_project)
     ChatSession(
-        cfg, model, system, resume=record, no_history=no_history, system_source=source, project=found
+        cfg,
+        model,
+        system,
+        resume=record,
+        no_history=no_history,
+        system_source=source,
+        project=found,
     ).run()
 
 
