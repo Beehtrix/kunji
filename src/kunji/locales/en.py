@@ -6,7 +6,7 @@ in every translation too. `python scripts/check_i18n.py` verifies all of this.
 
 MESSAGES: dict[str, str] = {
     # Shared by every picker
-    "picker.hint": "(↑/↓ enter · ctrl+c back)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c back)",
     # Home menu: header
     "home.tagline": "your keys · every model · one terminal",
     "home.header.default_model": "Default model",
@@ -40,49 +40,6 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} is ready",
     "home.menu.exit": "Exit",
     "home.bye": "bye",
-    "keys.where.file": "encrypted file",
-    "keys.remove.deleted": "key deleted from {store}",
-    "keys.remove.none": "no stored key",
-    "keys.backend.invalid": (
-        'keys.backend must be "keychain" or "file" (got {value}). '
-        "To switch and move your keys, run: kunji keys migrate --to file"
-    ),
-    "keys.migrate.opt_to": "Where to keep keys: file or keychain.",
-    "keys.migrate.unknown": "Unknown key store '{to}'.",
-    "keys.migrate.unknown_hint": "Use: kunji keys migrate --to file   or   --to keychain",
-    "keys.migrate.already": "Keys are already kept in the {store}.",
-    "keys.migrate.moved": "Moved {count} keys to the {store}",
-    "keys.migrate.moved_one": "Moved {count} key to the {store}",
-    "keys.migrate.removed_old": "the old copies were removed",
-    "keys.migrate.kept_old": "the old copies could not be removed: {names}",
-    "keystore.keychain_read_failed": "Could not read the {name} key from the keychain: {error}",
-    "keys.migrate.none_found": "no stored keys were found",
-    "keys.migrate.missing": "No stored key for: {names}",
-    "keys.migrate.choose_passphrase": "Choosing a passphrase",
-    "keys.migrate.or_set_env": "Or set {env} for scripts",
-    "doctor.keys.file_perms": "the keys file is readable by other users; run: chmod 600 {path}",
-    "doctor.keys.file_label": "Keys: encrypted file",
-    "doctor.keys.recommend_file": "store keys in an encrypted file: kunji keys migrate --to file",
-    "keystore.passphrase_needed": "The encrypted keys file needs a passphrase.",
-    "keystore.passphrase_needed_hint": "Set {env} for scripts, or run kunji in a terminal.",
-    "keystore.prompt": "Keys passphrase: ",
-    "keystore.prompt_repeat": "Repeat passphrase: ",
-    "keystore.passphrase_empty": "The passphrase is empty.",
-    "keystore.passphrase_mismatch": "The passphrases do not match.",
-    "keystore.wrong": "Wrong passphrase, or the keys file is damaged.",
-    "keystore.unchanged_file": "Nothing was changed. File: {path}",
-    "keystore.read_failed": "Could not read the keys file: {error}",
-    "keystore.bad_format": "The keys file is not in a format kunji understands.",
-    "keystore.save_failed": "Could not save the keys file: {error}",
-    "keystore.key_empty": "The API key is empty.",
-    "keystore.unknown_store": "Unknown key store '{target}'. Use file or keychain.",
-    "keystore.no_keychain": "No secure OS keychain is available on this system.",
-    "keystore.no_keychain_migrate_hint": (
-        "Keep using keys.backend = file, or install gnome-keyring or KWallet."
-    ),
-    "keystore.readback_file": "The encrypted file did not read back correctly; nothing removed.",
-    "keystore.readback_keychain": "The keychain did not read back correctly.",
-    "keystore.keychain_save_failed": "Could not save the key to the keychain: {error}",
     "project.using": "using {name} ({tokens} tokens)",
     "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
     "project.none": (
@@ -92,4 +49,20 @@ MESSAGES: dict[str, str] = {
     "project.edit_note": (
         "Changes to the file apply to the next chat. /system replaces these instructions."
     ),
+    # Chat toolbar
+    "chat.ctx": "ctx",
+    # Providers status
+    "providers.status.title": "Provider status",
+    "providers.status.none": "No providers to check. Add one: kunji keys add",
+    "providers.status.col.provider": "Provider",
+    "providers.status.col.status": "Status",
+    "providers.status.col.latency": "Latency",
+    "providers.status.col.reason": "Reason",
+    "providers.status.no_key": "no key",
+    "providers.status.key_rejected": "key rejected",
+    "providers.status.rate_limited": "rate limited",
+    "providers.status.server_error": "server error",
+    "providers.status.timeout": "timeout",
+    "providers.status.http_error": "error",
+    "providers.status.unreachable": "unreachable",
 }
