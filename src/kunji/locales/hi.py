@@ -8,7 +8,7 @@ Draft: needs a review by a native speaker before it is relied on.
 """
 
 MESSAGES: dict[str, str] = {
-    "picker.hint": "(↑/↓ enter · ctrl+c वापस)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c वापस)",
     "home.tagline": "आपकी keys · हर मॉडल · एक टर्मिनल",
     "home.header.default_model": "डिफ़ॉल्ट मॉडल",
     "home.header.provider": "प्रोवाइडर",
@@ -38,22 +38,6 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} तैयार है",
     "home.menu.exit": "बाहर निकलें",
     "home.bye": "अलविदा",
-    # kunji providers scan
-    "scan.first_run": "इस कंप्यूटर पर स्थानीय मॉडल सर्वर खोजें (Ollama, LM Studio, …)?",
-    "scan.start": "इस कंप्यूटर पर मॉडल सर्वर खोज रहे हैं (कुछ भी बाहर नहीं जाता)…",
-    "scan.none": "कोई स्थानीय मॉडल सर्वर नहीं मिला।",
-    "scan.none_hint": "कोई सर्वर (जैसे Ollama या LM Studio) चालू करें और फिर से स्कैन चलाएँ।",
-    "scan.title": "स्थानीय सर्वर",
-    "scan.col.server": "सर्वर",
-    "scan.col.port": "पोर्ट",
-    "scan.col.models": "मॉडल",
-    "scan.col.status": "स्थिति",
-    "scan.state.saved": "{id} के रूप में पहले से जुड़ा है",
-    "scan.state.new": "नया",
-    "scan.save_hint": "  इन्हें सहेजें: kunji providers scan --yes",
-    "scan.ask": "{name} को प्रदाता के रूप में सहेजें?",
-    "scan.saved": "{name} सहेजा गया",
-    "scan.next": "इस्तेमाल करें: {id}:<model>",
     "project.using": "{name} इस्तेमाल हो रही है ({tokens} tokens)",
     "project.truncated": "{name} {kb} KB से बड़ी है; सिर्फ़ पहले {kb} KB इस्तेमाल होंगे।",
     "project.none": (
@@ -61,4 +45,20 @@ MESSAGES: dict[str, str] = {
         "(इस folder या git root तक के parent folder में KUNJI.md या AGENTS.md)।"
     ),
     "project.edit_note": "फ़ाइल में बदलाव अगली chat में लागू होंगे। /system इन निर्देशों को बदल देता है।",
+    # Chat toolbar
+    "chat.ctx": "ctx",
+    # Providers status
+    "providers.status.title": "Provider की स्थिति",
+    "providers.status.none": "जाँचने के लिए कोई provider नहीं। जोड़ें: kunji keys add",
+    "providers.status.col.provider": "Provider",
+    "providers.status.col.status": "स्थिति",
+    "providers.status.col.latency": "देरी",
+    "providers.status.col.reason": "कारण",
+    "providers.status.no_key": "key नहीं है",
+    "providers.status.key_rejected": "key अस्वीकार",
+    "providers.status.rate_limited": "rate limit",
+    "providers.status.server_error": "server में गड़बड़ी",
+    "providers.status.timeout": "timeout",
+    "providers.status.http_error": "त्रुटि",
+    "providers.status.unreachable": "पहुँच नहीं हुई",
 }
