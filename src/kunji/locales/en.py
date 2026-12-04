@@ -5,16 +5,8 @@ in every translation too. `python scripts/check_i18n.py` verifies all of this.
 """
 
 MESSAGES: dict[str, str] = {
-    # Chat: reasoning
-    "chat.thinking.summary": "Thought for {time} · {tokens} tokens",
-    "chat.think.current": "Reasoning is {level} for this chat.",
-    "chat.think.usage": "Usage: /think off|low|medium|high",
-    "chat.think.unknown": "Unknown reasoning level: {level}",
-    "chat.think.set": "Reasoning set to {level} for this chat",
-    "chat.thoughts.none": "No reasoning to show for the last answer.",
-    "chat.thoughts.title": "Reasoning for the last answer:",
     # Shared by every picker
-    "picker.hint": "(↑/↓ enter · ctrl+c back)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c back)",
     # Home menu: header
     "home.tagline": "your keys · every model · one terminal",
     "home.header.default_model": "Default model",
@@ -57,4 +49,20 @@ MESSAGES: dict[str, str] = {
     "project.edit_note": (
         "Changes to the file apply to the next chat. /system replaces these instructions."
     ),
+    # Chat toolbar
+    "chat.ctx": "ctx",
+    # Providers status
+    "providers.status.title": "Provider status",
+    "providers.status.none": "No providers to check. Add one: kunji keys add",
+    "providers.status.col.provider": "Provider",
+    "providers.status.col.status": "Status",
+    "providers.status.col.latency": "Latency",
+    "providers.status.col.reason": "Reason",
+    "providers.status.no_key": "no key",
+    "providers.status.key_rejected": "key rejected",
+    "providers.status.rate_limited": "rate limited",
+    "providers.status.server_error": "server error",
+    "providers.status.timeout": "timeout",
+    "providers.status.http_error": "error",
+    "providers.status.unreachable": "unreachable",
 }
