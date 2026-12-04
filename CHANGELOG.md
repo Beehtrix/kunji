@@ -215,6 +215,9 @@ All notable changes are listed here. The format follows
   llama.cpp default port is `9931` in current builds, not `8080`.
 
 ### Fixed
+- API keys are now also hidden from error messages when a provider echoes them back
+  URL-encoded or split over two lines. A new leak-canary test suite checks that keys never reach
+  the terminal, files under `KUNJI_HOME`, or any host other than their own provider.
 - `/edit` no longer loses or blocks edits. Stopping the resent message before any answer arrives
   now brings back your previous question and answer (they were left in the saved chat while the
   edited question stayed on screen), and the edit is kept for `/edit`. A problem creating the

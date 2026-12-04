@@ -8,7 +8,10 @@ provider's own API.
 
 from __future__ import annotations
 
+import json
 import os
+import re
+from urllib.parse import quote, quote_plus
 
 import keyring
 from keyring.errors import KeyringError, PasswordDeleteError
@@ -100,9 +103,37 @@ def mask(value: str | None) -> str:
     return f"{value[:6]}{'•' * 8}{value[-4:]}"
 
 
+def _spellings(secret: str) -> list[str]:
+    """The secret as it can appear inside other text: raw, JSON-escaped, URL-encoded."""
+    forms = [
+        secret,
+        json.dumps(secret)[1:-1],
+        quote(secret, safe=""),
+        quote(secret),
+        quote_plus(secret),
+    ]
+    return sorted(set(forms), key=len, reverse=True)
+
+
+def _char_pattern(token: str) -> str:
+    """Regex for one character of a spelling; the hex digits of a %XX escape match in any case."""
+    if len(token) == 3 and token[0] == "%":
+        return "%" + "".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else c for c in token[1:])
+    return re.escape(token)
+
+
 def redact(text: str, *secrets: str | None) -> str:
-    """Remove secrets from any text before it is shown or logged."""
+    """Remove secrets from any text before it is shown or logged.
+
+    Catches the key as is, JSON-escaped, URL-encoded, and wrapped onto a new line (a provider
+    or terminal that breaks a long token leaves a newline and indent inside it).
+    """
     for secret in secrets:
-        if secret and len(secret) >= 8:
-            text = text.replace(secret, mask(secret))
+        if not secret or len(secret) < 8:
+            continue
+        replacement = mask(secret)
+        for form in _spellings(secret):
+            tokens = re.findall(r"%[0-9A-Fa-f]{2}|.", form, re.DOTALL)
+            wrapped = r"(?:\r?\n[ \t]*)?".join(_char_pattern(tok) for tok in tokens)
+            text = re.sub(wrapped, lambda _m, r=replacement: r, text)
     return text
