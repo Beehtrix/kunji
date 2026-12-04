@@ -8,14 +8,7 @@ Draft: needs a review by a native speaker before it is relied on.
 """
 
 MESSAGES: dict[str, str] = {
-    "chat.thinking.summary": "{time} सोचा · {tokens} tokens",
-    "chat.think.current": "इस चैट के लिए reasoning {level} है।",
-    "chat.think.usage": "उपयोग: /think off|low|medium|high",
-    "chat.think.unknown": "अज्ञात reasoning स्तर: {level}",
-    "chat.think.set": "इस चैट के लिए reasoning {level} किया गया",
-    "chat.thoughts.none": "पिछले उत्तर के लिए दिखाने को कोई reasoning नहीं है।",
-    "chat.thoughts.title": "पिछले उत्तर की reasoning:",
-    "picker.hint": "(↑/↓ enter · ctrl+c वापस)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c वापस)",
     "home.tagline": "आपकी keys · हर मॉडल · एक टर्मिनल",
     "home.header.default_model": "डिफ़ॉल्ट मॉडल",
     "home.header.provider": "प्रोवाइडर",
@@ -52,4 +45,20 @@ MESSAGES: dict[str, str] = {
         "(इस folder या git root तक के parent folder में KUNJI.md या AGENTS.md)।"
     ),
     "project.edit_note": "फ़ाइल में बदलाव अगली chat में लागू होंगे। /system इन निर्देशों को बदल देता है।",
+    # Chat toolbar
+    "chat.ctx": "ctx",
+    # Providers status
+    "providers.status.title": "Provider की स्थिति",
+    "providers.status.none": "जाँचने के लिए कोई provider नहीं। जोड़ें: kunji keys add",
+    "providers.status.col.provider": "Provider",
+    "providers.status.col.status": "स्थिति",
+    "providers.status.col.latency": "देरी",
+    "providers.status.col.reason": "कारण",
+    "providers.status.no_key": "key नहीं है",
+    "providers.status.key_rejected": "key अस्वीकार",
+    "providers.status.rate_limited": "rate limit",
+    "providers.status.server_error": "server में गड़बड़ी",
+    "providers.status.timeout": "timeout",
+    "providers.status.http_error": "त्रुटि",
+    "providers.status.unreachable": "पहुँच नहीं हुई",
 }
