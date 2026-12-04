@@ -6,6 +6,14 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Docs refresh.** The README, `ROADMAP.md`, `docs/COMMANDS.md` and `docs/CONFIG.md` now match
+  the current commands and settings. The docs site has new guides for undo and branch, the
+  settings form and the language setting, and the install page covers Homebrew, the macOS
+  Gatekeeper warning and the glibc 2.35 requirement of the Linux ARM64 download. A new check,
+  `python scripts/check_settings_docs.py`, fails CI when a setting in the Settings form is missing
+  from the configuration docs.
+
 ### Added
 - **Project instructions.** `kunji chat` and `kunji ask` add a `KUNJI.md` (or `AGENTS.md`) from the
   current folder or a parent, up to the git root, to the system prompt (32 KB at most). The chat
