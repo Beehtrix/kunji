@@ -6,7 +6,7 @@ in every translation too. `python scripts/check_i18n.py` verifies all of this.
 
 MESSAGES: dict[str, str] = {
     # Shared by every picker
-    "picker.hint": "(↑/↓ enter · ctrl+c back)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c back)",
     # Home menu: header
     "home.tagline": "your keys · every model · one terminal",
     "home.header.default_model": "Default model",
@@ -49,7 +49,9 @@ MESSAGES: dict[str, str] = {
     "project.edit_note": (
         "Changes to the file apply to the next chat. /system replaces these instructions."
     ),
+    # Chat toolbar
     "chat.ctx": "ctx",
+    # Providers status
     "providers.status.title": "Provider status",
     "providers.status.none": "No providers to check. Add one: kunji keys add",
     "providers.status.col.provider": "Provider",

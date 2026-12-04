@@ -36,6 +36,7 @@ DEFAULTS: dict[str, Any] = {
         "language": "en",
         "motion": True,
     },
+    "do": {"shell": "", "share_cwd": True},
     "budget": {"daily": {}},
     "updates": {"check": True},
     "network": {"catalog": True, "max_retry_wait": 10, "timeout": 180, "connect_timeout": 10},

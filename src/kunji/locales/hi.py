@@ -8,7 +8,7 @@ Draft: needs a review by a native speaker before it is relied on.
 """
 
 MESSAGES: dict[str, str] = {
-    "picker.hint": "(↑/↓ enter · ctrl+c वापस)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c वापस)",
     "home.tagline": "आपकी keys · हर मॉडल · एक टर्मिनल",
     "home.header.default_model": "डिफ़ॉल्ट मॉडल",
     "home.header.provider": "प्रोवाइडर",
@@ -45,7 +45,9 @@ MESSAGES: dict[str, str] = {
         "(इस folder या git root तक के parent folder में KUNJI.md या AGENTS.md)।"
     ),
     "project.edit_note": "फ़ाइल में बदलाव अगली chat में लागू होंगे। /system इन निर्देशों को बदल देता है।",
+    # Chat toolbar
     "chat.ctx": "ctx",
+    # Providers status
     "providers.status.title": "Provider की स्थिति",
     "providers.status.none": "जाँचने के लिए कोई provider नहीं। जोड़ें: kunji keys add",
     "providers.status.col.provider": "Provider",

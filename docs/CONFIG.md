@@ -112,6 +112,15 @@ Kunji needs to know how much a model costs to track your budgets and display liv
 ### Context window warning
 `kunji chat` warns once when a conversation reaches 75% of the model's context window, for example `! This chat is ~150k tokens; claude-sonnet-4-5's limit is ~200k. /new starts fresh.` It then suggests `/new` or a model with a bigger window. Kunji adds the last answer's real input and output token counts to an estimate for the messages added since. If the provider gave no token count, it estimates from the history. Window sizes come from OpenRouter's public model list, cached with the prices for 24 hours (no extra request). A size in `[context_limits]` overrides that list. When no size is known, for example a local model, there is no warning. `/new` resets the warning.
 
+## Shell mode
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `do.shell` | `""` | Shell for `kunji do` (`bash`, `zsh`, `fish`, `sh`, `pwsh`, `powershell`, `cmd`). Empty means detect it. `--shell` wins over it |
+| `do.share_cwd` | `true` | Send the current folder and your home folder to the model with `kunji do` |
+
+There is no setting that runs commands without asking. See [shell-mode.md](shell-mode.md).
+
 ## Examples
 
 ```bash
