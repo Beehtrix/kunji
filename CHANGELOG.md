@@ -15,6 +15,9 @@ All notable changes are listed here. The format follows
   from the configuration docs.
 
 ### Added
+- **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
+  definitions and tool results and stream back complete tool calls. Nothing uses it yet and
+  requests without tools are unchanged. Part of #61.
 - **Project instructions.** `kunji chat` and `kunji ask` add a `KUNJI.md` (or `AGENTS.md`) from the
   current folder or a parent, up to the git root, to the system prompt (32 KB at most). The chat
   header shows `using KUNJI.md (1.2k tokens)` and `/context` prints what was loaded. Turn it off
