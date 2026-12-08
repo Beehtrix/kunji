@@ -13,7 +13,7 @@ import typer
 from rich.cells import cell_len
 from rich.text import Text
 
-from kunji import checkin, history, keystore, prompts, upgrade
+from kunji import checkin, history, keystore, project, prompts, upgrade
 from kunji import usage as ledger
 from kunji.attachments import AttachmentError
 from kunji.catalog import fmt_money
@@ -191,6 +191,7 @@ class Home:
                 "@explain, @commit, …",  # i18n: ignore
             ),
             choice(t("home.menu.compare"), "compare"),
+            choice(t("do.menu"), "do"),
             questionary.Separator(" "),
             choice(t("home.menu.model"), "model"),
             choice(t("home.menu.providers"), "providers"),
@@ -222,7 +223,8 @@ class Home:
         from kunji.chat import ChatSession
 
         self.console.print()
-        ChatSession(self.cfg, resume=record, from_menu=True).run()
+        system, found = (None, None) if record else project.apply(self.cfg, None)
+        ChatSession(self.cfg, system=system, resume=record, from_menu=True, project=found).run()
 
     def do_chat(self) -> None:
         self.run_safely(self._chat)
@@ -287,6 +289,13 @@ class Home:
             == "yes"
         ):
             self.run_safely(cli.history_delete, record.id, False, True)
+
+    def do_do(self) -> None:
+        from kunji import shell as shell_mode
+
+        request = text(t("do.menu"))
+        if request and request.strip():
+            self.run_safely(shell_mode.run_do, self.cfg, request.strip())
 
     def do_prompt(self) -> None:
         items = [
