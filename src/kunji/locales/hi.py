@@ -331,4 +331,8 @@ MESSAGES: dict[str, str] = {
     "palette.desc.chat": "हाल की चैट, {model} ({id})",
     "palette.empty": "कुछ नहीं मिला",
     "palette.hint": "खोजने के लिए टाइप करें · ↑/↓ चुनें · enter चलाएँ या डालें · esc बंद करें",
+
+    "upgrade.whats_new": "नया क्या है",
+    "upgrade.whats_new_in": "{version} में नया क्या है: {url}",
+    "upgrade.whats_new_url": "नया क्या है: {url}",
 }

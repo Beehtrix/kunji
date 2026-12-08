@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
+  now shows, for each of them, how to start the server, the exact `kunji providers add` command
+  and how to check the connection, plus a table of the common errors (server not running, wrong
+  port, address without `/v1`, rejected or missing API key) and what to do about each. The
+  llama.cpp default port is `9931` in current builds, not `8080`.
 - **Docs refresh.** The README, `ROADMAP.md`, `docs/COMMANDS.md` and `docs/CONFIG.md` now match
   the current commands and settings. The docs site has new guides for undo and branch, the
   settings form and the language setting, and the install page covers Homebrew, the macOS
@@ -123,6 +128,13 @@ All notable changes are listed here. The format follows
   the item, or puts it in the input when it needs more from you (like `/file` or a prompt). Esc
   closes it. It opens instantly even with hundreds of models. In a terminal that cannot draw it
   (piped input, `TERM=dumb`) Ctrl+K does nothing and `/help` still works.
+- **A proper changelog page.** https://kunji.iamsuraj.me/changelog/ shows one card per release
+  with the date, a short summary and coloured Added / Changed / Fixed / Security groups, a
+  link to each version (for example `/changelog/#0.1.4`) and a "Compare on GitHub" link.
+  "Unreleased" is at the top and marked as not released. Follow it with the feed at
+  `/changelog/feed.xml`. The site footer and docs sidebar now point to it, and `kunji upgrade`,
+  the update notice and the end-of-chat message link to the page for the new version. This file
+  is still the only source, and CI now checks that it is valid Keep a Changelog.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
@@ -458,14 +470,12 @@ First release with these features (0.1.1 was built but never published).
 - Responsive, minimal theme that adapts to any terminal width.
 - Update notice via PyPI and signed (Ed25519) cloud check-in client (off until a server URL
   is configured).
-
-### Build
 - Standalone downloads for Windows (`kunji-windows-x64.exe`) and Linux; macOS users install
   with `pipx install kunji` (a macOS download can be switched on later).
 - Releases run automatically when the version number changes, with notes taken from this
   changelog.
 
-### Design
+### Changed
 - Compact one-row summary tables (`Strip`) for the chat header, `/cost`, `keys add`,
   `usage` totals and `version` — 5 lines instead of ~11, more room for the conversation.
 - `kunji compare` summary is now a table: time, tokens, cost and fastest/cheapest badges
