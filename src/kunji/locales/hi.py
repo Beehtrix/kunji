@@ -61,4 +61,20 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "त्रुटि",
     "providers.status.unreachable": "पहुँच नहीं हुई",
+
+    "plain.waiting": "उत्तर का इंतज़ार है।",
+    "plain.rate_limited": (
+        "दर सीमा पूरी हो गई। {seconds} सेकंड में फिर कोशिश होगी। छोड़ने के लिए ctrl+c दबाएँ।"
+    ),
+    "plain.success": "सफल: {message}",
+    "plain.warning": "चेतावनी: {message}",
+    "plain.error": "त्रुटि: {message}",
+    "plain.step.started": "चल रहा है: {label}।",
+    "plain.step.done": "पूरा हुआ: {label}। समय लगा {elapsed}।",
+    "plain.step.failed": "विफल: {label}। समय लगा {elapsed}।",
+    "plain.step.warned": "चेतावनी: {label}। समय लगा {elapsed}।",
+    "plain.row.selected": "यह पंक्ति चुनी हुई है।",
+    "plain.compare.start": "{count} मॉडल से पूछा जा रहा है। हर नतीजा पूरा होते ही दिखेगा।",
+    "plain.lane.done": "{ref} {elapsed} में पूरा हुआ।",
+    "plain.lane.failed": "{ref} विफल रहा: {reason}",
 }
