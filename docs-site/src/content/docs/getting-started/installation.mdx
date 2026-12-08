@@ -117,11 +117,26 @@ See [Troubleshooting](/docs/help/troubleshooting/) for more.
 
 ### Single file, no install
 
-Download **kunji-windows-x64.exe**, **kunji-linux-x64** or **kunji-macos-arm64** (Apple
-silicon Macs) from the
+Download the file for your computer from the
 [latest release](https://github.com/testwithsuraj/kunji/releases/latest) and run it from a
-terminal in the folder where you saved it. On Linux and macOS, run `chmod +x` on the file
-first, for example `chmod +x kunji-linux-x64`.
+terminal in the folder where you saved it.
+
+| File | For |
+| --- | --- |
+| `kunji-windows-x64.exe` | Windows, 64-bit |
+| `kunji-linux-x64` | Linux, 64-bit Intel or AMD |
+| `kunji-linux-arm64` | Linux on ARM64, such as Raspberry Pi 4 and 5 and ARM servers |
+| `kunji-macos-arm64` | Macs with Apple silicon |
+
+On Linux and macOS, run `chmod +x` on the file first, for example `chmod +x kunji-linux-x64`.
+The release also has `SHA256SUMS.txt` with a checksum for each file. If a Mac build is missing
+from a release, GitHub had no Mac machine free when it was published; use the installer above.
+
+:::note[Linux ARM64: glibc 2.35 or newer]
+`kunji-linux-arm64` needs glibc 2.35 or newer, which means Debian 12, Ubuntu 22.04 or later.
+Check yours with `ldd --version`. On an older system, use the one-command installer or `pip`
+instead.
+:::
 
 On macOS the file is not signed yet, so Gatekeeper blocks it with "cannot be opened because
 the developer cannot be verified". Download it only from the official

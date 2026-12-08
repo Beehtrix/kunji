@@ -44,6 +44,15 @@ In scope:
 Out of scope: vulnerabilities in AI providers themselves, and issues that require an attacker
 who already controls your user account.
 
+## Encrypted chats
+
+`chat.encrypt` (off by default) saves chats as AES-256-GCM files under a random key in the OS
+keychain (or `KUNJI_CHAT_KEY`). It protects chats against someone reading or copying the data
+folder. It does not protect against malware running as you or a session where your keychain is
+unlocked. The chat id, last-used time and size stay visible, input history and exports are
+plain text, and old plain copies can remain in free disk space or backups. Lose the key and the
+chats are gone; kunji never deletes a chat it can't open. Details: [docs/PRIVACY.md](docs/PRIVACY.md).
+
 ## How kunji protects your keys
 
 - Stored with [`keyring`](https://pypi.org/project/keyring/) in the OS credential store;
