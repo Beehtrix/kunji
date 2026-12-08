@@ -51,6 +51,31 @@ code in those folders must type check; other modules will be added over time.
 
 CI runs the same checks on Windows, macOS and Linux.
 
+### Changelog
+
+If your PR changes anything under `src/`, add a line to the `## [Unreleased]` section of
+`CHANGELOG.md` (under `Added`, `Changed`, `Fixed` and so on), written from the user's point of
+view. The **Changelog** check fails the PR without one. For changes users won't notice
+(refactors, internal tests), ask a maintainer to add the `skip-changelog` label; the check
+re-runs when the label changes. You can run it locally:
+
+```bash
+git diff --name-only origin/main... | python scripts/check_changelog.py --labels ""
+```
+
+## Releasing (maintainers)
+
+1. Make sure `## [Unreleased]` in `CHANGELOG.md` describes everything since the last release.
+2. Run `python scripts/bump_version.py 0.2.0` (add `--date YYYY-MM-DD` to override today's
+   date). It moves the `[Unreleased]` entries to `## [0.2.0] - <date>`, leaves a fresh empty
+   `[Unreleased]`, updates the compare links at the bottom of the changelog, and sets
+   `__version__` in `src/kunji/__init__.py` (the version `pyproject.toml` reads). It refuses
+   to run on an empty `[Unreleased]` or a version that isn't newer than the last release.
+3. Review the diff and commit it. If you open it as a PR, add the `skip-changelog` label
+   first: the bump changes `src/` but leaves `[Unreleased]` empty, so the **Changelog** check
+   would otherwise fail.
+4. Merge. The release workflow starts when the version changes.
+
 ## Guidelines
 
 - **Never log, print or store API keys.** Use `keystore.redact()` on any provider error text.

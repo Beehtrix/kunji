@@ -32,22 +32,31 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
 ## Why kunji
 
 - **One tool, every provider.** OpenAI, Anthropic, Google Gemini, Groq, OpenRouter,
-  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Cerebras, Fireworks AI, Hugging Face, Ollama (local), plus any OpenAI-compatible
+  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Cerebras, Fireworks AI, Hugging Face, Moonshot AI (Kimi), Alibaba Qwen, Z.ai (GLM), MiniMax, Cohere, NVIDIA NIM, Nebius Token Factory, Vercel AI Gateway, Ollama (local), plus any OpenAI-compatible
   server.
 - **Switch models mid-conversation** with `/model` — the conversation carries over.
 - **Live cost meter.** Every reply shows tokens and cost. `/cost` and `kunji usage`
   show totals, in your currency.
 - **Daily budgets.** Warns at 80%, blocks at 100%, per provider or overall.
 - **Compare mode.** One prompt, several models, side by side — fastest and cheapest highlighted.
+- **Model aliases.** `fast`, `smart` or any name you define for a `provider:model`, usable in `-m`,
+  `/model` and `fallback`.
 - **Automatic fallback.** Rate-limited or down? Kunji retries on your next model.
 - **Keys in your OS keychain** (Windows Credential Manager, macOS Keychain, Secret Service),
   never in a plain-text file.
+- **Shell mode.** `kunji do "find files over 100 MB"` proposes one command for your shell,
+  flags risky parts, and runs it only after you choose Run.
 - **Pipes.** `npm test 2>&1 | kunji ask "why is this failing?"`
 - **Saved prompts.** `kunji @commit` writes a commit message from your staged changes;
   `@explain`, `@review`, `@fix`, `@summarize`, `@translate`, `@grammar`, `@tests`, `@docstring` — or make your own.
 - **Chat history.** Every chat is saved on your computer. Continue with `kunji chat -c`,
   search with `kunji history search`.
 - **Attach files and images.** `/file app.py` in chat, or `kunji ask -f app.py "what does this do?"`. Screenshots work too with vision models: `kunji ask -f error.png "what's wrong?"`.
+- **Undo and branch.** `/undo` takes back your last question and its answer; `/branch` continues
+  in a copy of the chat and keeps the original. `/copy` puts the last answer on the clipboard.
+- **Settings form.** **Settings** in the menu opens one full-screen form (currency, theme, chat
+  saving, system prompt, update check). Light and dark themes (`display.theme`), and the home
+  menu is available in Hindi (`display.language`).
 - **Menu or commands.** Run `kunji` for an arrow-key menu that stays open until you exit;
   every action is also a command for scripts.
 - **Looks professional.** Minimal monochrome design, responsive to any terminal size.
@@ -87,18 +96,22 @@ don't have it) in its own folder, and adds `kunji` to your PATH. Open a new term
 `kunji`. Update with `kunji upgrade`; uninstall with `uv tool uninstall kunji`.
 
 <details>
-<summary>Other ways: pip, pipx, uv, single file</summary>
+<summary>Other ways: Homebrew, pip, pipx, uv, single file</summary>
 
 | Method | Command |
 | --- | --- |
+| Homebrew (macOS, Linux) | `brew install testwithsuraj/tap/kunji` (once the tap is published, see below) |
 | uv | `uv tool install kunji` |
 | pipx | `pipx install kunji` |
 | pip (Python 3.11+) | `python -m pip install kunji` (Windows: `py -m pip install kunji`) |
-| Single file, no install | `kunji-windows-x64.exe`, `kunji-linux-x64` or `kunji-macos-arm64` (Apple silicon) from the [latest release](https://github.com/testwithsuraj/kunji/releases/latest) |
+| Single file, no install | `kunji-windows-x64.exe`, `kunji-linux-x64`, `kunji-linux-arm64` (Raspberry Pi 4/5, ARM servers) or `kunji-macos-arm64` (Apple silicon) from the [latest release](https://github.com/testwithsuraj/kunji/releases/latest). Checksums are in `SHA256SUMS.txt` |
 
 With pip, if `kunji` isn't found afterwards ("not recognized" / "command not found"), pip put
 it in a folder that isn't on your PATH. `python -m kunji` always works, or use the installer
 above. The command is lowercase: `kunji`.
+
+**Linux ARM64 single file:** `kunji-linux-arm64` needs glibc 2.35 or newer (Debian 12, Ubuntu 22.04
+and later). Check with `ldd --version`; on an older system use the installer or pip.
 
 **macOS single file:** the download is not signed yet, so Gatekeeper blocks it ("cannot be
 opened because the developer cannot be verified"). Download only from the official
@@ -112,7 +125,7 @@ matches, either right-click the file in Finder and choose **Open**, or run
 </details>
 
 `winget` and Scoop packages are on the [roadmap](ROADMAP.md). The Homebrew formula is in
-[packaging/homebrew](packaging/homebrew/) and will be installable once the tap repository is published.
+[packaging/homebrew](packaging/homebrew/); `brew install` works once the tap repository is published.
 
 ## Quick start
 
@@ -131,6 +144,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `kunji` | Interactive menu (stays open until you choose Exit) |
 | `kunji chat` | Chat (`-m provider:model`, `-s "system prompt"` or `--system-file prompt.md`, `-c` continue last, `--resume <id>`) |
 | `kunji ask "…"` | One-shot answer. Reads piped input. `-f file` to attach, `--system-file` for a system prompt from a file, `--raw` for scripts |
+| `kunji do "…"` | Describe a command, review it with its risks, then choose Run, Edit or Cancel. Never runs without you ([guide](docs/shell-mode.md)) |
 | `kunji @name "…"` | Run a saved prompt, e.g. `kunji @commit`, `git diff \| kunji @review` |
 | `kunji prompts` | List prompts; `add`, `edit`, `show`, `remove` your own |
 | `kunji history` | Saved chats; `search`, `show`, `export` (Markdown, or `--format json`), `delete` |
@@ -142,8 +156,9 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `kunji providers` | Supported providers; `providers add` for custom servers |
 | `kunji usage` | Tokens and cost per model (stored locally only); `--by day` for a daily table with a bar chart (table only, no `--json` or `--csv`); `--provider` and `--model` to filter; `--json` or `--csv` for scripts and spreadsheets (per model and per request). If no cost is known, the bar shows request count |
 | `kunji budget set <provider\|all> <amount>` | Daily spending limit (`kunji budget show --json` for scripts) |
-| `kunji config show` / `set` / `path` | Settings |
-| `kunji doctor` | Check Python, config, keychain and providers |
+| `kunji config show` / `get` / `set` / `unset` / `path` | Settings |
+| `kunji doctor` | Check Python, config, keychain and providers (`--json` for bug reports) |
+| `kunji upgrade` | Update kunji (`--check` only looks) |
 
 ### In chat
 
@@ -187,6 +202,14 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `fireworks` | Fireworks AI | `FIREWORKS_API_KEY` |
 | `huggingface` | Hugging Face | `HF_TOKEN` |
 | `perplexity` | Perplexity | `PERPLEXITY_API_KEY` |
+| `moonshot` | Moonshot AI (Kimi) | `MOONSHOT_API_KEY` |
+| `qwen` | Alibaba Qwen | `DASHSCOPE_API_KEY` |
+| `zai` | Z.ai (GLM) | `ZAI_API_KEY` |
+| `minimax` | MiniMax | `MINIMAX_API_KEY` |
+| `cohere` | Cohere | `COHERE_API_KEY` |
+| `nvidia` | NVIDIA NIM | `NVIDIA_API_KEY` |
+| `nebius` | Nebius Token Factory | `NEBIUS_API_KEY` |
+| `vercel` | Vercel AI Gateway | `AI_GATEWAY_API_KEY` |
 | `ollama` | Ollama (local) | none |
 
 Any OpenAI-compatible server (LM Studio, vLLM, LiteLLM proxy…):
