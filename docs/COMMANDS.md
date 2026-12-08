@@ -163,7 +163,7 @@ In the menu, **Settings** opens a full-screen form with the common settings (cur
 | `kunji config show` | All settings |
 | `kunji config path` | Where kunji keeps its files |
 | `kunji --version --verbose` | Version plus Python and OS, for bug reports |
-| `kunji --version` (or `-V`) | Version only |
+
 | `kunji version` | Version, latest version and system info |
 
 All settings: [CONFIG.md](CONFIG.md).

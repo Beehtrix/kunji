@@ -299,4 +299,18 @@ MESSAGES: dict[str, str] = {
     "errors.other.title": "Request failed",
     "errors.budget.title": "Daily budget reached",
     "errors.budget.reason": "Today's budget for {scope} is used up: {spent} / {limit}.",
+
+    "plain.waiting": "Waiting for the answer.",
+    "plain.rate_limited": "Rate limited. Retrying in {seconds} seconds. Press ctrl+c to skip.",
+    "plain.success": "Success: {message}",
+    "plain.warning": "Warning: {message}",
+    "plain.error": "Error: {message}",
+    "plain.step.started": "Working on: {label}.",
+    "plain.step.done": "Finished: {label}. Took {elapsed}.",
+    "plain.step.failed": "Failed: {label}. Took {elapsed}.",
+    "plain.step.warned": "Warning: {label}. Took {elapsed}.",
+    "plain.row.selected": "This row is selected.",
+    "plain.compare.start": "Asking {count} models. Each result is listed as it finishes.",
+    "plain.lane.done": "{ref} finished in {elapsed}.",
+    "plain.lane.failed": "{ref} failed: {reason}",
 }

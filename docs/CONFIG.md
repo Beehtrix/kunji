@@ -25,6 +25,7 @@ max_width = 100           # cap for content width on wide terminals
 theme = "dark"            # "dark", "light" (for white backgrounds) or "auto" (reads COLORFGBG, else dark)
 language = "en"           # "en" or "hi" (Hindi). Only the home menu is translated so far
 motion = true             # false stops the light moving across "Thinking…"
+plain = false             # true: no boxes or live views, tables as "label: value" lines (screen readers)
 
 [security]
 secret_scan = true        # before sending, check messages and attached files for likely API keys, tokens and private keys (offline, regex only)
@@ -184,3 +185,5 @@ entirely. `kunji providers` and `kunji doctor` show what is loaded.
 | `KUNJI_CHAT_KEY` | Key for encrypted chats (base64, 32 bytes) where there is no keychain. Wins over the keychain |
 | `KUNJI_HOME` | Keep config, data and cache in one folder |
 | `NO_COLOR` | Disable colours |
+| `FORCE_COLOR` | Keep colours on when output goes to a pipe or CI log |
+| `TERM=dumb` | Turns plain mode on (no boxes or live views) |

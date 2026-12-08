@@ -39,6 +39,7 @@ DEFAULTS: dict[str, Any] = {
         "theme": "dark",
         "language": "en",
         "motion": True,
+        "plain": False,
     },
     "do": {"shell": "", "share_cwd": True},
     "budget": {"daily": {}},
@@ -205,6 +206,8 @@ def validate_setting(key: str, value: Any) -> None:
         )
     if key == "security.secret_scan" and not isinstance(value, bool):
         raise ConfigError(f"security.secret_scan must be true or false (got {value!r}).")
+    if key == "display.plain" and not isinstance(value, bool):
+        raise ConfigError(f"display.plain must be true or false (got {value!r}).")
     if key in TIMEOUT_KEYS and _positive_seconds(value) is None:
         raise ConfigError(
             f"{key} must be a positive number of seconds, at most {MAX_TIMEOUT_SECONDS:g} "

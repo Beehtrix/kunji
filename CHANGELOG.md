@@ -105,6 +105,12 @@ All notable changes are listed here. The format follows
   details with keys masked. Covered cases: key rejected, model not found (with close matches),
   rate limit (with the wait time), out of credits, timeouts, DNS and proxy problems, conversation
   too long, provider outages and the daily budget limit.
+- **Plain mode for screen readers.** `kunji --plain`, `display.plain = true` or a `TERM=dumb`
+  terminal turns off boxes and live views. Answers print once, when they are finished. Statuses
+  are full sentences such as "Finished: Verifying key. Took 1.2s.", and tables, cards and forms
+  become `label: value` lines that show every column at any width. `FORCE_COLOR` keeps
+  colour on in pipes and CI, and `NO_COLOR` still turns it off. A test checks that both themes meet the
+  WCAG AA text contrast of 4.5:1. It has not been tried with NVDA or Orca yet.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
