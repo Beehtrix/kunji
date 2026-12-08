@@ -44,6 +44,7 @@ kunji config unset chat.system_prompt      # back to the default
 | `updates.check` | `true` | Daily background check and update notice. `kunji upgrade` always checks |
 | `network.catalog` | `true` | Daily download of public price lists |
 | `network.proxy` | unset | Send kunji's own requests (providers, price lists, update check) through this `http://` or `https://` proxy, with no password (otherwise `HTTPS_PROXY` etc. apply). Not used by `kunji upgrade`. Loopback addresses and `NO_PROXY` hosts go direct |
+| `providers.anthropic.prompt_cache` | `true` | Let Anthropic cache the system prompt and earlier messages (`cache_control`), so a long Claude chat costs less and answers faster |
 | `cloud.url` | `""` | Optional kunji cloud server (off when empty) |
 
 ## Example config.toml
