@@ -44,6 +44,7 @@ kunji config unset chat.system_prompt      # back to the default
 | `updates.check` | `true` | Daily background check and update notice. `kunji upgrade` always checks |
 | `network.catalog` | `true` | Daily download of public price lists |
 | `network.proxy` | unset | Send kunji's own requests (providers, price lists, update check) through this `http://` or `https://` proxy, with no password (otherwise `HTTPS_PROXY` etc. apply). Not used by `kunji upgrade`. Loopback addresses and `NO_PROXY` hosts go direct |
+| `security.secret_scan` | `true` | Check a message or attached file for likely API keys, tokens and private keys before it is sent, and ask before sending. Runs on your computer, pattern matching only, no network call |
 | `cloud.url` | `""` | Optional kunji cloud server (off when empty) |
 
 ## Example config.toml
