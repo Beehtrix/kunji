@@ -1,0 +1,40 @@
+name: Changelog
+
+# Fails a PR that changes src/ without a CHANGELOG.md [Unreleased] entry. Add the
+# `skip-changelog` label to opt out. This is separate from ci.yml because ci.yml ignores
+# Markdown-only changes. It also re-runs when labels change.
+#
+# Security: read-only token, no credentials persisted, and PR data (labels) reaches the shell
+# only through environment variables.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: changelog-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename' > changed.txt
+          python scripts/check_changelog.py --files changed.txt --labels "$LABELS"

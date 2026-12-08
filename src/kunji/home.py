@@ -194,6 +194,7 @@ class Home:
                 "@explain, @commit, …",  # i18n: ignore
             ),
             choice(t("home.menu.compare"), "compare"),
+            choice(t("do.menu"), "do"),
             questionary.Separator(" "),
             choice(t("home.menu.model"), "model"),
             choice(t("home.menu.providers"), "providers"),
@@ -291,6 +292,13 @@ class Home:
             == "yes"
         ):
             self.run_safely(cli.history_delete, record.id, False, True)
+
+    def do_do(self) -> None:
+        from kunji import shell as shell_mode
+
+        request = text(t("do.menu"))
+        if request and request.strip():
+            self.run_safely(shell_mode.run_do, self.cfg, request.strip())
 
     def do_prompt(self) -> None:
         items = [
