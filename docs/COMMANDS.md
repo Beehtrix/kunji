@@ -11,7 +11,7 @@ all its options.
 | `kunji` | Open the menu (stays open until you choose Exit) |
 | `kunji keys add` | Add a provider: pick one, paste your key, choose a default model |
 | `kunji chat` | Start chatting with your default model |
-| `kunji doctor` | Check that Python, your keychain and your providers are working |
+| `kunji doctor` | Check that Python, your keychain and your providers are working; lists provider plugins and whether each loaded |
 | `kunji doctor --json` | Same checks as JSON (`name`, `status`, `detail`, `hint`); safe to paste into bug reports, exits 1 if a check failed |
 | `kunji upgrade` | Update kunji to the newest version (`--check` only looks, installs nothing) |
 | `kunji -m groq:llama-3.3-70b-versatile` | Same as `kunji chat -m …`: start a chat with that model |
@@ -131,7 +131,7 @@ Chats are stored only on your computer. Stop saving with
 | `kunji keys list --json` | Same list as JSON for scripts: `id`, `name`, `key_source` (`keychain`, `env:NAME` or `none`), `default_model` and the masked `key` (`null` when there is none). The full key is never printed. Add `--all` to include providers without keys |
 | `kunji keys test` | Check every key still works |
 | `kunji keys remove groq` | Delete a key and its settings (`--yes` skips the question) |
-| `kunji providers` | All supported providers |
+| `kunji providers` | All supported providers, including loaded [plugins](WRITING_PLUGINS.md) (type `plugin`) |
 | `kunji providers remove lmstudio` | Remove a custom server you added |
 | `kunji providers add lmstudio --base-url http://localhost:1234/v1 --no-key` | Add your own OpenAI-compatible server (see [Custom providers](CUSTOM_PROVIDERS.md)). `--name "LM Studio"` sets the name shown in lists |
 
