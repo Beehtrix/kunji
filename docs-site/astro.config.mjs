@@ -57,9 +57,12 @@ export default defineConfig({
             { label: "Compare", slug: "guides/compare-models" },
             { label: "Files & images", slug: "guides/attach-files" },
             { label: "History", slug: "guides/chat-history" },
+            { label: "Undo and branch", slug: "guides/undo-and-branch" },
             { label: "Saved prompts", slug: "guides/saved-prompts" },
             { label: "Pipes & scripts", slug: "guides/pipes-and-scripts" },
             { label: "Project instructions", slug: "guides/project-instructions" },
+            { label: "The settings form", slug: "guides/settings" },
+            { label: "Change the language", slug: "guides/language" },
           ],
         },
         {

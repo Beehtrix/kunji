@@ -24,7 +24,7 @@ Then open a new terminal and run `kunji`.
 ## What you can do with it
 
 - **Chat with any model** from OpenAI, Anthropic, Google, Groq, OpenRouter, DeepSeek, Mistral,
-  xAI, Together AI, DeepInfra, Perplexity, Cerebras, Fireworks AI, Hugging Face, or a model running on your own computer with Ollama.
+  xAI, Together AI, DeepInfra, Perplexity, Cerebras, Fireworks AI, Hugging Face, Moonshot AI (Kimi), Alibaba Qwen, Z.ai (GLM), MiniMax, Cohere, NVIDIA NIM, Nebius Token Factory, Vercel AI Gateway, or a model running on your own computer with Ollama.
 - **Switch models in the middle of a conversation.** Ask GPT, then ask Claude the same thing,
   without starting over.
 - **See what every answer costs**, and set daily budgets so you never get a surprise bill.
