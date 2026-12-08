@@ -359,6 +359,7 @@ def remove_old_copies(moved: list[str], target: str) -> list[str]:
             kept.append(str(keys_file()))
     return kept
 
+
 # Chat encryption key -------------------------------------------------------------
 # One random 32-byte key for saved chats (chat.encrypt). It lives only in the keychain, under an
 # account name that can't be a provider id, or in KUNJI_CHAT_KEY (base64) where there is no
