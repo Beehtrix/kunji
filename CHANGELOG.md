@@ -15,6 +15,15 @@ All notable changes are listed here. The format follows
   from the configuration docs.
 
 ### Added
+- **Provider plugins.** A separate package can add a provider by registering a `kunji.providers`
+  entry point; `kunji.plugin_api` is the stable import surface for plugin authors
+  (`API_VERSION = 1`). Plugins are off by default and nothing from one is imported until you
+  allow it by name (`plugins.allow = ["example"]`; `plugins.enabled = false` turns them all
+  off). A plugin that fails to load is a warning in `kunji doctor`, never a crash, and its keys
+  work like any built-in provider's. Install with `uv tool install kunji --with <plugin>` or
+  `pipx inject kunji <plugin>`; the standalone download can't load plugins. Docs:
+  [docs/WRITING_PLUGINS.md](docs/WRITING_PLUGINS.md) and an example in
+  `examples/kunji-provider-example/`.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
