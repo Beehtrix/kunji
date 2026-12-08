@@ -252,4 +252,13 @@ MESSAGES: dict[str, str] = {
     # Chat header: token counts and cache savings
     "chat.meta.cached": "({count} कैश से)",
     "chat.meta.saved": "{amount} बचे",
+
+    "secrets.title": "संभावित गोपनीय जानकारी मिली",
+    "secrets.prompt": "इसमें कोई गोपनीय जानकारी लगती है। अब क्या करें?",
+    "secrets.redact": "छिपाकर भेजें",
+    "secrets.send": "फिर भी भेजें",
+    "secrets.cancel": "रद्द करें",
+    "secrets.cancelled": "कुछ नहीं भेजा गया।",
+    "secrets.refused": "इनपुट में गोपनीय जानकारी लगती है, इसलिए कुछ नहीं भेजा गया।",
+    "secrets.refused_hint": "उसे हटाएँ, या फिर भी भेजें: kunji ask --allow-secrets",
 }
