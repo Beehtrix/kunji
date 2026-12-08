@@ -28,6 +28,9 @@ motion = true             # false stops the light moving across "Thinking…"
 all = 5                   # all providers combined
 openai = 2
 
+[keys]
+backend = "keychain"     # "keychain" or "file" (encrypted data/keys.enc). Switch with: kunji keys migrate --to file
+
 [updates]
 check = true              # daily PyPI version check
 
@@ -144,6 +147,7 @@ kunji config set display.usd_rate 84
 kunji config set chat.max_tokens 8192
 kunji config set fallback '["groq:llama-3.3-70b-versatile"]'
 kunji config set updates.check false
+kunji keys migrate --to file   # keep keys in the encrypted file data/keys.enc (sets keys.backend)
 kunji config set context_limits.openai:gpt-4.1 100000
 kunji config set aliases.fast groq:llama-3.3-70b-versatile
 kunji config unset chat.system_prompt
@@ -164,7 +168,7 @@ entirely. `kunji providers` and `kunji doctor` show what is loaded.
 
 | Variable | Purpose |
 | --- | --- |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … | Provider keys (override the keychain) |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … | Provider keys (override the keychain and the encrypted file) |
 | `KUNJI_<PROVIDER>_API_KEY` | Key for any provider, e.g. `KUNJI_LMSTUDIO_API_KEY` |
 | `KUNJI_CHAT_KEY` | Key for encrypted chats (base64, 32 bytes) where there is no keychain. Wins over the keychain |
 | `KUNJI_HOME` | Keep config, data and cache in one folder |
