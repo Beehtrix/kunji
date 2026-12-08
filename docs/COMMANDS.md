@@ -55,6 +55,7 @@ all its options.
 | `/system You are concise.` | Set the system prompt (`/system off` clears it) |
 | `/think low` | Set reasoning effort for this chat: `off`, `low`, `medium` or `high` (default from `chat.reasoning`). Reasoning models only |
 | `/thoughts` | Show the full reasoning behind the last answer |
+| `/system You are concise.` | Set the system prompt (`/system off` clears it; `/system @reviewer` uses a saved prompt, and `/system` alone shows the current one) |
 | `/retry` | Ask again for a new answer |
 | `/retry openai:gpt-4o` | Ask again with that model for this one answer, then go back to the current model |
 | `/edit` | Edit your last message in your editor (`$VISUAL` or `$EDITOR`), then resend it |

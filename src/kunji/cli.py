@@ -276,8 +276,16 @@ NoProjectOption = Annotated[
 
 
 def resolve_system(system: str | None, system_file: str | None) -> str | None:
-    """The system prompt from -s, or from --system-file; giving both is an error."""
+    """The system prompt from -s (text or a saved `@name`), or --system-file; both is an error."""
+    from kunji import prompts
+
     if system_file is None:
+        if system is not None and prompts.preset_ref(system):
+            try:
+                return prompts.system_from_preset(system)[1]
+            except prompts.PromptError as exc:
+                error(str(exc), exc.hint)
+                raise typer.Exit(2) from exc
         return system
     if system is not None:
         error("Use either --system or --system-file, not both.")
@@ -340,9 +348,10 @@ def chat(
     no_project: NoProjectOption = False,
 ) -> None:
     """Interactive chat with streaming answers, /commands and a live cost meter."""
-    from kunji import history
+    from kunji import history, prompts
     from kunji.chat import ChatSession
 
+    source = prompts.preset_ref(system) if system_file is None else None
     system = resolve_system(system, system_file)
     cfg = load_config()
     cap = make_cap(cfg, max_cost)
@@ -364,7 +373,14 @@ def chat(
     if record is None:  # a resumed chat keeps the system prompt it was saved with
         system, found = project.apply(cfg, system, no_project)
     ChatSession(
-        cfg, model, system, resume=record, no_history=no_history, cap=cap, project=found
+        cfg,
+        model,
+        system,
+        resume=record,
+        no_history=no_history,
+        cap=cap,
+        system_source=source,
+        project=found,
     ).run()
     finish_capped(cap)
 

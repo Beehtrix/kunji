@@ -93,6 +93,11 @@ All notable changes are listed here. The format follows
   send**, **Send anyway** or **Cancel**. `kunji ask` refuses with exit code 2 unless
   `--allow-secrets`. Detected values are masked on screen and removed from saved chats. Turn it off
   with `security.secret_scan = false`.
+- **Saved prompts as system prompts.** `/system @reviewer` in a chat, or `-s @reviewer` with
+  `kunji chat` and `kunji ask`, uses the saved prompt `reviewer` as the system prompt. Tab
+  completes the names after `/system @`, and `/system` on its own shows which `@name` is in use.
+  Prompts that contain `{input}` or `{git_diff}` are refused with a short message, since they
+  expect text or a diff to be filled in.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
