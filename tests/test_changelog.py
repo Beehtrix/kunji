@@ -57,6 +57,14 @@ def problems_of(text):
     return cl.parse(text)[1]
 
 
+def test_rejects_the_same_bullet_listed_twice():
+    twice = GOOD.replace("- First.", "- First.\n- First.")
+    assert any("the same bullet twice" in p for p in problems_of(twice))
+    wrapped = "- A bug\n  that wraps."
+    doubled = GOOD.replace(wrapped, f"{wrapped}\n{wrapped}")
+    assert any("the same bullet twice" in p for p in problems_of(doubled))
+
+
 def test_rejects_bad_heading_group_date_and_order():
     assert problems_of(GOOD.replace("## [0.2.0] - 2026-02-01", "## 0.2.0"))
     assert problems_of(GOOD.replace("### Fixed", "### Stuff"))
