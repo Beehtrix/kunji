@@ -49,7 +49,7 @@ can chat, change a setting, chat again, all without typing commands.
 | Change default model | Pick a provider, then search its live model list. |
 | Providers and keys | Add or replace keys, test them, remove a provider, add a custom server. |
 | Usage and budgets | Usage for the week or month, and daily spending limits. |
-| Settings | Currency, chat history on/off, default system prompt, update checks. |
+| Settings | A full-screen form for currency and rate, theme, chat history and how long to keep it, default system prompt, update check and price list ([guide](/docs/guides/settings/)). |
 | Check setup (doctor) | Checks Python, the keychain and your providers. |
 | Upgrade kunji | Appears only when a new version is out. |
 
