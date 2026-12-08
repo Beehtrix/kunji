@@ -87,6 +87,12 @@ All notable changes are listed here. The format follows
   for the repeated part. The line under each answer shows it, for example
   `12,400 in (9,800 cached) · saved $0.03`. Turn it off with
   `kunji config set providers.anthropic.prompt_cache false`.
+- **Secret warning before sending.** Messages and attached files are checked offline for likely
+  secrets (`sk-`, `sk-ant-`, `ghp_`, `github_pat_`, `AKIA`, `xoxb-`/`xoxp-`, `AIza`, private-key
+  blocks, JWTs and your own stored provider keys). Chat shows where, masked, and asks **Redact and
+  send**, **Send anyway** or **Cancel**. `kunji ask` refuses with exit code 2 unless
+  `--allow-secrets`. Detected values are masked on screen and removed from saved chats. Turn it off
+  with `security.secret_scan = false`.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
