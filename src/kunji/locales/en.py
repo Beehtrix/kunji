@@ -337,4 +337,8 @@ MESSAGES: dict[str, str] = {
     "palette.desc.chat": "Recent chat, {model} ({id})",
     "palette.empty": "Nothing matches",
     "palette.hint": "type to search · ↑/↓ choose · enter run or insert · esc close",
+
+    "upgrade.whats_new": "What's new",
+    "upgrade.whats_new_in": "What's new in {version}: {url}",
+    "upgrade.whats_new_url": "What's new: {url}",
 }
