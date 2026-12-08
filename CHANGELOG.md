@@ -56,6 +56,13 @@ All notable changes are listed here. The format follows
   says which credential source it will use, without showing a path or token. Tokens stay in
   memory. Vertex has no model list endpoint here, so `kunji models vertex` shows a fixed set of
   Gemini ids; any other model id still works.
+- **`--max-cost` caps what one run can spend.** `kunji chat`, `ask` and `compare` accept
+  `--max-cost 0.50` (in your display currency). Before each turn kunji estimates the input cost
+  and refuses to send it if the run would pass the limit. While an answer streams, kunji stops
+  the request once the running cost passes the limit, keeps the partial answer and says why.
+  When the cap is hit, the command exits with code 3 so scripts can tell. Prices come from your
+  `[pricing]` overrides, the kunji catalog or OpenRouter; a model with no known price is refused
+  because its cost cannot be limited. `compare --json` adds a `capped` field per model.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
