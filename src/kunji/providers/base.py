@@ -192,6 +192,13 @@ class Usage:
         return self.input_tokens + self.output_tokens
 
 
+@dataclass(frozen=True)
+class StructuredOutput:
+    """Ask the model for JSON. `schema` is a JSON Schema, or None for any JSON object."""
+
+    schema: dict[str, Any] | None = None
+
+
 @dataclass
 class StreamEvent:
     text: str | None = None
@@ -287,6 +294,7 @@ class Provider(ABC):
         messages: list[Message],
         system: str = "",
         max_tokens: int = 4096,
+        structured: StructuredOutput | None = None,
         tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]: ...
 

@@ -8,11 +8,13 @@ from typing import Any
 
 import httpx
 
+from kunji.i18n import t
 from kunji.providers.base import (
     Message,
     Provider,
     ProviderError,
     StreamEvent,
+    StructuredOutput,
     ToolCall,
     ToolSpec,
     Usage,
@@ -22,6 +24,7 @@ from kunji.providers.base import (
 )
 
 ANTHROPIC_VERSION = "2023-06-01"
+STRUCTURED_TOOL = "kunji_output"
 
 
 def _count(usage: dict[str, Any], start: dict[str, Any], name: str) -> int:
@@ -98,6 +101,7 @@ class AnthropicProvider(Provider):
         messages: list[Message],
         system: str = "",
         max_tokens: int = 4096,
+        structured: StructuredOutput | None = None,
         tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]:
         body: dict[str, Any] = {
@@ -113,6 +117,26 @@ class AnthropicProvider(Provider):
             ]
         if system:
             body["system"] = system
+        if structured is not None:
+            schema = structured.schema if structured.schema is not None else {"type": "object"}
+            if schema.get("type") != "object":
+                raise ProviderError(
+                    t("ask.json.anthropic_object"),
+                    hint=t("ask.json.anthropic_object_hint"),
+                )
+            # Tool-forced output: the model must "call" this tool, and its input is the answer.
+            body["tools"] = [
+                {
+                    "name": STRUCTURED_TOOL,
+                    "description": "Return the answer as JSON.",
+                    "input_schema": schema,
+                }
+            ]
+            body["tool_choice"] = {
+                "type": "tool",
+                "name": STRUCTURED_TOOL,
+                "disable_parallel_tool_use": True,
+            }
         try:
             with self.client.stream(
                 "POST", self._url("/v1/messages"), json=body, headers=self._headers()
@@ -123,11 +147,13 @@ class AnthropicProvider(Provider):
                     raise err
                 if response.status_code != 200:
                     raise self._error_from_response(response)
-                yield from self._parse(response)
+                yield from self._parse(response, structured=structured is not None)
         except httpx.HTTPError as exc:
             raise self._network_error(exc) from exc
 
-    def _parse(self, response: httpx.Response) -> Iterator[StreamEvent]:
+    def _parse(
+        self, response: httpx.Response, *, structured: bool = False
+    ) -> Iterator[StreamEvent]:
         start: dict[str, Any] = {}
         # tool_use blocks by content-block index: id, name and the JSON fragments so far
         blocks: dict[int, dict[str, Any]] = {}
@@ -151,13 +177,17 @@ class AnthropicProvider(Provider):
                 delta = obj.get("delta") or {}
                 if delta.get("type") == "text_delta" and delta.get("text"):
                     yield StreamEvent(text=delta["text"])
-                elif delta.get("type") == "input_json_delta":
-                    pending = blocks.get(obj.get("index"))
-                    if pending is not None and delta.get("partial_json"):
-                        pending["parts"].append(str(delta["partial_json"]))
+                elif delta.get("type") == "input_json_delta" and delta.get("partial_json"):
+                    if structured:
+                        # The forced structured-output tool: its input is the answer itself.
+                        yield StreamEvent(text=delta["partial_json"])
+                    else:
+                        pending = blocks.get(obj.get("index"))
+                        if pending is not None:
+                            pending["parts"].append(str(delta["partial_json"]))
             elif kind == "content_block_stop":
                 done = blocks.pop(obj.get("index"), None)
-                if done is not None:
+                if done is not None and not structured:
                     arguments, error = parse_tool_arguments("".join(done["parts"]))
                     yield StreamEvent(
                         tool_call=ToolCall(done["id"], done["name"], arguments, error)
