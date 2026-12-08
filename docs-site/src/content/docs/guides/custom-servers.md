@@ -9,6 +9,10 @@ Any server that speaks the OpenAI chat-completions API works with kunji: LM Stud
 LiteLLM, llama.cpp's server, or a company proxy. The sections below cover LM Studio, vLLM and
 the llama.cpp server step by step, then the errors you are most likely to meet.
 
+```bash
+kunji providers add lmstudio --base-url http://localhost:1234/v1 --no-key --name "LM Studio"
+```
+
 ## Add a server
 
 ```bash
