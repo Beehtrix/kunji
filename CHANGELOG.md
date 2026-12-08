@@ -111,6 +111,12 @@ All notable changes are listed here. The format follows
   become `label: value` lines that show every column at any width. `FORCE_COLOR` keeps
   colour on in pipes and CI, and `NO_COLOR` still turns it off. A test checks that both themes meet the
   WCAG AA text contrast of 4.5:1. It has not been tried with NVDA or Orca yet.
+- **Code blocks you can read and copy.** Code in answers is now highlighted in a theme that
+  follows `display.theme`, under a small header such as `python · 12 lines · [1]`. Blocks over 15
+  lines get line numbers on terminals 60 columns or wider, and long lines wrap instead of running
+  off the screen (40 to 200 columns). `/copy code` copies the last code block, `/copy code 2` a
+  specific one by its `[n]`, and `/copy all` the whole answer. Plain `/copy` works as before.
+  While an answer streams, only the block still being written is redrawn.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
