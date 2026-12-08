@@ -321,4 +321,14 @@ MESSAGES: dict[str, str] = {
     ),
     "copy.usage": "अज्ञात विकल्प: {arg}",
     "copy.usage_hint": "/copy, /copy all, /copy code या /copy code <संख्या> इस्तेमाल करें।",
+
+    "palette.kind.command": "कमांड",
+    "palette.kind.prompt": "प्रॉम्प्ट",
+    "palette.kind.model": "मॉडल",
+    "palette.kind.alias": "उपनाम",
+    "palette.kind.chat": "चैट",
+    "palette.desc.model": "इस मॉडल पर जाएँ",
+    "palette.desc.chat": "हाल की चैट, {model} ({id})",
+    "palette.empty": "कुछ नहीं मिला",
+    "palette.hint": "खोजने के लिए टाइप करें · ↑/↓ चुनें · enter चलाएँ या डालें · esc बंद करें",
 }

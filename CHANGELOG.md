@@ -117,6 +117,12 @@ All notable changes are listed here. The format follows
   off the screen (40 to 200 columns). `/copy code` copies the last code block, `/copy code 2` a
   specific one by its `[n]`, and `/copy all` the whole answer. Plain `/copy` works as before.
   While an answer streams, only the block still being written is redrawn.
+- **Command palette in chat (Ctrl+K).** Press Ctrl+K to search slash commands, saved `@prompts`,
+  models, aliases and recent chats in one list, with a short description and the keyboard
+  shortcut for each. Letters only need to appear in order, so `mdl` finds `/model`. Enter runs
+  the item, or puts it in the input when it needs more from you (like `/file` or a prompt). Esc
+  closes it. It opens instantly even with hundreds of models. In a terminal that cannot draw it
+  (piped input, `TERM=dumb`) Ctrl+K does nothing and `/help` still works.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.

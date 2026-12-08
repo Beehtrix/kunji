@@ -64,7 +64,14 @@ from kunji.ui import (
     thought_summary,
     warn,
 )
-from kunji.ui.input import PROMPT_MESSAGE, SLASH_COMMANDS, chat_prompt, pick
+from kunji.ui.input import (
+    PROMPT_MESSAGE,
+    SLASH_COMMANDS,
+    PaletteRequested,
+    chat_prompt,
+    pick,
+)
+from kunji.ui.palette import collect_items, open_palette
 
 
 def budget_allows(cfg: Config, spec: ProviderSpec, warned: set[str]) -> bool:
@@ -504,15 +511,27 @@ class ChatSession:
             prompt_names=lambda: list(prompts.all_prompts()),
             scrub=self._scrub_input,
         )
+        draft = ""
         while True:
             if self.cap is not None and self.cap.hit:
                 break  # the run's --max-cost was reached: end the chat, the command exits 3
             try:
-                text = session.prompt(PROMPT_MESSAGE)
+                text = session.prompt(PROMPT_MESSAGE, default=draft)
             except KeyboardInterrupt:
+                draft = ""
                 continue
             except EOFError:
                 break
+            except PaletteRequested as asked:
+                chosen = open_palette(self.palette_items())
+                if chosen is None:
+                    draft = asked.text
+                    continue
+                if not chosen.run:
+                    draft = chosen.text
+                    continue
+                text = chosen.text
+            draft = ""
             text = text.strip()
             if not text:
                 continue
@@ -525,6 +544,21 @@ class ChatSession:
                 continue
             self.send(text.removeprefix("@") if text.startswith("@@") else text)
         self.goodbye()
+
+    def palette_items(self):
+        aliases = self.cfg.get("aliases")
+        alias_map = (
+            {k: str(v) for k, v in aliases.items() if isinstance(k, str)}
+            if isinstance(aliases, dict)
+            else {}
+        )
+        return collect_items(
+            SLASH_COMMANDS,
+            {name: p.description for name, p in prompts.all_prompts().items()},
+            configured_refs(self.cfg),
+            alias_map,
+            [(r.id, r.title, r.model) for r in history.recent(8)],
+        )
 
     def goodbye(self) -> None:
         spent = fmt_money(self.cfg, self.session_cost)
@@ -828,6 +862,7 @@ class ChatSession:
                         ("alt+enter / ctrl+j", "newline"),
                         ("↑", "history"),
                         ("ctrl+r", "search history"),
+                        ("ctrl+k", "command palette"),
                         ("ctrl+c", "stop reply"),
                         ("ctrl+d", "quit"),
                     ]
