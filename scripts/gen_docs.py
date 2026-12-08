@@ -261,7 +261,9 @@ def gen_env_vars() -> None:
              ["`KUNJI_CHAT_KEY`", "Key for encrypted chats (base64, 32 bytes) where there is no "
                                   "keychain. Wins over the keychain"],
              ["`KUNJI_HOME`", "Keep config, data and cache in one folder (handy for testing)"],
-             ["`NO_COLOR`", "Turn off colours"]]
+             ["`NO_COLOR`", "Turn off colours"],
+             ["`FORCE_COLOR`", "Keep colours on when output goes to a pipe or CI log"],
+             ["`TERM=dumb`", "Turn on plain mode (no boxes or live views, for screen readers)"]]
     body = [frontmatter("Environment variables", "Environment variables kunji reads, including "
                         "API keys for every provider.", order=40),
             "Environment variables override keys stored in the keychain, which makes them handy "
