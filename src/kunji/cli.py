@@ -24,7 +24,7 @@ from rich.padding import Padding
 from rich.syntax import Syntax
 from rich.text import Text
 
-from kunji import __version__, attachments, checkin, keystore
+from kunji import __version__, attachments, checkin, keystore, project
 from kunji import usage as ledger
 from kunji.catalog import Catalog, fmt_money, refresh, to_display
 from kunji.config import (
@@ -37,7 +37,7 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
-from kunji.i18n import set_language
+from kunji.i18n import set_language, t
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -253,6 +253,15 @@ SystemFileOption = Annotated[
 ]
 
 
+NoProjectOption = Annotated[
+    bool,
+    typer.Option(
+        "--no-project",
+        help="Don't add KUNJI.md / AGENTS.md from this folder (overrides chat.project_file).",
+    ),
+]
+
+
 def resolve_system(system: str | None, system_file: str | None) -> str | None:
     """The system prompt from -s, or from --system-file; giving both is an error."""
     if system_file is None:
@@ -282,6 +291,7 @@ def chat(
         False, "--no-history", help="Don't save this chat (overrides chat.history)."
     ),
     system_file: SystemFileOption = None,
+    no_project: NoProjectOption = False,
 ) -> None:
     """Interactive chat with streaming answers, /commands and a live cost meter."""
     from kunji import history
@@ -295,13 +305,18 @@ def chat(
     elif last:
         record = history.latest()
         if record is None:
+            if locked := history.locked_count():
+                warn(history.locked_note(locked), _KEY_HINT)
             hint("No saved chats yet — starting a new one.")
     if not model and not cfg.get("default_model") and record is None:
         welcome(cfg)
         raise typer.Exit()
     require_interactive("Chat", 'For scripts use: kunji ask "your question"')
     _auto_prune(cfg, keep=[record.id] if record else [])
-    ChatSession(cfg, model, system, resume=record, no_history=no_history).run()
+    found = None
+    if record is None:  # a resumed chat keeps the system prompt it was saved with
+        system, found = project.apply(cfg, system, no_project)
+    ChatSession(cfg, model, system, resume=record, no_history=no_history, project=found).run()
 
 
 def _auto_prune(cfg: Config, keep: list[str] | None = None) -> None:
@@ -405,6 +420,7 @@ def ask(
     file: list[str] = FILE_OPTION,
     raw: bool = typer.Option(False, "--raw", help="Plain text output (default when piped)."),
     system_file: SystemFileOption = None,
+    no_project: NoProjectOption = False,
 ) -> None:
     """One question, one answer. Works with pipes: [dim]npm test 2>&1 | kunji ask "fix this"[/]"""
     system = resolve_system(system, system_file)
@@ -415,7 +431,42 @@ def ask(
         error("Nothing to ask.", 'Usage: kunji ask "your question"')
         raise typer.Exit(2)
     content, images = combine_parts(question, piped, file)
+    system, found = project.apply(cfg, system, no_project)
+    if found and sys.stdout.isatty() and not raw:
+        hint("  " + project.describe(found))
     one_shot(cfg, content, model, system, raw, images)
+
+
+@app.command("do")
+def do_cmd(
+    request: list[str] = typer.Argument(None, help="What you want to do, in plain words."),
+    model: str = typer.Option(None, "--model", "-m", help="provider:model"),
+    shell: str = typer.Option(None, "--shell", help="bash, zsh, fish, sh, pwsh, powershell, cmd."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Show the command; never offer to run it."
+    ),
+    no_history: bool = typer.Option(False, "--no-history", help="Don't save this to history."),
+) -> None:
+    """Describe a command, review it, then run it. [dim]kunji do "find files over 100 MB"[/]
+
+    The command is shown with its risks and runs only if you choose Run.
+    """
+    from kunji import shell as shell_mode
+
+    text = " ".join(request or []).strip()
+    if not text:
+        error("Nothing to do.", 'Usage: kunji do "what you want to do"')
+        raise typer.Exit(2)
+    require_interactive("kunji do", "It never runs a command without you choosing Run.")
+    cfg = load_config()
+    try:
+        code = shell_mode.run_do(
+            cfg, text, model=model, shell_name=shell, dry_run=dry_run, no_history=no_history
+        )
+    except shell_mode.ShellError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(2) from exc
+    raise typer.Exit(code)
 
 
 @app.command("run-prompt", hidden=True)
@@ -897,6 +948,59 @@ def providers_list(ctx: typer.Context) -> None:
     hint("  Add a custom OpenAI-compatible server: kunji providers add <id> --base-url <url>")
 
 
+@providers_app.command("status")
+def providers_status(
+    as_json: bool = typer.Option(False, "--json", help="Print JSON for scripts."),
+) -> None:
+    """Check every configured provider and key at once. Exit code 1 if any fails."""
+    from kunji.providers.status import check_all
+
+    results = check_all(load_config())
+    failed = any(not r.ok for r in results)
+    if as_json:
+        print(json.dumps({"providers": [r.as_dict() for r in results]}, indent=2))
+        raise typer.Exit(1 if failed else 0)
+    if not results:
+        hint(t("providers.status.none"))
+        return
+    reasons = {
+        "no_key": t("providers.status.no_key"),
+        "key_rejected": t("providers.status.key_rejected"),
+        "rate_limited": t("providers.status.rate_limited"),
+        "server_error": t("providers.status.server_error"),
+        "timeout": t("providers.status.timeout"),
+        "http_error": t("providers.status.http_error"),
+        "unreachable": t("providers.status.unreachable"),
+    }
+    rows = []
+    for r in results:
+        if r.ok:
+            mark, note = "OK", ""
+        else:
+            reason = reasons[r.code]
+            if r.status is not None and r.code != "http_error":
+                reason = f"{r.status} {reason}"
+            elif r.status is not None:
+                reason = f"{reason} {r.status}"
+            mark, note = "FAIL", reason
+        latency = "" if r.latency_ms is None else f"{r.latency_ms} ms"
+        rows.append([r.name, status_text(("✓ " if r.ok else "✗ ") + mark), latency, note])
+    console.print(
+        ResponsiveTable(
+            [
+                Column(t("providers.status.col.provider"), min_width=8),
+                Column(t("providers.status.col.status"), min_width=6),
+                Column(t("providers.status.col.latency"), priority=1, min_width=6),
+                Column(t("providers.status.col.reason"), min_width=10, ratio=1),
+            ],
+            rows,
+            title=t("providers.status.title"),
+        )
+    )
+    if failed:
+        raise typer.Exit(1)
+
+
 @providers_app.command("add")
 def providers_add(
     provider_id: str = typer.Argument(..., help="Short id, e.g. lmstudio"),
@@ -1139,6 +1243,17 @@ def prompts_path() -> None:
 # Chat history -------------------------------------------------------------------
 
 
+_KEY_HINT = "Restore the key with: kunji history key import   (or set KUNJI_CHAT_KEY)"
+
+
+def _warn_locked() -> None:
+    """Say so when encrypted chats exist that can't be opened, so they don't just vanish."""
+    from kunji import history
+
+    if locked := history.locked_count():
+        warn(history.locked_note(locked), _KEY_HINT)
+
+
 def _history_table(records, title: str, empty: str, snippets: dict | None = None) -> None:
     rows = []
     for r in records:
@@ -1184,6 +1299,7 @@ def history_list(
     cfg = load_config()
     records = history.list_all()
     _history_table(records[:limit], "Saved chats", "No saved chats yet. Start one: kunji chat")
+    _warn_locked()
     if len(records) > limit:
         hint(f"  …and {len(records) - limit} older. Show more with --limit {len(records)}")
     if not cfg.get("chat.history", True):
@@ -1205,6 +1321,7 @@ def history_search(text: list[str] = typer.Argument(..., help="Words to look for
         "Nothing matched.",
         snippets={h.record.id: _highlight(h) for h in hits},
     )
+    _warn_locked()
 
 
 def _highlight(hit) -> Text:
@@ -1297,6 +1414,8 @@ def history_export(
     text = history.to_json(record) if fmt == "json" else history.to_markdown(record, load_config())
     atomic_write(path, text.encode("utf-8"), create_dir=False)
     success(f"Exported to {path}")
+    if history.encrypt_enabled():
+        hint("  Note: the exported file is not encrypted.")
 
 
 def _warn_index_dirty() -> None:
@@ -1307,6 +1426,123 @@ def _warn_index_dirty() -> None:
         f"Close other kunji processes and delete {history_index.index_path()}"
         " (or run: kunji history reindex).",
     )
+
+
+@history_app.command("encrypt")
+def history_encrypt() -> None:
+    """Encrypt your existing saved chats (needs a chat key; see: kunji history key)."""
+    _convert_history(True)
+
+
+@history_app.command("decrypt")
+def history_decrypt() -> None:
+    """Turn your encrypted chats back into plain files."""
+    _convert_history(False)
+
+
+def _convert_history(to_encrypted: bool) -> None:
+    from kunji import history
+
+    try:
+        result = history.convert(to_encrypted)
+    except history.HistoryError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    word = "Encrypted" if to_encrypted else "Decrypted"
+    success(f"{word} {result.converted} chat{'s' if result.converted != 1 else ''}")
+    if result.skipped:
+        form = "encrypted" if to_encrypted else "plain"
+        hint(f"  {result.skipped} already {form}, left as they are.")
+    if result.failed:
+        error(
+            f"Couldn't convert {len(result.failed)} chat{'s' if len(result.failed) != 1 else ''}; "
+            "they were left unchanged.",
+            "; ".join(f"{name}: {why}" for name, why in result.failed[:5]),
+        )
+        raise typer.Exit(1)
+
+
+key_app = typer.Typer(
+    help="Back up or restore the key that protects encrypted chats.",
+    no_args_is_help=True,
+    rich_markup_mode="rich",
+)
+history_app.add_typer(key_app, name="key")
+
+
+@key_app.command("export")
+def history_key_export(
+    source: str = typer.Option(
+        "auto",
+        "--from",
+        help="auto: the key in use (KUNJI_CHAT_KEY wins). keychain: the stored key.",
+    ),
+) -> None:
+    """Print the chat key so you can back it up. Anyone with it can read your encrypted chats."""
+    if source not in ("auto", "keychain"):
+        error(f"Unknown source '{source}'.", "Use --from keychain, or leave it out.")
+        raise typer.Exit(1)
+    try:
+        text = keystore.export_chat_key(from_keychain=source == "keychain")
+    except KeyStoreError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    warn(
+        "Anyone with this key can read your encrypted chats. Keep it somewhere safe and private.",
+        "Without it your encrypted chats can't be opened.",
+    )
+    print(text)
+
+
+@key_app.command("import")
+def history_key_import(
+    key: str = typer.Argument(None, help="The key (leave out to type or pipe it in)."),
+    force: bool = typer.Option(
+        False, "--force", help="Replace a different key already in the keychain."
+    ),
+) -> None:
+    """Restore the chat key from a backup."""
+    if key is None:
+        key = typer.prompt("Chat key", hide_input=True)
+    try:
+        keystore.import_chat_key(key, replace=force)
+    except KeyStoreError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    success("Chat key saved to the keychain")
+
+
+@key_app.command("delete")
+def history_key_delete(
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask for confirmation."),
+) -> None:
+    """Remove the chat key from the keychain. Encrypted chats can't be opened without it."""
+    try:
+        stored = keystore.chat_key_in_keychain()  # the env override doesn't hide it
+    except KeyStoreError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    if not stored:
+        hint("There is no chat key in the keychain.")
+        return
+    warn(
+        "Without the key, encrypted chats can't be opened. Back it up first: "
+        "kunji history key export",
+        "Or turn them back into plain files first: kunji history decrypt",
+    )
+    if not yes:
+        require_interactive("Confirmation", "Use: kunji history key delete --yes")
+        from kunji.ui.input import confirm
+
+        if not confirm("Delete the chat key?", default=False):
+            raise typer.Exit(1)
+    try:
+        keystore.delete_chat_key()
+    except KeyStoreError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    success("Chat key deleted")
+    _warn_locked()
 
 
 @history_app.command("delete")
@@ -1788,8 +2024,12 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
     except ConfigError as exc:
         error(str(exc))
         raise typer.Exit(2) from exc
+    if key == "chat.encrypt" and parsed is True and not _prepare_encryption():
+        raise typer.Exit(1)
     cfg.set(key, parsed)
     cfg.save()
+    if key == "chat.encrypt":
+        _after_encrypt_setting(parsed)
     if key == "display.theme":
         apply_theme(str(parsed))
     if key == "display.language":
@@ -1801,6 +2041,28 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
             "and this alias is never used.",
             "Pick another alias name.",
         )
+
+
+def _prepare_encryption() -> bool:
+    """Make sure there is a chat key before chat.encrypt is turned on. False if there can't be."""
+    try:
+        keystore.create_chat_key()
+    except KeyStoreError as exc:
+        error(f"Can't turn on chat encryption. {exc}", exc.hint)
+        return False
+    return True
+
+
+def _after_encrypt_setting(on: object) -> None:
+    from kunji import history
+
+    if on:
+        if not history.drop_index():  # chat text in plain SQLite; search reads the chats instead
+            _warn_index_dirty()
+        hint("  New chats are encrypted. Encrypt the ones you have: kunji history encrypt")
+        hint("  Back up the key (without it chats can't be opened): kunji history key export")
+    else:
+        hint("  Encrypted chats stay encrypted. Turn them back: kunji history decrypt")
 
 
 @config_app.command("unset")

@@ -16,11 +16,22 @@ from rich.cells import cell_len
 from rich.live import Live
 from rich.text import Text
 
-from kunji import attachments, checkin, editor, history, history_index, prompts, upgrade, usage
+from kunji import (
+    attachments,
+    checkin,
+    editor,
+    history,
+    history_index,
+    prompts,
+    upgrade,
+    usage,
+)
+from kunji import project as project_files
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
 from kunji.engine import TurnResult, fallback_chain, stream_turn
+from kunji.i18n import t
 from kunji.providers import (
     ImagePart,
     Message,
@@ -48,6 +59,25 @@ from kunji.ui import (
     warn,
 )
 from kunji.ui.input import PROMPT_MESSAGE, SLASH_COMMANDS, chat_prompt
+
+
+def budget_allows(cfg: Config, spec: ProviderSpec, warned: set[str]) -> bool:
+    """False (after saying why) when today's budget for `spec` is used up. Warns once per scope
+    at 80%; `warned` remembers the scopes already warned about."""
+    status = usage.check_budget(cfg, spec.id)
+    limit = fmt_money(cfg, None, display_amount=status.limit)
+    spent = fmt_money(cfg, None, display_amount=status.spent)
+    scope = "all providers" if status.scope == "all" else spec.name
+    if status.state == "block":
+        error(
+            f"Daily budget reached for {scope}: {spent} / {limit}",
+            f"Raise it with: kunji budget set {status.scope} <amount>",
+        )
+        return False
+    if status.state == "warn" and status.scope not in warned:
+        warned.add(status.scope)
+        warn(f"80% of today's budget used for {scope}: {spent} / {limit}")
+    return True
 
 
 def meta_line(result: TurnResult, cfg: Config) -> Text:
@@ -213,6 +243,29 @@ def _budget_percent(status: usage.BudgetStatus) -> tuple[str, str]:
     return cls, f"{percent}%"
 
 
+CONTEXT_WARN_PERCENT = 75
+CONTEXT_ERROR_AT = 90  # percent
+CONTEXT_METER_FULL_WIDTH = 60  # narrower terminals show only the percentage
+
+
+def _context_meter(
+    tokens: int, limit: int, full: bool, no_color: bool = False
+) -> list[tuple[str, str]]:
+    """`ctx 38%` (or just `38%` when `full` is false): amber from 75%, red from 90%."""
+    percent_value = tokens * 100 // limit  # integer maths: 580 of 1000 is 58%, never 57.99...
+    cls = "class:bar-ok"
+    if percent_value >= CONTEXT_ERROR_AT:
+        cls = "class:bar-error"
+    elif percent_value >= CONTEXT_WARN_PERCENT:
+        cls = "class:bar-warn"
+    percent = f"{percent_value}%"  # rounds down so 74.9% never reads as 75%
+    if no_color:
+        cls = TOOLBAR_CLASS
+    if not full:
+        return [(cls, percent)]
+    return [(TOOLBAR_CLASS, t("chat.ctx") + " "), (cls, percent)]
+
+
 class ChatSession:
     def __init__(
         self,
@@ -222,8 +275,10 @@ class ChatSession:
         resume: history.ChatRecord | None = None,
         from_menu: bool = False,
         no_history: bool = False,
+        project: project_files.Project | None = None,
     ):
         self.cfg = cfg
+        self.project = project
         self.from_menu = from_menu
         self.console = get_console()
         self.spec, self.model = resolve_ref(cfg, model_ref or (resume.model if resume else None))
@@ -264,6 +319,7 @@ class ChatSession:
     def toolbar(self, width: int | None = None) -> list[tuple[str, str]]:
         """Styled fragments for prompt_toolkit's bottom toolbar, fitted to `width` columns.
 
+        The context meter (`ctx 38%`, only the percentage under 60 columns) follows the model.
         Dropped in this order as the terminal narrows: /help, then the bar (replaced by plain
         `today $x / $y`), then that text (replaced by just the percentage), then the percentage.
         Pending files outrank the budget because they are short and tell you what the next
@@ -296,15 +352,19 @@ class ChatSession:
             width = shutil.get_terminal_size().columns
         help_part = [(TOOLBAR_CLASS, "/help")]
         ref = self.ref
-        # (budget part, show /help) from most to least detail.
-        for budget, show_help in (
-            (bar, True),
-            (bar, False),
-            (plain, False),
-            (compact, False),
-            (None, False),
+        meter = self._toolbar_context(width)
+        # (budget part, show /help, show the context meter) from most to least detail.
+        for budget, show_help, show_ctx in (
+            (bar, True, True),
+            (bar, False, True),
+            (plain, False, True),
+            (compact, False, True),
+            (None, False, True),
+            (None, False, False),
         ):
             parts = [[(TOOLBAR_CLASS, ref)]]
+            if meter and show_ctx:
+                parts.append(meter)
             if budget:
                 parts.append(budget)
             if files:
@@ -318,6 +378,15 @@ class ChatSession:
         # keeping the provider prefix and the end of the model id.
         room = width - (cell_len(_fragments_text(line)) - cell_len(ref))
         return [(c, _shorten_middle(ref, room) if t == ref else t) for c, t in line]
+
+    def _toolbar_context(self, width: int) -> list[tuple[str, str]] | None:
+        """The context-window meter, or None while the model's limit is unknown."""
+        limit = self.catalog.context_for(self.spec.id, self.model, self.spec.openrouter_prefix)
+        if not limit:
+            return None
+        return _context_meter(
+            self.conversation_tokens(), limit, width >= CONTEXT_METER_FULL_WIDTH, _no_color()
+        )
 
     def toolbar_text(self, width: int | None = None) -> str:
         return _fragments_text(self.toolbar(width))
@@ -355,6 +424,8 @@ class ChatSession:
             line = notice(self.cfg)
             if line:
                 self.console.print(Capped(line))
+        if self.project:
+            hint("  " + project_files.describe(self.project))
         if self.no_history:
             hint("  This chat won't be saved (--no-history).")
         if self.resumed and self.record:
@@ -438,20 +509,7 @@ class ChatSession:
 
     # Sending -------------------------------------------------------------------
     def budget_allows(self, spec: ProviderSpec) -> bool:
-        status = usage.check_budget(self.cfg, spec.id)
-        limit = fmt_money(self.cfg, None, display_amount=status.limit)
-        spent = fmt_money(self.cfg, None, display_amount=status.spent)
-        scope = "all providers" if status.scope == "all" else spec.name
-        if status.state == "block":
-            error(
-                f"Daily budget reached for {scope}: {spent} / {limit}",
-                f"Raise it with: kunji budget set {status.scope} <amount>",
-            )
-            return False
-        if status.state == "warn" and status.scope not in self.warned_budget:
-            self.warned_budget.add(status.scope)
-            warn(f"80% of today's budget used for {scope}: {spent} / {limit}")
-        return True
+        return budget_allows(self.cfg, spec, self.warned_budget)
 
     def conversation_tokens(self, ref: str | None = None) -> int:
         """Tokens the next request will send: the last answer's real count plus what came after.
@@ -627,7 +685,7 @@ class ChatSession:
         dirty: list[bool] = []
         try:
             history.save(self.record, dirty)
-        except OSError as exc:
+        except (OSError, history.HistoryError) as exc:
             warn(f"Could not save this chat: {exc}")
             return
         if dirty:
@@ -647,6 +705,7 @@ class ChatSession:
         "/system": "cmd_system",
         "/cost": "cmd_cost",
         "/tokens": "cmd_tokens",
+        "/context": "cmd_context",
         "/retry": "cmd_retry",
         "/edit": "cmd_edit",
         "/undo": "cmd_undo",
@@ -749,8 +808,20 @@ class ChatSession:
             hint("  Set: /system You are a concise assistant.   Clear: /system off")
             return
         self.system = "" if arg.lower() in {"off", "none", "clear"} else arg
+        self.project = None  # the project instructions were part of what was just replaced
         self.forget_token_count()  # the last real count included the old system prompt
         success("System prompt cleared" if not self.system else "System prompt updated")
+
+    def cmd_context(self, _: str) -> None:
+        found = self.project
+        if found is None:
+            hint("  " + t("project.none"))
+            return
+        hint("  " + project_files.describe(found))
+        hint(f"  {found.path}")
+        if found.truncated:
+            hint("  " + t("project.truncated", name=found.name, kb=project_files.MAX_BYTES // 1024))
+        hint("  " + t("project.edit_note"))
 
     def cmd_cost(self, _: str) -> None:
         status = usage.check_budget(self.cfg, self.spec.id)
