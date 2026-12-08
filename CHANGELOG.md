@@ -82,6 +82,11 @@ All notable changes are listed here. The format follows
   of its reasoning, then it collapses to `Thought for 12.0s · 1.8k tokens`. `/thoughts` prints
   the full reasoning of the last answer. Reasoning is not saved to history unless
   `chat.save_thinking` is `true`. Works from 40 to 200 columns; English and Hindi text.
+- **Anthropic prompt caching.** Claude requests now mark the system prompt and the last earlier
+  message with `cache_control: {"type": "ephemeral"}`, so long chats pay the cheaper cached rate
+  for the repeated part. The line under each answer shows it, for example
+  `12,400 in (9,800 cached) · saved $0.03`. Turn it off with
+  `kunji config set providers.anthropic.prompt_cache false`.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.

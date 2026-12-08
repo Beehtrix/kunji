@@ -257,4 +257,7 @@ MESSAGES: dict[str, str] = {
     "chat.thinking.summary": "Thought for {time} · {tokens} tokens",
     "chat.thoughts.none": "No reasoning was kept for this chat.",
     "chat.thoughts.title": "Reasoning",
+    # Chat header: token counts and cache savings
+    "chat.meta.cached": "({count} cached)",
+    "chat.meta.saved": "saved {amount}",
 }

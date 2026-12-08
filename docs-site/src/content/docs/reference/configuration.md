@@ -46,6 +46,7 @@ kunji config unset chat.system_prompt      # back to the default
 | `network.proxy` | unset | Send kunji's own requests (providers, price lists, update check) through this `http://` or `https://` proxy, with no password (otherwise `HTTPS_PROXY` etc. apply). Not used by `kunji upgrade`. Loopback addresses and `NO_PROXY` hosts go direct |
 | `chat.reasoning` | `"off"` | How hard reasoning models think: `"off"`, `"low"`, `"medium"` or `"high"`. `/think` changes it for the current chat |
 | `chat.save_thinking` | `false` | Keep the model's reasoning text in saved chats |
+| `providers.anthropic.prompt_cache` | `true` | Let Anthropic cache the system prompt and earlier messages (`cache_control`), so a long Claude chat costs less and answers faster |
 | `cloud.url` | `""` | Optional kunji cloud server (off when empty) |
 
 ## Example config.toml

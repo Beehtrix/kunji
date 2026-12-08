@@ -249,4 +249,7 @@ MESSAGES: dict[str, str] = {
     "chat.thinking.summary": "{time} सोचा · {tokens} tokens",
     "chat.thoughts.none": "इस chat के लिए कोई reasoning नहीं रखी गई।",
     "chat.thoughts.title": "Reasoning",
+    # Chat header: token counts and cache savings
+    "chat.meta.cached": "({count} कैश से)",
+    "chat.meta.saved": "{amount} बचे",
 }
