@@ -63,6 +63,12 @@ All notable changes are listed here. The format follows
   When the cap is hit, the command exits with code 3 so scripts can tell. Prices come from your
   `[pricing]` overrides, the kunji catalog or OpenRouter; a model with no known price is refused
   because its cost cannot be limited. `compare --json` adds a `capped` field per model.
+- **Encrypted key file for systems without a keychain.** `kunji keys migrate --to file` keeps
+  your API keys in `data/keys.enc`, encrypted with a passphrase you choose (asked once per
+  session, or taken from `KUNJI_KEYS_PASSPHRASE` for scripts; never stored). The file is private
+  to you, and a wrong passphrase gives a clear error without touching it. `--to keychain` moves
+  keys back, and `kunji doctor` suggests the file when no keychain is found. Limits are
+  explained in `docs/PRIVACY.md`.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.

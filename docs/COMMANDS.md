@@ -120,8 +120,9 @@ Chats are stored only on your computer. Stop saving with
 | `kunji use anthropic:claude-sonnet-4-5` | Set your default model (`kunji use` on its own shows the current one) |
 | `kunji keys add groq --model llama-3.3-70b-versatile` | Add a key and set that provider's default model. `--key-stdin` reads the key from stdin, `--no-verify` skips the online check |
 | `kunji keys list` | Providers with keys (keys are always masked) |
-| `kunji keys list --json` | Same list as JSON for scripts: `id`, `name`, `key_source` (`keychain`, `env:NAME` or `none`), `default_model` and the masked `key` (`null` when there is none). The full key is never printed. Add `--all` to include providers without keys |
+| `kunji keys list --json` | Same list as JSON for scripts: `id`, `name`, `key_source` (`keychain`, `file`, `env:NAME` or `none`), `default_model` and the masked `key` (`null` when there is none). The full key is never printed. Add `--all` to include providers without keys |
 | `kunji keys test` | Check every key still works |
+| `kunji keys migrate --to file` | Move your keys from the OS keychain into the encrypted file `data/keys.enc` (asks you to choose a passphrase; set `KUNJI_KEYS_PASSPHRASE` for scripts). `--to keychain` moves them back |
 | `kunji keys remove groq` | Delete a key and its settings (`--yes` skips the question) |
 | `kunji providers` | All supported providers, including loaded [plugins](WRITING_PLUGINS.md) (type `plugin`) |
 | `kunji providers remove lmstudio` | Remove a custom server you added |
