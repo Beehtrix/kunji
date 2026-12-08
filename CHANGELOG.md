@@ -16,6 +16,7 @@ All notable changes are listed here. The format follows
 
 ### Added
 <<<<<<< HEAD
+<<<<<<< HEAD
 - **Provider plugins.** A separate package can add a provider by registering a `kunji.providers`
   entry point; `kunji.plugin_api` is the stable import surface for plugin authors
   (`API_VERSION = 1`). Plugins are off by default and nothing from one is imported until you
@@ -32,6 +33,14 @@ All notable changes are listed here. The format follows
   unless you run the command (first-run setup asks before it looks), and it ignores proxy
   settings.
 >>>>>>> 1f6880c3e03ce2bba4e55137b7321d3485b13f92
+=======
+- **Azure OpenAI.** Use your company's Azure deployments with `kunji chat -m azure:<deployment>`.
+  `kunji keys add azure` asks for your resource name and checks the key; the key can also come
+  from `AZURE_OPENAI_API_KEY`. kunji sends it in the `api-key` header, and streaming, usage and
+  cost work as with OpenAI. Pick the API version with `providers.azure.api_version`, or set
+  `providers.azure.base_url` to your `https://<resource>.openai.azure.com/openai/v1/` address.
+  See the new Azure OpenAI page in the docs.
+>>>>>>> 9ba050d6
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
