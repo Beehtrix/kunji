@@ -148,10 +148,10 @@ def test_only_allowed_entry_points_are_imported(install):
 
 
 def test_allow_matches_the_entry_point_name_not_the_provider_id(install):
-    install(FakeEntryPoint("bedrock-ep", good_plugin("bedrock")))
+    install(FakeEntryPoint("acme-ep", good_plugin("acme")))
 
-    assert "bedrock" not in all_specs(cfg_with(allow=["bedrock"]))
-    assert "bedrock" in all_specs(cfg_with(allow=["bedrock-ep"]))
+    assert "acme" not in all_specs(cfg_with(allow=["acme"]))
+    assert "acme" in all_specs(cfg_with(allow=["acme-ep"]))
 
 
 def test_enabled_false_is_a_hard_off_switch(install):
@@ -460,7 +460,8 @@ def test_providers_lists_a_loaded_plugin_as_a_plugin(install, monkeypatch):
     cfg.set("plugins.allow", ["echo"])
     cfg.save()
 
-    out = runner.invoke(app, ["providers"]).output
+    # The Type column is the first dropped on narrow terminals, so ask for a wide one.
+    out = runner.invoke(app, ["providers"], env={"COLUMNS": "200"}).output
 
     row = next(line for line in out.splitlines() if "Echo Cloud" in line)
     assert "plugin" in row and "KEY SET" in row

@@ -10,7 +10,9 @@ against a mock network, and the key must show up nowhere it should not.
 import io
 import json
 import re
+import struct
 import sys
+import zlib
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -25,6 +27,7 @@ from kunji.chat import ChatSession
 from kunji.cli import app, main
 from kunji.config import Config
 from kunji.providers import BUILTIN, Message, ProviderError, make_provider
+from kunji.providers.bedrock import DEFAULT_REGION
 
 runner = CliRunner()
 
@@ -52,6 +55,31 @@ def anthropic_ok() -> httpx.Response:
     ]
     body = "".join(f"event: {n}\ndata: {json.dumps(d)}\n\n" for n, d in events).encode()
     return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
+
+
+def bedrock_ok() -> httpx.Response:
+    """A valid AWS event-stream response: Bedrock does not speak SSE."""
+
+    def frame(event: str, payload: dict) -> bytes:
+        def header(name: str, value: str) -> bytes:
+            n, v = name.encode(), value.encode()
+            return bytes([len(n)]) + n + b"\x07" + struct.pack(">H", len(v)) + v
+
+        headers = header(":event-type", event) + header(":message-type", "event")
+        body = json.dumps(payload).encode()
+        total = 16 + len(headers) + len(body)
+        prelude = struct.pack(">II", total, len(headers))
+        prelude += struct.pack(">I", zlib.crc32(prelude))
+        message = prelude + headers + body
+        return message + struct.pack(">I", zlib.crc32(message))
+
+    body = (
+        frame("messageStart", {"role": "assistant"})
+        + frame("contentBlockDelta", {"contentBlockIndex": 0, "delta": {"text": "fine"}})
+        + frame("messageStop", {"stopReason": "end_turn"})
+        + frame("metadata", {"usage": {"inputTokens": 3, "outputTokens": 1}})
+    )
+    return httpx.Response(200, content=body)
 
 
 class Net:
@@ -90,6 +118,10 @@ class Net:
         if mode == "ok":
             if request.url.path.endswith("/models"):
                 return httpx.Response(200, json={"data": [{"id": "m1"}, {"id": "m2"}]})
+            if request.url.path.endswith("/foundation-models"):
+                return httpx.Response(200, json={"modelSummaries": [{"modelId": "m1"}]})
+            if pid == "bedrock":
+                return bedrock_ok()
             return anthropic_ok() if pid == "anthropic" else ok_stream()
         if mode == "raise":
             raise httpx.ConnectError(f"connection to {host} failed using {own}")
@@ -117,7 +149,13 @@ def net(monkeypatch, isolated):
     # Azure has no fixed host: it is built from the resource name, so point it at the mock.
     configure(providers__azure__base_url=AZURE_BASE)
     for pid, spec in BUILTIN.items():
-        net.owners[urlsplit(spec.base_url).hostname or ""] = pid
+        host = urlsplit(spec.base_url).hostname or ""
+        net.owners[host] = pid
+        if "{region}" in host:
+            # Bedrock picks a region, and lists models on a control host without "-runtime".
+            runtime = host.replace("{region}", DEFAULT_REGION)
+            net.owners[runtime] = pid
+            net.owners[runtime.replace("bedrock-runtime", "bedrock", 1)] = pid
     net.owners[urlsplit(AZURE_BASE).hostname] = "azure"
     for pid in KEYED:
         keystore.set_key(pid, canary(pid))

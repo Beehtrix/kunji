@@ -191,7 +191,7 @@ def test_chat_ends_after_the_cap_is_hit(monkeypatch):
     prompts = []
 
     class FakeSession:
-        def prompt(self, message):
+        def prompt(self, message, default=None):
             prompts.append(message)
             if len(prompts) > 3:
                 raise EOFError

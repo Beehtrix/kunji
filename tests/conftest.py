@@ -73,6 +73,11 @@ def isolated(tmp_path, monkeypatch):
 
     monkeypatch.setattr(catalog, "_real_fetch_json", catalog._fetch_json, raising=False)
     monkeypatch.setattr(catalog, "_fetch_json", _no_network)
+    # Every ChatSession starts a PyPI update check on a daemon thread. It reaches the network and
+    # can print into whichever test is running when it finishes, so keep it off entirely.
+    from kunji import checkin
+
+    monkeypatch.setattr(checkin, "check_updates_in_background", lambda cfg: None)
     # Whatever provider plugins are installed in the developer's environment must not leak into
     # tests: no entry points unless a test patches them in (see tests/test_plugins.py).
     from kunji.providers import plugins

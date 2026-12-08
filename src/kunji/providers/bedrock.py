@@ -20,6 +20,7 @@ from kunji.providers.base import (
     ProviderError,
     ProviderSpec,
     StreamEvent,
+    StructuredOutput,
     ToolSpec,
     Usage,
     token_count,
@@ -163,8 +164,20 @@ class BedrockProvider(Provider):
         messages: list[Message],
         system: str = "",
         max_tokens: int = 4096,
+        structured: StructuredOutput | None = None,
+        reasoning: str = "off",
         tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]:
+        # Converse has no reasoning-effort knob; the setting only applies to OpenAI and Anthropic.
+        if structured is not None:
+            raise ProviderError(
+                t(
+                    "ask.json.unsupported",
+                    model=f"{self.spec.id}:{model}",
+                    message=t("bedrock.no_structured"),
+                ),
+                hint=t("ask.json.unsupported_hint"),
+            )
         # Bedrock's Converse toolConfig is not wired up yet; nothing passes tools today.
         body: dict[str, Any] = {
             "messages": [{"role": m.role, "content": self._content(m)} for m in messages],
