@@ -364,12 +364,27 @@ def gen_providers() -> None:
         (out_dir / f"{spec.id}.md").write_text("\n".join(body), encoding="utf-8")
 
 
+def absolute_repo_links(text: str) -> str:
+    """Point repo-relative markdown links at GitHub.
+
+    A link like [docs/shell-mode.md](docs/shell-mode.md) works from the repository root,
+    but this page is rendered one level deep on the docs site, so the relative target is
+    a dead link there and the link validator fails the build.
+    """
+    return re.sub(
+        r"\]\((?!https?://|/|#|mailto:)([^)\s]+\.md)\)",
+        r"](https://github.com/testwithsuraj/kunji/blob/main/\1)",
+        text,
+    )
+
+
 def gen_changelog() -> None:
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     text = re.sub(r"^# Changelog\s*\n", "", text).strip()
     text = re.sub(r"## \[Unreleased\]\s*\n(?=## )", "", text)
     text = re.sub(r"^## \[([^\]]+)\] - (\S+)", r"## \1 (\2)", text, flags=re.M)
     text = text.replace("### ", "#### ")
+    text = absolute_repo_links(text)
     body = [frontmatter("Changelog", "What's new in every kunji release.", order=1),
             "Every release with its changes, newest first. Downloads are on the "
             "[GitHub releases page](https://github.com/testwithsuraj/kunji/releases).", "",

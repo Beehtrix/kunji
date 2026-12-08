@@ -35,6 +35,13 @@ def docs(tmp_path_factory):
     mp.undo()
 
 
+def test_generated_changelog_has_no_repo_relative_links(docs):
+    """The changelog is rendered one level deep, so a docs/... target would be a dead link."""
+    page = (docs / "releases" / "changelog.md").read_text(encoding="utf-8")
+    relative = re.findall(r"\]\((?!https?://|/|#|mailto:)[^)\s]+\)", page)
+    assert relative == []
+
+
 def test_every_page_has_a_description_summary_and_example(docs):
     problems = [p for page in check_docs.pages(docs) for p in check_docs.check_page(page, docs)]
     assert problems == []
