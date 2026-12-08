@@ -36,6 +36,7 @@ from kunji.providers.base import (
     ProviderError,
     ProviderSpec,
     StreamEvent,
+    ToolSpec,
     parse_retry_after,
 )
 from kunji.providers.openai_compat import OpenAICompatProvider
@@ -368,8 +369,9 @@ class VertexProvider(OpenAICompatProvider):
         system: str,
         max_tokens: int,
         include_usage: bool,
+        tools: list[ToolSpec] | None = None,
     ) -> dict[str, Any]:
-        body = super()._body(model, messages, system, max_tokens, include_usage)
+        body = super()._body(model, messages, system, max_tokens, include_usage, tools)
         # Vertex names Google models "google/<id>"; other publishers already carry a prefix.
         body["model"] = model if "/" in model else f"google/{model}"
         return body
@@ -380,10 +382,11 @@ class VertexProvider(OpenAICompatProvider):
         messages: list[Message],
         system: str = "",
         max_tokens: int = 4096,
+        tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]:
         started = False
         try:
-            for event in super().stream(model, messages, system, max_tokens):
+            for event in super().stream(model, messages, system, max_tokens, tools):
                 started = True
                 yield event
         except ProviderError as exc:
@@ -391,7 +394,7 @@ class VertexProvider(OpenAICompatProvider):
                 raise
             # The token may have been revoked or expired early: get a new one and try once.
             self.tokens.invalidate()
-            yield from super().stream(model, messages, system, max_tokens)
+            yield from super().stream(model, messages, system, max_tokens, tools)
 
 
 BASE_URL_PLACEHOLDER = "https://aiplatform.googleapis.com/v1"
