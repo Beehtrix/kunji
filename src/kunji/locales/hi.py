@@ -61,4 +61,7 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "त्रुटि",
     "providers.status.unreachable": "पहुँच नहीं हुई",
+    # Chat header: token counts and cache savings
+    "chat.meta.cached": "({count} कैश से)",
+    "chat.meta.saved": "{amount} बचे",
 }

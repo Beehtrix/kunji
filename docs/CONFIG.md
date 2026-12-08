@@ -13,6 +13,7 @@ max_tokens = 4096         # max tokens per answer
 project_file = true       # add KUNJI.md or AGENTS.md from the current repo to the system prompt
 history = true            # save chats on this computer (kunji history)
 keep_days = 0             # delete chats unused for this many days, when starting a chat or the menu (0 = off)
+encrypt = false           # encrypt newly saved chats (set it with: kunji config set chat.encrypt true)
 
 [display]
 currency = "USD"          # USD, INR, EUR, GBP, JPY, BRL, CNY, KRW, IDR, AUD, CAD, CHF, SGD, AED,
@@ -115,6 +116,15 @@ Kunji needs to know how much a model costs to track your budgets and display liv
 ### Context window warning
 `kunji chat` warns once when a conversation reaches 75% of the model's context window, for example `! This chat is ~150k tokens; claude-sonnet-4-5's limit is ~200k. /new starts fresh.` It then suggests `/new` or a model with a bigger window. Kunji adds the last answer's real input and output token counts to an estimate for the messages added since. If the provider gave no token count, it estimates from the history. Window sizes come from OpenRouter's public model list, cached with the prices for 24 hours (no extra request). A size in `[context_limits]` overrides that list. When no size is known, for example a local model, there is no warning. `/new` resets the warning.
 
+## Shell mode
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `do.shell` | `""` | Shell for `kunji do` (`bash`, `zsh`, `fish`, `sh`, `pwsh`, `powershell`, `cmd`). Empty means detect it. `--shell` wins over it |
+| `do.share_cwd` | `true` | Send the current folder and your home folder to the model with `kunji do` |
+
+There is no setting that runs commands without asking. See [shell-mode.md](shell-mode.md).
+
 ## Examples
 
 ```bash
@@ -138,5 +148,6 @@ See [Custom providers](CUSTOM_PROVIDERS.md) for a short guide on adding LM Studi
 | --- | --- |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … | Provider keys (override the keychain) |
 | `KUNJI_<PROVIDER>_API_KEY` | Key for any provider, e.g. `KUNJI_LMSTUDIO_API_KEY` |
+| `KUNJI_CHAT_KEY` | Key for encrypted chats (base64, 32 bytes) where there is no keychain. Wins over the keychain |
 | `KUNJI_HOME` | Keep config, data and cache in one folder |
 | `NO_COLOR` | Disable colours |

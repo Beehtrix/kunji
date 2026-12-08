@@ -65,4 +65,7 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "error",
     "providers.status.unreachable": "unreachable",
+    # Chat header: token counts and cache savings
+    "chat.meta.cached": "({count} cached)",
+    "chat.meta.saved": "saved {amount}",
 }
