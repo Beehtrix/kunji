@@ -652,24 +652,29 @@ def test_conversion_does_not_lose_a_save_made_while_it_runs(isolated, monkeypatc
 def test_save_waiting_on_conversion_writes_encrypted_not_plain(isolated, monkeypatch):
     record = chat("first")
     real_encrypt = chatcrypto.encrypt
-    started = threading.Event()
+    saver: list[threading.Thread] = []
 
     def save_while_converting() -> None:
         record.messages.append({"role": "user", "content": "newer-message"})
         history.save(record)
 
     def slow_encrypt(data, key):
-        thread = threading.Thread(target=save_while_converting, daemon=True)
-        thread.start()
-        started.set()
-        time.sleep(0.3)
+        # Only the conversion starts the competing save; the save's own encrypt call must not
+        # start another one, or saves keep chaining and one is still mid-write at the check.
+        if not saver:
+            saver.append(threading.Thread(target=save_while_converting, daemon=True))
+            saver[0].start()
+            time.sleep(0.3)
         return real_encrypt(data, key)
 
     monkeypatch.setattr(chatcrypto, "encrypt", slow_encrypt)
     assert history.convert(True).converted == 1
-    time.sleep(0.5)
+    saver[0].join(timeout=10)  # wait for the save itself, not a fixed time (slow CI runners)
+    assert not saver[0].is_alive()
     monkeypatch.setattr(chatcrypto, "encrypt", real_encrypt)
     assert files(".json") == [] and len(files(".kenc")) == 1
+    (loaded,) = history.list_all()
+    assert "newer-message" in [m["content"] for m in loaded.messages]
 
 
 @pytest.mark.parametrize("to_encrypted", [True, False])
