@@ -98,6 +98,13 @@ All notable changes are listed here. The format follows
   completes the names after `/system @`, and `/system` on its own shows which `@name` is in use.
   Prompts that contain `{input}` or `{git_diff}` are refused with a short message, since they
   expect text or a diff to be filled in.
+- **Clearer error screens.** Provider, network and budget errors in chat, `kunji ask`,
+  `kunji compare` and `kunji keys test` now show one card: what happened, why, a **Try** line
+  with the exact command to run next (for example `kunji keys add openai`, `/model openai:...`
+  or `kunji config set network.timeout 360`), and the provider's own message as dimmed
+  details with keys masked. Covered cases: key rejected, model not found (with close matches),
+  rate limit (with the wait time), out of credits, timeouts, DNS and proxy problems, conversation
+  too long, provider outages and the daily budget limit.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.

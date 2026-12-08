@@ -251,6 +251,7 @@ def _run_turn(
                     if event.usage:
                         usage = event.usage
             except ProviderError as exc:
+                exc.extra.setdefault("model", model)
                 if sends_images and exc.status in (400, 413, 415, 422) and not parts:
                     raise _image_refused(spec, model, exc) from exc
                 wait = exc.retry_after

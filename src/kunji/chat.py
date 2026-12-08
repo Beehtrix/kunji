@@ -33,6 +33,7 @@ from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
 from kunji.engine import RunCap, TurnResult, fallback_chain, stream_turn
+from kunji.errors import budget_card, show_provider_error
 from kunji.i18n import t
 from kunji.providers import (
     ImagePart,
@@ -54,6 +55,7 @@ from kunji.ui import (
     answer,
     error,
     get_console,
+    get_err_console,
     hint,
     keys_line,
     status_text,
@@ -72,10 +74,7 @@ def budget_allows(cfg: Config, spec: ProviderSpec, warned: set[str]) -> bool:
     spent = fmt_money(cfg, None, display_amount=status.spent)
     scope = "all providers" if status.scope == "all" else spec.name
     if status.state == "block":
-        error(
-            f"Daily budget reached for {scope}: {spent} / {limit}",
-            f"Raise it with: kunji budget set {status.scope} <amount>",
-        )
+        get_err_console().print(budget_card(scope, spent, limit, status.scope))
         return False
     if status.state == "warn" and status.scope not in warned:
         warned.add(status.scope)
@@ -735,7 +734,7 @@ class ChatSession:
                     nxt = chain[index + 1]
                     warn(f"{exc.message}", f"Trying fallback {nxt[0].id}:{nxt[1]}")
                     continue
-                error(exc.message, exc.hint)
+                show_provider_error(exc, spec=spec, model=model, in_chat=True)
                 return None
         return None
 
@@ -847,7 +846,7 @@ class ChatSession:
         try:
             spec, model = resolve_ref(self.cfg, arg)
         except ProviderError as exc:
-            error(exc.message, exc.hint)
+            show_provider_error(exc, in_chat=True)
             return
         if spec.needs_key and not key_for(spec)[0]:
             error(f"No API key for {spec.name}", f"Add one: kunji keys add {spec.id}")
@@ -864,7 +863,7 @@ class ChatSession:
                     done=lambda m: f"{len(m)} models",
                 )
         except ProviderError as exc:
-            error(exc.message, exc.hint)
+            show_provider_error(exc, spec=self.spec, in_chat=True)
             return
         save_models_cache(self.spec.id, models)
         shown = [m for m in models if arg.lower() in m.lower()] if arg else models
@@ -987,7 +986,7 @@ class ChatSession:
             try:
                 using = resolve_ref(self.cfg, arg.strip())
             except ProviderError as exc:
-                error(exc.message, exc.hint)
+                show_provider_error(exc, in_chat=True)
                 return
             if using[0].needs_key and not key_for(using[0])[0]:
                 error(f"No API key for {using[0].name}", f"Add one: kunji keys add {using[0].id}")
