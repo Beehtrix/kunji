@@ -13,7 +13,8 @@ all its options.
 | `kunji chat` | Start chatting with your default model |
 | `kunji doctor` | Check that Python, your keychain and your providers are working |
 | `kunji doctor --json` | Same checks as JSON (`name`, `status`, `detail`, `hint`); safe to paste into bug reports, exits 1 if a check failed |
-| `kunji upgrade` | Update kunji to the newest version |
+| `kunji upgrade` | Update kunji to the newest version (`--check` only looks, installs nothing) |
+| `kunji -m groq:llama-3.3-70b-versatile` | Same as `kunji chat -m …`: start a chat with that model |
 
 ## Chatting
 
@@ -27,8 +28,10 @@ all its options.
 | `kunji chat --system-file reviewer.md` | Read the system prompt from a text file (UTF-8, up to 200 KB, not empty). Can't be combined with `-s` |
 | `kunji chat --no-project` · `kunji ask --no-project` | Skip the `KUNJI.md` / `AGENTS.md` file of the current repo. Turn it off for good with `chat.project_file = false` |
 | `kunji chat --no-history` | Private chat: nothing is saved to your chats folder, and your typed prompts are not added to the saved ↑ input history (↑ recalls them only until the chat ends) |
+| `kunji do "find files over 100 MB"` | Propose one shell command, show it with its risks, and run it only if you choose Run (Edit or Cancel otherwise). `--dry-run`, `--shell`, `-m`, `--no-history`. See [shell-mode.md](shell-mode.md) |
 | `kunji ask "What is a closure?"` | One question, one answer, no chat |
-| `kunji ask -f app.py "What does this do?"` | Ask about a file |
+| `kunji ask -f app.py "What does this do?"` | Ask about a file (repeat `-f` to attach more) |
+| `kunji ask --raw "Write a haiku" > poem.txt` | Plain text output, with no formatting. This is already the default when output is piped |
 | `kunji ask -f error.png "What's wrong here?"` | Ask about an image (PNG, JPEG, WebP or GIF; needs a vision model) |
 | `kunji ask --system-file persona.txt "hello"` | One question with the system prompt read from a file (same rules as `kunji chat --system-file`) |
 | `kunji ask --max-cost 0.50 "…"` | Stop once the run's estimated cost passes 0.50 (display currency), so the final charge can be slightly higher; a turn whose input alone would pass the cap is not sent. Also on `chat` and `compare`. Exits with code 3 when the cap is hit (a chat ends); the partial answer is kept |
@@ -42,6 +45,7 @@ all its options.
 | `/models` or `/models llama` | List the current provider's models |
 | `/file app.py` | Attach a text file, or a PNG/JPEG/WebP/GIF image for vision models, to your next message (Tab completes paths) |
 | `/file` · `/file clear` | See or remove attached files |
+| `/copy` | Copy the latest answer to the clipboard |
 | `@explain this error: …` | Use a saved prompt |
 | `/prompts` | List saved prompts |
 | `/history` or `/history docker` | Recent chats, or search them |
@@ -76,6 +80,8 @@ answer.
 | `kunji prompts` | List all prompts |
 | `kunji prompts add standup` | Create your own (opens your editor) |
 | `kunji prompts add standup -t "Turn into a standup update: {input}"` | Create one in a single line |
+| `kunji prompts show explain` | Print a prompt's text |
+| `kunji prompts path` | Show the folder where your prompts are stored |
 | `kunji prompts edit explain` | Change a prompt (editing a built-in saves your own copy) |
 | `kunji prompts remove standup` | Delete your prompt |
 | `kunji prompts export standup > p.toml` | Share your prompts as a TOML file (no names: all of yours); warns over 1 MB, the import limit; `-o file` writes it private (0600) |
@@ -88,17 +94,18 @@ staged git changes.
 
 | Command | What it does |
 | --- | --- |
-| `kunji history` | List saved chats, newest first |
+| `kunji history` | List saved chats, newest first (`-n 50` shows more than the default 20) |
 | `kunji history search docker` | Find chats by words in the title or messages. Best matches first, with the match highlighted. Uses a search index (built on first use) so it stays fast with thousands of chats; searches shorter than 3 characters read every chat instead |
 | `kunji history reindex` | Rebuild the search index from your saved chats. It is only a cache: safe to delete, and rebuilt automatically when missing or out of date |
-| `kunji history show 3fa2c1` | Print a chat |
-| `kunji history search docker` | Find chats by words in the title or messages |
 | `kunji history show 3fa2c1` | Print a chat (and, for a chat made with `/branch`, which chat and message it branched from) |
-| `kunji history export 3fa2c1` | Save a chat as a Markdown file |
-| `kunji history show 3fa2c1` | Print a chat |
 | `kunji history export 3fa2c1` | Save a chat as a Markdown file (`kunji-chat-3fa2c1.md`) |
 | `kunji history export 3fa2c1 --format json` | Save the whole chat as JSON for other tools (`id`, `model`, `created`, `updated`, `title`, `system`, `messages`) in `kunji-chat-3fa2c1.json`. `--format md` is the default; `-o` picks the file name. Exported files are readable only by you (mode 0600 on macOS and Linux) |
-| `kunji history delete 3fa2c1` | Delete one chat (`--all` deletes every chat) |
+| `kunji history encrypt` | Encrypt the chats you already have (turn on new ones with `kunji config set chat.encrypt true`). Safe to repeat or interrupt; each chat is checked after it is written, and any that can't be converted are listed and left as they were |
+| `kunji history decrypt` | Turn encrypted chats back into plain files |
+| `kunji history key export` | Print the key that protects encrypted chats, for a backup. Without the key encrypted chats can't be opened |
+| `kunji history key import` | Restore the key from a backup (asks for it, hidden). Won't replace a different key already in the keychain unless you add `--force` |
+| `kunji history key delete` | Remove the key from the keychain (warns first) |
+| `kunji history delete 3fa2c1` | Delete one chat (`--all` deletes every chat, including encrypted ones that can't be opened; those can't be deleted by id) |
 | `kunji history prune --older-than 30d` | Delete chats with no new messages for 30 days. Shows how many and asks first; add `--yes` to skip the question (required in scripts and cron, where kunji can't ask) |
 
 `--older-than` takes a whole number and a unit: `d` days, `w` weeks, `m` months (30 days),
@@ -114,17 +121,20 @@ Chats are stored only on your computer. Stop saving with
 
 | Command | What it does |
 | --- | --- |
+| `kunji compare "Explain recursion"` | Same prompt to your default model and your other providers' defaults (up to three) |
 | `kunji compare "Explain recursion" -m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile` | Same prompt, several models; shows the fastest and cheapest |
 | `kunji compare "Explain recursion" -m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile --json` | Same comparison as one JSON object for scripts and small evals: per model `model` (the `provider:model` that answered), `requested` (what you passed to `-m`), `ok`, `answer`, `error`, `elapsed_seconds`, `input_tokens`, `output_tokens`, `tokens_estimated`, `cost_usd` (USD, `null` when unknown), `interrupted`. No live screen. A model that fails gets `"ok": false` and an `error` (never a key); the command still exits 0 |
-| `kunji models openai` | List a provider's models with prices |
+| `kunji models openai` | List a provider's models with prices (`--search llama` or `-q llama` filters, `--limit 100` or `-n 100` shows more than 50) |
 | `kunji models openai --json` | Same list as JSON for scripts (prices in USD per 1M tokens, `null` when unknown) |
 | `kunji use anthropic:claude-sonnet-4-5` | Set your default model (`kunji use` on its own shows the current one) |
+| `kunji keys add groq --model llama-3.3-70b-versatile` | Add a key and set that provider's default model. `--key-stdin` reads the key from stdin, `--no-verify` skips the online check |
 | `kunji keys list` | Providers with keys (keys are always masked) |
 | `kunji keys list --json` | Same list as JSON for scripts: `id`, `name`, `key_source` (`keychain`, `env:NAME` or `none`), `default_model` and the masked `key` (`null` when there is none). The full key is never printed. Add `--all` to include providers without keys |
 | `kunji keys test` | Check every key still works |
-| `kunji keys remove groq` | Delete a key and its settings |
+| `kunji keys remove groq` | Delete a key and its settings (`--yes` skips the question) |
 | `kunji providers` | All supported providers |
-| `kunji providers add lmstudio --base-url http://localhost:1234/v1 --no-key` | Add your own OpenAI-compatible server (see [Custom providers](CUSTOM_PROVIDERS.md)) |
+| `kunji providers remove lmstudio` | Remove a custom server you added |
+| `kunji providers add lmstudio --base-url http://localhost:1234/v1 --no-key` | Add your own OpenAI-compatible server (see [Custom providers](CUSTOM_PROVIDERS.md)). `--name "LM Studio"` sets the name shown in lists |
 
 ## Cost and budgets
 
@@ -150,9 +160,15 @@ In the menu, **Settings** opens a full-screen form with the common settings (cur
 | `kunji config set display.currency INR` | Show costs in rupees |
 | `kunji config set display.usd_rate 84` | Your conversion rate from US dollars |
 | `kunji config set fallback '["groq:llama-3.3-70b-versatile"]'` | Model to try when yours is rate-limited |
+| `kunji config get display.currency` | One setting |
+| `kunji config unset chat.system_prompt` | Go back to a setting's default |
+| `kunji config set aliases.fast groq:llama-3.3-70b-versatile` | Define a model alias, then use it anywhere a model is accepted (`-m fast`, `/model fast`) |
+| `kunji config set display.language hi` | Show the home menu in Hindi (`en` or `hi`) |
+| `kunji config set display.theme light` | `dark`, `light` or `auto` |
 | `kunji config show` | All settings |
 | `kunji config path` | Where kunji keeps its files |
 | `kunji --version --verbose` | Version plus Python and OS, for bug reports |
+| `kunji --version` (or `-V`) | Version only |
 | `kunji version` | Version, latest version and system info |
 
 All settings: [CONFIG.md](CONFIG.md).

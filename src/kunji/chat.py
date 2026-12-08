@@ -61,6 +61,25 @@ from kunji.ui import (
 from kunji.ui.input import PROMPT_MESSAGE, SLASH_COMMANDS, chat_prompt
 
 
+def budget_allows(cfg: Config, spec: ProviderSpec, warned: set[str]) -> bool:
+    """False (after saying why) when today's budget for `spec` is used up. Warns once per scope
+    at 80%; `warned` remembers the scopes already warned about."""
+    status = usage.check_budget(cfg, spec.id)
+    limit = fmt_money(cfg, None, display_amount=status.limit)
+    spent = fmt_money(cfg, None, display_amount=status.spent)
+    scope = "all providers" if status.scope == "all" else spec.name
+    if status.state == "block":
+        error(
+            f"Daily budget reached for {scope}: {spent} / {limit}",
+            f"Raise it with: kunji budget set {status.scope} <amount>",
+        )
+        return False
+    if status.state == "warn" and status.scope not in warned:
+        warned.add(status.scope)
+        warn(f"80% of today's budget used for {scope}: {spent} / {limit}")
+    return True
+
+
 def meta_line(result: TurnResult, cfg: Config) -> Text:
     approx = "~" if result.usage.estimated else ""
     parts = [
@@ -494,20 +513,7 @@ class ChatSession:
 
     # Sending -------------------------------------------------------------------
     def budget_allows(self, spec: ProviderSpec) -> bool:
-        status = usage.check_budget(self.cfg, spec.id)
-        limit = fmt_money(self.cfg, None, display_amount=status.limit)
-        spent = fmt_money(self.cfg, None, display_amount=status.spent)
-        scope = "all providers" if status.scope == "all" else spec.name
-        if status.state == "block":
-            error(
-                f"Daily budget reached for {scope}: {spent} / {limit}",
-                f"Raise it with: kunji budget set {status.scope} <amount>",
-            )
-            return False
-        if status.state == "warn" and status.scope not in self.warned_budget:
-            self.warned_budget.add(status.scope)
-            warn(f"80% of today's budget used for {scope}: {spent} / {limit}")
-        return True
+        return budget_allows(self.cfg, spec, self.warned_budget)
 
     def conversation_tokens(self, ref: str | None = None) -> int:
         """Tokens the next request will send: the last answer's real count plus what came after.
@@ -686,7 +692,7 @@ class ChatSession:
         dirty: list[bool] = []
         try:
             history.save(self.record, dirty)
-        except OSError as exc:
+        except (OSError, history.HistoryError) as exc:
             warn(f"Could not save this chat: {exc}")
             return
         if dirty:
