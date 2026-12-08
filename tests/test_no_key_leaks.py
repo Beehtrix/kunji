@@ -108,11 +108,17 @@ class Net:
         return httpx.Response(status, json={"error": {"message": echo, "type": own}})
 
 
+AZURE_BASE = "https://test-azure.openai.azure.com/openai/v1/"
+
+
 @pytest.fixture
 def net(monkeypatch, isolated):
     net = Net()
+    # Azure has no fixed host: it is built from the resource name, so point it at the mock.
+    configure(providers__azure__base_url=AZURE_BASE)
     for pid, spec in BUILTIN.items():
         net.owners[urlsplit(spec.base_url).hostname or ""] = pid
+    net.owners[urlsplit(AZURE_BASE).hostname] = "azure"
     for pid in KEYED:
         keystore.set_key(pid, canary(pid))
     # One provider reads its key from the environment instead of the keychain.
