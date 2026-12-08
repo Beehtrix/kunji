@@ -12,6 +12,8 @@ system_prompt = ""        # default system prompt
 max_tokens = 4096         # max tokens per answer
 project_file = true       # add KUNJI.md or AGENTS.md from the current repo to the system prompt
 history = true            # save chats on this computer (kunji history)
+reasoning = "off"         # how hard reasoning models think: "off", "low", "medium", "high" (/think changes it per chat)
+save_thinking = false     # keep the model's reasoning in saved chats
 keep_days = 0             # delete chats unused for this many days, when starting a chat or the menu (0 = off)
 encrypt = false           # encrypt newly saved chats (set it with: kunji config set chat.encrypt true)
 
