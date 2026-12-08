@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
+  now shows, for each of them, how to start the server, the exact `kunji providers add` command
+  and how to check the connection, plus a table of the common errors (server not running, wrong
+  port, address without `/v1`, rejected or missing API key) and what to do about each. The
+  llama.cpp default port is `9931` in current builds, not `8080`.
 - **Docs refresh.** The README, `ROADMAP.md`, `docs/COMMANDS.md` and `docs/CONFIG.md` now match
   the current commands and settings. The docs site has new guides for undo and branch, the
   settings form and the language setting, and the install page covers Homebrew, the macOS
@@ -238,13 +243,6 @@ All notable changes are listed here. The format follows
 - `kunji usage --csv` writes one row per request (time, provider, model, tokens, cost in USD and
   in your display currency, estimated) so you can open it in Excel or LibreOffice.
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
-
-### Changed
-- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
-  now shows, for each of them, how to start the server, the exact `kunji providers add` command
-  and how to check the connection, plus a table of the common errors (server not running, wrong
-  port, address without `/v1`, rejected or missing API key) and what to do about each. The
-  llama.cpp default port is `9931` in current builds, not `8080`.
 
 ### Fixed
 - API keys are now also hidden from error messages when a provider echoes them back
