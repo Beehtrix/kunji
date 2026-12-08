@@ -380,6 +380,12 @@ All notable changes are listed here. The format follows
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
 ### Security
+- **Release provenance as a file, and a hardened build.** Each GitHub release now also carries
+  `kunji-X.Y.Z.intoto.jsonl`, the signed build provenance, so `gh attestation verify --bundle`
+  works without the GitHub API (see `SECURITY.md`). Every CI and release workflow now installs its
+  tools and dependencies from hash-pinned lock files in `requirements/`, workflow tokens get write
+  access only in the job that needs it, CodeQL also scans pull requests, and two Atheris fuzz
+  targets (`fuzz/`) check key redaction and the SSE stream parser. Installing kunji is unchanged.
 - **Hardened GitHub Actions workflows.** Every action is pinned to a full commit SHA, the
   Pages deploy permissions are limited to the deploy job, an OpenSSF Scorecard workflow and
   badge were added, and `zizmor` now checks workflow changes in CI.

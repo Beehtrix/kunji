@@ -10,6 +10,14 @@ on:
       - "docs/**"
       - "assets/**"
       - "**.md"
+  pull_request:
+    paths-ignore:
+      - "docs-site/**"
+      - "site/**"
+      - "site-src/**"
+      - "docs/**"
+      - "assets/**"
+      - "**.md"
   schedule:
     - cron: "23 4 * * 1"
 

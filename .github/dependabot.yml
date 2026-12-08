@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: pip
-    directory: /
+    directories: [/, /requirements]  # pyproject.toml and the hash-pinned CI locks
     schedule:
       interval: weekly
     groups:

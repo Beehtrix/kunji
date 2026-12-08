@@ -27,6 +27,15 @@ gh attestation verify kunji-linux-x64 --repo testwithsuraj/kunji \
   --signer-workflow testwithsuraj/kunji/.github/workflows/release.yml
 ```
 
+The same provenance is attached to the release as `kunji-X.Y.Z.intoto.jsonl`, so you can
+check it without asking the GitHub API for it:
+
+```bash
+gh attestation verify kunji-linux-x64 --bundle kunji-X.Y.Z.intoto.jsonl \
+  --repo testwithsuraj/kunji \
+  --signer-workflow testwithsuraj/kunji/.github/workflows/release.yml
+```
+
 `SHA256SUMS.txt` is also signed with [cosign](https://github.com/sigstore/cosign) (keyless).
 Download `SHA256SUMS.txt` and `SHA256SUMS.txt.sigstore.json`, then run:
 
