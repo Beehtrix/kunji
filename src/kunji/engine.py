@@ -34,6 +34,7 @@ class TurnResult:
     capped: bool = False  # stopped early because the --max-cost cap was reached
     thinking: str = ""
     thinking_seconds: float = 0.0
+    saved_usd: float | None = None  # what prompt caching saved against full-price input
 
     @property
     def ref(self) -> str:
@@ -293,6 +294,13 @@ def _run_turn(
         usage.cached_tokens,
         usage.cache_write_tokens,
     )
+    saved = None
+    if cost is not None and usage.cached_tokens > 0:
+        full = catalog.cost(
+            spec.id, model, spec.openrouter_prefix, usage.input_tokens, usage.output_tokens
+        )
+        if full is not None and full > cost:
+            saved = full - cost
     if cap is not None:
         cap.finish(cap_key, cost)
     if record and (text or usage.input_tokens):
@@ -318,6 +326,7 @@ def _run_turn(
         capped,
         thinking,
         thinking_seconds,
+        saved,
     )
 
 

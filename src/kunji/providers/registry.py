@@ -434,7 +434,10 @@ def make_provider(
     cls: type[Provider] = AnthropicProvider if spec.kind == "anthropic" else OpenAICompatProvider
     if spec.kind == "azure":
         cls = AzureOpenAIProvider
-    return cls(spec, api_key, transport=transport, timeout=timeout, proxy=proxy)
+    provider = cls(spec, api_key, transport=transport, timeout=timeout, proxy=proxy)
+    if isinstance(provider, AnthropicProvider) and cfg is not None:
+        provider.prompt_cache = cfg.get("providers.anthropic.prompt_cache", True) is not False
+    return provider
 
 
 def _make_plugin_provider(
