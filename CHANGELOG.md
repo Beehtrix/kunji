@@ -232,19 +232,17 @@ All notable changes are listed here. The format follows
   in your display currency, estimated) so you can open it in Excel or LibreOffice.
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
-<<<<<<< HEAD
-### Security
-- **Hardened GitHub Actions workflows.** Every action is pinned to a full commit SHA, the
-  Pages deploy permissions are limited to the deploy job, an OpenSSF Scorecard workflow and
-  badge were added, and `zizmor` now checks workflow changes in CI.
-=======
 ### Changed
 - **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
   now shows, for each of them, how to start the server, the exact `kunji providers add` command
   and how to check the connection, plus a table of the common errors (server not running, wrong
   port, address without `/v1`, rejected or missing API key) and what to do about each. The
   llama.cpp default port is `9931` in current builds, not `8080`.
->>>>>>> upstream/main
+
+### Security
+- **Hardened GitHub Actions workflows.** Every action is pinned to a full commit SHA, the
+  Pages deploy permissions are limited to the deploy job, an OpenSSF Scorecard workflow and
+  badge were added, and `zizmor` now checks workflow changes in CI.
 
 ### Fixed
 - API keys are now also hidden from error messages when a provider echoes them back
