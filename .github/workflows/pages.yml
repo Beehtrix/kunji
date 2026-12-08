@@ -47,7 +47,8 @@ jobs:
       - name: Build website pages and generate docs reference from kunji's code
         run: |
           python scripts/build_site.py
-          python -m pip install -e .
+          python -m pip install --require-hashes -r requirements/runtime.txt
+          python -m pip install --no-deps -e .
           python scripts/gen_docs.py
           python scripts/check_docs.py
           python scripts/check_settings_docs.py
