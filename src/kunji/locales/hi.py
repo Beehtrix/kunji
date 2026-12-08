@@ -61,4 +61,13 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "त्रुटि",
     "providers.status.unreachable": "पहुँच नहीं हुई",
+
+    "secrets.title": "संभावित गोपनीय जानकारी मिली",
+    "secrets.prompt": "इसमें कोई गोपनीय जानकारी लगती है। अब क्या करें?",
+    "secrets.redact": "छिपाकर भेजें",
+    "secrets.send": "फिर भी भेजें",
+    "secrets.cancel": "रद्द करें",
+    "secrets.cancelled": "कुछ नहीं भेजा गया।",
+    "secrets.refused": "इनपुट में गोपनीय जानकारी लगती है, इसलिए कुछ नहीं भेजा गया।",
+    "secrets.refused_hint": "उसे हटाएँ, या फिर भी भेजें: kunji ask --allow-secrets",
 }
