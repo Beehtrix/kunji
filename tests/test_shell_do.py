@@ -301,7 +301,8 @@ def test_default_choice_is_cancel(monkeypatch):
 
 def test_only_allowed_modules_start_processes():
     pattern = re.compile(r"\bsubprocess\b|os\.system|os\.popen|os\.exec|os\.spawn|pty\.spawn")
-    allowed = {"shellrun.py", "editor.py", "upgrade.py", "prompts.py"}  # prompts.py runs git
+    # prompts.py runs git; vertex.py runs gcloud for its access token
+    allowed = {"shellrun.py", "editor.py", "upgrade.py", "prompts.py", "vertex.py"}
     offenders = [
         str(p.relative_to(SRC))
         for p in SRC.rglob("*.py")

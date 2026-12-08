@@ -18,8 +18,6 @@ all its options.
 
 ## Chatting
 
-| Command | What it does |
-| --- | --- |
 | `kunji chat` | New chat |
 | `kunji chat -c` | Continue your most recent chat |
 | `kunji chat --resume 3fa2c1` | Continue a specific saved chat |
@@ -39,7 +37,6 @@ all its options.
 ### Inside a chat
 
 | Type | What it does |
-| --- | --- |
 | `/model groq:llama-3.3-70b-versatile` | Switch model; the conversation carries over (Tab completes) |
 | `/models` or `/models llama` | List the current provider's models |
 | `/file app.py` | Attach a text file, or a PNG/JPEG/WebP/GIF image for vision models, to your next message (Tab completes paths) |
@@ -68,8 +65,6 @@ answer.
 
 ## Saved prompts
 
-| Command | What it does |
-| --- | --- |
 | `kunji @commit` | Write a commit message from your staged git changes |
 | `kunji @explain "…"` | Explain code, an error or a concept |
 | `git diff \| kunji @review` | Review changes for bugs and security issues |
@@ -91,8 +86,6 @@ staged git changes.
 
 ## Saved chats
 
-| Command | What it does |
-| --- | --- |
 | `kunji history` | List saved chats, newest first (`-n 50` shows more than the default 20) |
 | `kunji history search docker` | Find chats by words in the title or messages. Best matches first, with the match highlighted. Uses a search index (built on first use) so it stays fast with thousands of chats; searches shorter than 3 characters read every chat instead |
 | `kunji history reindex` | Rebuild the search index from your saved chats. It is only a cache: safe to delete, and rebuilt automatically when missing or out of date |
@@ -118,8 +111,6 @@ Chats are stored only on your computer. Stop saving with
 
 ## Models and providers
 
-| Command | What it does |
-| --- | --- |
 | `kunji compare "Explain recursion"` | Same prompt to your default model and your other providers' defaults (up to three) |
 | `kunji compare "Explain recursion" -m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile` | Same prompt, several models; shows the fastest and cheapest |
 | `kunji compare "Explain recursion" -m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile --json` | Same comparison as one JSON object for scripts and small evals: per model `model` (the `provider:model` that answered), `requested` (what you passed to `-m`), `ok`, `answer`, `error`, `elapsed_seconds`, `input_tokens`, `output_tokens`, `tokens_estimated`, `cost_usd` (USD, `null` when unknown), `interrupted`. No live screen. A model that fails gets `"ok": false` and an `error` (never a key); the command still exits 0 |
@@ -138,8 +129,6 @@ Chats are stored only on your computer. Stop saving with
 
 ## Cost and budgets
 
-| Command | What it does |
-| --- | --- |
 | `kunji usage` | Tokens and cost per model for the last 7 days (`-d 30` for a month) |
 | `kunji usage --provider groq` / `--model gpt-4o-mini` | Only the rows for that provider and/or model, with totals (including Today) for just those rows. Use both together, with `-d`, and with `--json`, `--csv` or `--by day`. Matching ignores case; an unknown provider id is an error that lists the known ones |
 | `kunji usage --by day` | One row per day (requests, tokens, cost) with a ▇ bar so you can see trends. Days with no usage show 0, dates are your local dates. The bar is scaled by cost, and any day with requests gets at least one block. If no cost in the window is known, the bar is scaled by request count instead, so it shows volume, not spend. The bar and token columns hide on narrow terminals. Works with `-d 30`; not combinable with `--json` or `--csv` |
@@ -155,8 +144,6 @@ Chats are stored only on your computer. Stop saving with
 
 In the menu, **Settings** opens a full-screen form with the common settings (currency and rate, theme, saved chats and how long to keep them, system prompt, update check, price list). Move with ↑/↓ or Tab, change toggles and lists with Space or ←/→, save with Ctrl+S, cancel with Esc. Any setting can also be changed with the commands below.
 
-| Command | What it does |
-| --- | --- |
 | `kunji config set display.currency INR` | Show costs in rupees |
 | `kunji config set display.usd_rate 84` | Your conversion rate from US dollars |
 | `kunji config set fallback '["groq:llama-3.3-70b-versatile"]'` | Model to try when yours is rate-limited |

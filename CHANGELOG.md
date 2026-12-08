@@ -34,22 +34,28 @@ All notable changes are listed here. The format follows
   has, and asks whether to save each as a provider (`--yes` saves them all). Nothing is probed
   unless you run the command (first-run setup asks before it looks), and it ignores proxy
   settings.
-=======
 - **Azure OpenAI.** Use your company's Azure deployments with `kunji chat -m azure:<deployment>`.
   `kunji keys add azure` asks for your resource name and checks the key; the key can also come
   from `AZURE_OPENAI_API_KEY`. kunji sends it in the `api-key` header, and streaming, usage and
   cost work as with OpenAI. Pick the API version with `providers.azure.api_version`, or set
   `providers.azure.base_url` to your `https://<resource>.openai.azure.com/openai/v1/` address.
   See the new Azure OpenAI page in the docs.
->>>>>>> 9ba050d6
-=======
 - **Amazon Bedrock.** `kunji chat -m bedrock:anthropic.claude-3-5-sonnet-20241022-v2:0` now
   streams answers, with token usage, from Bedrock's Converse API, so you can use Claude, Llama,
   Mistral and Nova models billed to your AWS account. Sign in with a Bedrock API key
   (`kunji keys add bedrock`, or `AWS_BEARER_TOKEN_BEDROCK`). The region comes from
   `providers.bedrock.region` or `AWS_REGION` and defaults to `us-east-1`. Signing in with
   your normal AWS credentials is not supported yet.
->>>>>>> d996b954ba58037e307ee1e075681111cd2c9498
+- **Google Vertex AI provider.** Use Gemini and partner models on Google Cloud with
+  `kunji chat -m vertex:gemini-2.5-flash`. There is no API key: kunji signs in with your
+  `gcloud` login (`gcloud auth print-access-token`) or with a service account JSON file
+  (`providers.vertex.credentials` or `GOOGLE_APPLICATION_CREDENTIALS`), and renews the
+  short-lived token itself. Set the project and region with
+  `kunji config set providers.vertex.project <id>` and `providers.vertex.location` (default
+  `us-central1`; `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_LOCATION` also work). `kunji doctor`
+  says which credential source it will use, without showing a path or token. Tokens stay in
+  memory. Vertex has no model list endpoint here, so `kunji models vertex` shows a fixed set of
+  Gemini ids; any other model id still works.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
