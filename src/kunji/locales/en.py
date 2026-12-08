@@ -65,4 +65,23 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "error",
     "providers.status.unreachable": "unreachable",
+
+    "cap.refused": (
+        "Not sent: --max-cost {limit} would be passed. Spent {spent} so far in this run, "
+        "and this input alone is about {estimate}."
+    ),
+    "cap.refused_hint": "Raise --max-cost, or send less text.",
+    "cap.stopped": (
+        "Stopped at the --max-cost limit of {limit} (about {spent} spent). "
+        "The answer above is partial."
+    ),
+    "cap.unpriced": "No price is known for {model}, so --max-cost cannot be enforced.",
+    "cap.unpriced_hint": (
+        "Add a [pricing] entry (see docs/CONFIG.md), choose a priced model, or drop --max-cost."
+    ),
+    "cap.exceeded": (
+        "The run went past the --max-cost limit of {limit} (about {spent} spent). "
+        "The answer above is complete."
+    ),
+    "cap.invalid": "--max-cost must be a number above 0, for example 0.50.",
 }
