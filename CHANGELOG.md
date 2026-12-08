@@ -164,6 +164,11 @@ All notable changes are listed here. The format follows
   testwithsuraj/kunji --signer-workflow testwithsuraj/kunji/.github/workflows/release.yml`; see
   `SECURITY.md`. Also fixes a duplicate `needs` key that made
   `release.yml` invalid.
+- **Dependency vulnerability scanning and an SBOM.** CI now runs `pip-audit` and fails when a
+  dependency has a known vulnerability with a fixed version. Each release includes a CycloneDX
+  SBOM (`kunji-<version>.cdx.json`) that lists kunji's runtime dependencies as resolved on Linux
+  x64 (other platforms' binaries may differ), and
+  `SECURITY.md` says how quickly binaries are rebuilt for dependency fixes.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
