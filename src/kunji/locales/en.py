@@ -65,4 +65,12 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "error",
     "providers.status.unreachable": "unreachable",
+    # Reasoning: /think and /thoughts
+    "chat.think.current": "Reasoning is {level}.",
+    "chat.think.set": "Reasoning set to {level}.",
+    "chat.think.unknown": "Unknown reasoning level '{level}'.",
+    "chat.think.usage": "Use /think off, low, medium or high.",
+    "chat.thinking.summary": "Thought for {time} · {tokens} tokens",
+    "chat.thoughts.none": "No reasoning was kept for this chat.",
+    "chat.thoughts.title": "Reasoning",
 }

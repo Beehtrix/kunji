@@ -29,6 +29,7 @@ DEFAULTS: dict[str, Any] = {
         "reasoning": "off",
         "save_thinking": False,
         "project_file": True,
+        "encrypt": False,
     },
     "display": {
         "currency": "USD",
@@ -38,6 +39,7 @@ DEFAULTS: dict[str, Any] = {
         "language": "en",
         "motion": True,
     },
+    "do": {"shell": "", "share_cwd": True},
     "budget": {"daily": {}},
     "updates": {"check": True},
     "network": {"catalog": True, "max_retry_wait": 10, "timeout": 180, "connect_timeout": 10},
@@ -184,6 +186,8 @@ def validate_setting(key: str, value: Any) -> None:
         )
     if key == "chat.save_thinking" and not isinstance(value, bool):
         raise ConfigError(f"chat.save_thinking must be true or false (got {value!r}).")
+    if key == "chat.encrypt" and not isinstance(value, bool):
+        raise ConfigError(f"chat.encrypt must be true or false (got {value!r}).")
     if key == "display.motion" and not isinstance(value, bool):
         raise ConfigError(f"display.motion must be true or false (got {value!r}).")
     if key in TIMEOUT_KEYS and _positive_seconds(value) is None:

@@ -61,4 +61,12 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "त्रुटि",
     "providers.status.unreachable": "पहुँच नहीं हुई",
+    # Reasoning: /think and /thoughts
+    "chat.think.current": "reasoning अभी {level} पर है।",
+    "chat.think.set": "reasoning {level} कर दी।",
+    "chat.think.unknown": "अनजान reasoning level '{level}'।",
+    "chat.think.usage": "/think off, low, medium या high इस्तेमाल करें।",
+    "chat.thinking.summary": "{time} सोचा · {tokens} tokens",
+    "chat.thoughts.none": "इस chat के लिए कोई reasoning नहीं रखी गई।",
+    "chat.thoughts.title": "Reasoning",
 }

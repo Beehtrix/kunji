@@ -92,6 +92,55 @@ class ImagePart:
 
 
 @dataclass
+class ToolSpec:
+    """A tool the model may call. `schema` is a JSON Schema object for the arguments."""
+
+    name: str
+    description: str
+    schema: dict[str, Any]
+
+
+@dataclass
+class ToolCall:
+    """One tool call from the model, with its arguments fully received and parsed.
+
+    `error` is set when the provider could not parse the arguments (invalid JSON). `arguments`
+    is then empty, and the caller should answer with `ToolResult(is_error=True)` carrying
+    `error` instead of running the tool.
+    """
+
+    id: str
+    name: str
+    arguments: dict[str, Any] = field(default_factory=dict)
+    error: str | None = None
+
+
+@dataclass
+class ToolResult:
+    """The outcome of a tool call, sent back to the model."""
+
+    call_id: str
+    content: str
+    is_error: bool = False
+
+
+def parse_tool_arguments(raw: str) -> tuple[dict[str, Any], str | None]:
+    """Parse a tool call's argument string. Returns (arguments, error); error is None on success.
+
+    An empty string means "no arguments" (some servers send nothing for a tool without any).
+    """
+    if not raw.strip():
+        return {}, None
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        return {}, f"The tool arguments were not valid JSON ({exc.msg}). Send a JSON object."
+    if not isinstance(value, dict):
+        return {}, "The tool arguments must be a JSON object."
+    return value, None
+
+
+@dataclass
 class Message:
     role: str  # "user" | "assistant"
     content: str
@@ -103,6 +152,10 @@ class Message:
     # The model's reasoning for this answer. Kept in memory for /thoughts, never sent back, and
     # only saved with the chat when chat.save_thinking is on.
     thinking: str = field(default="", compare=False, repr=False)
+    # Tool use. `calls` is set on an assistant message that asked for tools; `results` on the
+    # following user-role message that answers them. Plain chats leave both None.
+    calls: list[ToolCall] | None = None
+    results: list[ToolResult] | None = None
 
     def sent_images(self) -> list[ImagePart]:
         return [i for i in self.images if i.sendable]
@@ -146,6 +199,8 @@ class StreamEvent:
     text: str | None = None
     usage: Usage | None = None
     thinking: str | None = None  # a piece of the model's reasoning, not part of the answer
+    # Emitted once per call, only after its arguments are complete.
+    tool_call: ToolCall | None = None
 
 
 @dataclass
@@ -236,6 +291,7 @@ class Provider(ABC):
         system: str = "",
         max_tokens: int = 4096,
         reasoning: str = "off",
+        tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]: ...
 
     # Helpers -----------------------------------------------------------------

@@ -14,8 +14,11 @@ from kunji.providers.base import (
     Provider,
     ProviderError,
     StreamEvent,
+    ToolCall,
+    ToolSpec,
     Usage,
     iter_sse_data,
+    parse_tool_arguments,
     token_count,
 )
 
@@ -63,6 +66,33 @@ class AnthropicProvider(Provider):
             blocks.append({"type": "text", "text": text})
         return blocks
 
+    @classmethod
+    def _wire_message(cls, m: Message) -> dict[str, Any]:
+        """One message in the Messages API format. Tool results are `tool_result` blocks placed
+        first; an assistant's calls are `tool_use` blocks after its text."""
+        if m.results:
+            blocks: list[dict[str, Any]] = [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": r.call_id,
+                    "content": r.content,
+                    "is_error": r.is_error,
+                }
+                for r in m.results
+            ]
+            if m.content or m.images:
+                extra = cls._content(m)
+                blocks += [{"type": "text", "text": extra}] if isinstance(extra, str) else extra
+            return {"role": m.role, "content": blocks}
+        if m.calls:
+            blocks = [{"type": "text", "text": m.content}] if m.content else []
+            blocks += [
+                {"type": "tool_use", "id": c.id, "name": c.name, "input": c.arguments}
+                for c in m.calls
+            ]
+            return {"role": m.role, "content": blocks}
+        return {"role": m.role, "content": cls._content(m)}
+
     def stream(
         self,
         model: str,
@@ -70,6 +100,7 @@ class AnthropicProvider(Provider):
         system: str = "",
         max_tokens: int = 4096,
         reasoning: str = "off",
+        tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]:
         budget = THINKING_BUDGETS.get(reasoning, 0)
         if budget:
@@ -78,17 +109,26 @@ class AnthropicProvider(Provider):
         body: dict[str, Any] = {
             "model": model,
             "max_tokens": max_tokens,
-            "messages": [{"role": m.role, "content": self._content(m)} for m in messages],
+            "messages": [self._wire_message(m) for m in messages],
             "stream": True,
         }
         if budget:
             body["thinking"] = {"type": "enabled", "budget_tokens": budget}  # no temperature
+        if tools:
+            body["tools"] = [
+                {"name": t.name, "description": t.description, "input_schema": t.schema}
+                for t in tools
+            ]
         if system:
             body["system"] = system
         try:
             with self.client.stream(
                 "POST", self._url("/v1/messages"), json=body, headers=self._headers()
             ) as response:
+                if response.status_code == 400 and tools:
+                    err = self._error_from_response(response)
+                    err.hint = "This model or server doesn't support tools."
+                    raise err
                 if response.status_code != 200:
                     raise self._error_from_response(response)
                 yield from self._parse(response)
@@ -97,6 +137,8 @@ class AnthropicProvider(Provider):
 
     def _parse(self, response: httpx.Response) -> Iterator[StreamEvent]:
         start: dict[str, Any] = {}
+        # tool_use blocks by content-block index: id, name and the JSON fragments so far
+        blocks: dict[int, dict[str, Any]] = {}
         for data in iter_sse_data(response):
             try:
                 obj = json.loads(data)
@@ -105,12 +147,31 @@ class AnthropicProvider(Provider):
             kind = obj.get("type")
             if kind == "message_start":
                 start = (obj.get("message") or {}).get("usage") or {}
+            elif kind == "content_block_start":
+                block = obj.get("content_block") or {}
+                if block.get("type") == "tool_use":
+                    blocks[obj.get("index", len(blocks))] = {
+                        "id": str(block.get("id") or ""),
+                        "name": str(block.get("name") or ""),
+                        "parts": [],
+                    }
             elif kind == "content_block_delta":
                 delta = obj.get("delta") or {}
                 if delta.get("type") == "text_delta" and delta.get("text"):
                     yield StreamEvent(text=delta["text"])
                 elif delta.get("type") == "thinking_delta" and delta.get("thinking"):
                     yield StreamEvent(thinking=delta["thinking"])
+                elif delta.get("type") == "input_json_delta":
+                    pending = blocks.get(obj.get("index"))
+                    if pending is not None and delta.get("partial_json"):
+                        pending["parts"].append(str(delta["partial_json"]))
+            elif kind == "content_block_stop":
+                done = blocks.pop(obj.get("index"), None)
+                if done is not None:
+                    arguments, error = parse_tool_arguments("".join(done["parts"]))
+                    yield StreamEvent(
+                        tool_call=ToolCall(done["id"], done["name"], arguments, error)
+                    )
             elif kind == "message_delta":
                 # message_start carries the input counts; message_delta usage is cumulative
                 # and may repeat them, so prefer its values when present.
