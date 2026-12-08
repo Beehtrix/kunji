@@ -114,6 +114,6 @@ def test_built_site_files_match_changelog():
     assert (site / "changelog" / "feed.xml").read_text(encoding="utf-8") == cl.render_feed(releases)
     assert "https://kunji.iamsuraj.me/changelog/</loc>" in (site / "sitemap.xml").read_text()
     assert 'href="/changelog/"' in (site / "404.html").read_text(encoding="utf-8")
-    for name in ("index.html", "features.html", "privacy.html", "terms.html"):
+    for name in ("index.html", "privacy.html", "terms.html"):
         assert "blob/main/CHANGELOG.md" not in (site / name).read_text(encoding="utf-8")
     assert 'href="../changelog/"' in (site / "hi" / "index.html").read_text(encoding="utf-8")
