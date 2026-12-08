@@ -13,10 +13,13 @@ All notable changes are listed here. The format follows
   Gatekeeper warning and the glibc 2.35 requirement of the Linux ARM64 download. A new check,
   `python scripts/check_settings_docs.py`, fails CI when a setting in the Settings form is missing
   from the configuration docs.
+- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
+  now shows, for each of them, how to start the server, the exact `kunji providers add` command
+  and how to check the connection, plus a table of the common errors (server not running, wrong
+  port, address without `/v1`, rejected or missing API key) and what to do about each. The
+  llama.cpp default port is `9931` in current builds, not `8080`.
 
 ### Added
-<<<<<<< HEAD
-<<<<<<< HEAD
 - **Provider plugins.** A separate package can add a provider by registering a `kunji.providers`
   entry point; `kunji.plugin_api` is the stable import surface for plugin authors
   (`API_VERSION = 1`). Plugins are off by default and nothing from one is imported until you
@@ -26,13 +29,11 @@ All notable changes are listed here. The format follows
   `pipx inject kunji <plugin>`; the standalone download can't load plugins. Docs:
   [docs/WRITING_PLUGINS.md](docs/WRITING_PLUGINS.md) and an example in
   `examples/kunji-provider-example/`.
-=======
 - **`kunji providers scan` finds local model servers.** It looks on this computer only
   (`127.0.0.1`) for Ollama, LM Studio, llama.cpp, vLLM and Jan, shows how many models each one
   has, and asks whether to save each as a provider (`--yes` saves them all). Nothing is probed
   unless you run the command (first-run setup asks before it looks), and it ignores proxy
   settings.
->>>>>>> 1f6880c3e03ce2bba4e55137b7321d3485b13f92
 =======
 - **Azure OpenAI.** Use your company's Azure deployments with `kunji chat -m azure:<deployment>`.
   `kunji keys add azure` asks for your resource name and checks the key; the key can also come
@@ -41,6 +42,14 @@ All notable changes are listed here. The format follows
   `providers.azure.base_url` to your `https://<resource>.openai.azure.com/openai/v1/` address.
   See the new Azure OpenAI page in the docs.
 >>>>>>> 9ba050d6
+=======
+- **Amazon Bedrock.** `kunji chat -m bedrock:anthropic.claude-3-5-sonnet-20241022-v2:0` now
+  streams answers, with token usage, from Bedrock's Converse API, so you can use Claude, Llama,
+  Mistral and Nova models billed to your AWS account. Sign in with a Bedrock API key
+  (`kunji keys add bedrock`, or `AWS_BEARER_TOKEN_BEDROCK`). The region comes from
+  `providers.bedrock.region` or `AWS_REGION` and defaults to `us-east-1`. Signing in with
+  your normal AWS credentials is not supported yet.
+>>>>>>> d996b954ba58037e307ee1e075681111cd2c9498
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
@@ -257,13 +266,6 @@ All notable changes are listed here. The format follows
 - `kunji usage --csv` writes one row per request (time, provider, model, tokens, cost in USD and
   in your display currency, estimated) so you can open it in Excel or LibreOffice.
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
-
-### Changed
-- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
-  now shows, for each of them, how to start the server, the exact `kunji providers add` command
-  and how to check the connection, plus a table of the common errors (server not running, wrong
-  port, address without `/v1`, rejected or missing API key) and what to do about each. The
-  llama.cpp default port is `9931` in current builds, not `8080`.
 
 ### Fixed
 - **`kunji do` no longer ships untranslated.** The shell-mode screens added in #209 used

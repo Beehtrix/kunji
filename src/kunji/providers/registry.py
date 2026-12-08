@@ -25,6 +25,7 @@ from kunji.providers.base import (
     ProviderSpec,
     timeout_from_config,
 )
+from kunji.providers.bedrock import BedrockProvider
 from kunji.providers.openai_compat import OpenAICompatProvider
 
 BUILTIN: dict[str, ProviderSpec] = {
@@ -212,6 +213,14 @@ BUILTIN: dict[str, ProviderSpec] = {
             "https://ai-gateway.vercel.sh/v1",
             env_vars=("AI_GATEWAY_API_KEY",),
             key_url="https://vercel.com/ai-gateway",
+        ),
+        ProviderSpec(
+            "bedrock",
+            "Amazon Bedrock",
+            "bedrock",
+            "https://bedrock-runtime.{region}.amazonaws.com",
+            env_vars=("AWS_BEARER_TOKEN_BEDROCK",),
+            key_url="https://console.aws.amazon.com/bedrock/home#/api-keys",
         ),
         ProviderSpec(
             "azure",
@@ -403,7 +412,12 @@ def make_provider(
     proxy = cfg.proxy if cfg is not None else None
     if spec.kind == plugins.PLUGIN_KIND:
         return _make_plugin_provider(spec, api_key, transport, timeout, proxy)
-    cls = AnthropicProvider if spec.kind == "anthropic" else OpenAICompatProvider
+    if spec.kind == "bedrock":
+        region = cfg.provider_entry(spec.id).get("region") if cfg is not None else None
+        return BedrockProvider(
+            spec, api_key, transport=transport, timeout=timeout, proxy=proxy, region=region
+        )
+    cls: type[Provider] = AnthropicProvider if spec.kind == "anthropic" else OpenAICompatProvider
     if spec.kind == "azure":
         cls = AzureOpenAIProvider
     return cls(spec, api_key, transport=transport, timeout=timeout, proxy=proxy)
