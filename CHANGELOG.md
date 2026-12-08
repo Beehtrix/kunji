@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-08
+
 ### Changed
 - **Better token estimates when a provider reports no usage.** The `~` token counts were a flat
   four characters per token, which was 30-75% off for JSON, Markdown, Hindi and Chinese. They now
@@ -519,3 +521,6 @@ First release with these features (0.1.1 was built but never published).
 - `kunji compare` summary is now a table: time, tokens, cost and fastest/cheapest badges
   for every model.
 - README badges restyled for readability on light and dark GitHub themes.
+
+[Unreleased]: https://github.com/testwithsuraj/kunji/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/testwithsuraj/kunji/compare/v0.1.4...v0.1.5

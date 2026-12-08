@@ -24,6 +24,9 @@ GROUPS = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security")
 VERSION = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?"
 RELEASE_RE = re.compile(rf"^## \[({VERSION})\] - (\d{{4}}-\d{{2}}-\d{{2}})$")
 UNRELEASED_RE = re.compile(r"^## \[Unreleased\]$", re.I)
+# Keep a Changelog link definitions at the bottom ("[0.1.5]: https://..."), written by
+# scripts/bump_version.py. They render as nothing, so the parser skips them.
+LINK_RE = re.compile(r"^\[[^\]]+\]:\s+\S+$")
 
 
 @dataclass
@@ -54,6 +57,8 @@ def parse(text: str) -> tuple[list[Release], list[str]]:
             current.summary = " ".join(" ".join(summary).split())
 
     for n, line in enumerate(lines, 1):
+        if LINK_RE.match(line):
+            continue
         if line.startswith("## "):
             close_summary()
             summary = []

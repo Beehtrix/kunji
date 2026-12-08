@@ -178,6 +178,43 @@ def test_check_similar_paths_do_not_count():
     assert not chk.check(["src/a.py", "docs/CHANGELOG.md"], [], FILLED)[0]
 
 
+RELEASED = "## [Unreleased]\n\n## [0.1.5] - 2026-12-08\n\n### Fixed\n- A fix.\n"
+
+
+def test_check_release_pr_passes_with_empty_unreleased():
+    ok, msg = chk.check([chk.INIT, "CHANGELOG.md"], [], RELEASED, "0.1.5")
+    assert ok
+    assert "0.1.5" in msg
+
+
+def test_check_release_pr_needs_a_section_for_that_version():
+    assert not chk.check([chk.INIT, "CHANGELOG.md"], [], RELEASED, "0.1.6")[0]
+    assert not chk.check([chk.INIT, "CHANGELOG.md"], [], RELEASED, None)[0]
+
+
+def test_check_release_exception_is_only_for_the_version_file():
+    files = [chk.INIT, "src/kunji/cli.py", "CHANGELOG.md"]
+    assert not chk.check(files, [], RELEASED, "0.1.5")[0]
+
+
+def test_read_version():
+    assert chk.read_version('"""Doc."""\n\n__version__ = "0.1.5"\n') == "0.1.5"
+    assert chk.read_version("x = 1\n") is None
+
+
+def test_check_main_release(tmp_path):
+    files = tmp_path / "f.txt"
+    files.write_text(f"{chk.INIT}\nCHANGELOG.md\n", encoding="utf-8")
+    log = tmp_path / "c.md"
+    log.write_text(RELEASED, encoding="utf-8")
+    init = tmp_path / "init.py"
+    init.write_text('__version__ = "0.1.5"\n', encoding="utf-8")
+    args = ["--files", str(files), "--changelog", str(log), "--init", str(init)]
+    assert chk.main(args) == 0
+    init.write_text('__version__ = "0.1.6"\n', encoding="utf-8")
+    assert chk.main(args) == 1
+
+
 def test_check_main(tmp_path):
     files = tmp_path / "f.txt"
     files.write_text("src/kunji/a.py\nCHANGELOG.md\n", encoding="utf-8")

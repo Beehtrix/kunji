@@ -53,6 +53,16 @@ def test_parse_good():
     assert releases[1].groups["Fixed"] == ["A bug that wraps."]
 
 
+def test_link_definitions_at_the_bottom_are_ignored():
+    text = GOOD.rstrip("\n") + (
+        "\n\n[Unreleased]: https://github.com/o/r/compare/v0.2.0...HEAD\n"
+        "[0.2.0]: https://github.com/o/r/compare/v0.1.0...v0.2.0\n"
+    )
+    releases, problems = cl.parse(text)
+    assert problems == []
+    assert cl.parse(GOOD)[0][-1].groups == releases[-1].groups
+
+
 def problems_of(text):
     return cl.parse(text)[1]
 
