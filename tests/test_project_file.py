@@ -111,8 +111,8 @@ def test_with_project_puts_the_instructions_first():
 
 
 def test_describe_shows_name_and_size():
-    small = project.Project(project.Path("KUNJI.md"), "x" * 400)
-    big = project.Project(project.Path("AGENTS.md"), "x" * 4800)
+    small = project.Project(project.Path("KUNJI.md"), "x" * 455)
+    big = project.Project(project.Path("AGENTS.md"), "x" * 5455)
     assert project.describe(small) == "using KUNJI.md (100 tokens)"
     assert project.describe(big) == "using AGENTS.md (1.2k tokens)"
 
@@ -203,7 +203,7 @@ def test_chat_resume_keeps_the_saved_system_prompt(repo, started):
 
 
 def test_header_and_context_command_show_what_was_loaded(repo, console_at):
-    (repo / "KUNJI.md").write_text("x" * 4800, encoding="utf-8")
+    (repo / "KUNJI.md").write_text("x" * 5455, encoding="utf-8")
     for width in (40, 80, 200):
         console = console_at(width)
         cfg = Config.load()
