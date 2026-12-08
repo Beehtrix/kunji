@@ -65,4 +65,14 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "error",
     "providers.status.unreachable": "unreachable",
+    # Azure OpenAI: resource name and base URL
+    "azure.resource.prompt": "Azure OpenAI resource name",
+    "azure.resource.missing": "That is not a valid Azure OpenAI resource name.",
+    "azure.resource.help": ("Your Azure OpenAI resource name, the part before .openai.azure.com"),
+    "azure.resource.unset": "No Azure resource set for {name}.",
+    "azure.resource.unset_hint": "Set it with: kunji keys add azure --resource <name>",
+    "azure.base_url.insecure": "The {name} base URL must use https",
+    "azure.base_url.insecure_hint": (
+        "Use an https:// base URL so the api-key is never sent in cleartext"
+    ),
 }

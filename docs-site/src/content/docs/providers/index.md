@@ -24,6 +24,14 @@ Ollama, which runs on your computer.
 | Fireworks AI | `fireworks` | No | [Set up](/docs/providers/fireworks/) |
 | Hugging Face | `huggingface` | No | [Set up](/docs/providers/huggingface/) |
 | Perplexity | `perplexity` | No | [Set up](/docs/providers/perplexity/) |
+| Moonshot AI (Kimi) | `moonshot` | No | [Set up](/docs/providers/moonshot/) |
+| Alibaba Qwen | `qwen` | No | [Set up](/docs/providers/qwen/) |
+| Z.ai (GLM) | `zai` | No | [Set up](/docs/providers/zai/) |
+| MiniMax | `minimax` | No | [Set up](/docs/providers/minimax/) |
+| Cohere | `cohere` | No | [Set up](/docs/providers/cohere/) |
+| NVIDIA NIM | `nvidia` | No | [Set up](/docs/providers/nvidia/) |
+| Nebius Token Factory | `nebius` | No | [Set up](/docs/providers/nebius/) |
+| Vercel AI Gateway | `vercel` | No | [Set up](/docs/providers/vercel/) |
 | Azure OpenAI | `azure` | No | [Set up](/docs/providers/azure/) |
 | Ollama (local) | `ollama` | Always free | [Set up](/docs/providers/ollama/) |
 

@@ -61,4 +61,16 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "त्रुटि",
     "providers.status.unreachable": "पहुँच नहीं हुई",
+    # Azure OpenAI: resource name and base URL
+    "azure.resource.prompt": "Azure OpenAI resource का नाम",
+    "azure.resource.missing": "यह मान्य Azure OpenAI resource नाम नहीं है।",
+    "azure.resource.help": (
+        "आपके Azure OpenAI resource का नाम, यानी .openai.azure.com से पहले वाला हिस्सा"
+    ),
+    "azure.resource.unset": "{name} के लिए कोई Azure resource सेट नहीं है।",
+    "azure.resource.unset_hint": "इसे सेट करें: kunji keys add azure --resource <name>",
+    "azure.base_url.insecure": "{name} का base URL https होना चाहिए",
+    "azure.base_url.insecure_hint": (
+        "https:// वाला base URL इस्तेमाल करें ताकि api-key सादे text में न जाए"
+    ),
 }
