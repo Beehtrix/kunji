@@ -13,11 +13,13 @@ from typing import Any
 
 import httpx
 
+from kunji.i18n import t
 from kunji.providers.base import (
     Message,
     Provider,
     ProviderError,
     StreamEvent,
+    StructuredOutput,
     ToolCall,
     ToolSpec,
     Usage,
@@ -25,6 +27,9 @@ from kunji.providers.base import (
     parse_tool_arguments,
     token_count,
 )
+
+# Providers whose API accepts {"type": "json_object"} but not a JSON Schema.
+JSON_OBJECT_ONLY = {"deepseek"}
 
 
 class OpenAICompatProvider(Provider):
@@ -114,6 +119,7 @@ class OpenAICompatProvider(Provider):
         system: str,
         max_tokens: int,
         include_usage: bool,
+        structured: StructuredOutput | None = None,
         tools: list[ToolSpec] | None = None,
     ) -> dict[str, Any]:
         msgs: list[dict[str, Any]] = [{"role": "system", "content": system}] if system else []
@@ -124,6 +130,15 @@ class OpenAICompatProvider(Provider):
         body["max_completion_tokens" if self.spec.id in ("openai", "azure") else "max_tokens"] = (
             max_tokens
         )
+        body["max_completion_tokens" if self.spec.id == "openai" else "max_tokens"] = max_tokens
+        if structured is not None:
+            if structured.schema is None:
+                body["response_format"] = {"type": "json_object"}
+            else:
+                body["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {"name": "kunji_output", "schema": structured.schema},
+                }
         if include_usage:
             body["stream_options"] = {"include_usage": True}
         if tools:
@@ -146,11 +161,21 @@ class OpenAICompatProvider(Provider):
         messages: list[Message],
         system: str = "",
         max_tokens: int = 4096,
+        structured: StructuredOutput | None = None,
         tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]:
+        if (
+            structured is not None
+            and structured.schema is not None
+            and self.spec.id in JSON_OBJECT_ONLY
+        ):
+            raise ProviderError(
+                t("ask.json.no_schema", provider=self.spec.name),
+                hint=t("ask.json.no_schema_hint"),
+            )
         include_usage = True
         for _attempt in range(2):
-            body = self._body(model, messages, system, max_tokens, include_usage, tools)
+            body = self._body(model, messages, system, max_tokens, include_usage, structured, tools)
             try:
                 with self.client.stream(
                     "POST", self._chat_url(model), json=body, headers=self._headers()
@@ -163,16 +188,35 @@ class OpenAICompatProvider(Provider):
                         raise (
                             self._tools_rejected(response)
                             if tools
-                            else self._error_from_response(response)
+                            else self._structured_refusal(response, model, structured)
                         )
                     if response.status_code == 400 and tools:
                         raise self._tools_rejected(response)
                     if response.status_code != 200:
-                        raise self._error_from_response(response)
+                        raise self._structured_refusal(response, model, structured)
                     yield from self._parse(response)
                     return
             except httpx.HTTPError as exc:
                 raise self._network_error(exc) from exc
+
+    def _structured_refusal(
+        self, response: httpx.Response, model: str, structured: StructuredOutput | None
+    ) -> ProviderError:
+        """The provider's error; a 400/422 about response_format becomes a clear 'unsupported'."""
+        err = self._error_from_response(response)
+        if structured is not None and response.status_code in (400, 422):
+            mentioned = "response_format" in response.text or "json_schema" in response.text
+            if mentioned or "schema" in err.message.lower() or "json" in err.message.lower():
+                return ProviderError(
+                    t(
+                        "ask.json.unsupported",
+                        model=f"{self.spec.id}:{model}",
+                        message=err.message,
+                    ),
+                    status=response.status_code,
+                    hint=t("ask.json.unsupported_hint"),
+                )
+        return err
 
     def _tools_rejected(self, response: httpx.Response) -> ProviderError:
         """A 400 on a request that carried `tools`: say so, since retrying without them would
