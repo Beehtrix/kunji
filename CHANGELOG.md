@@ -75,6 +75,13 @@ All notable changes are listed here. The format follows
   Anthropic) and the answer is checked locally. An invalid answer is sent back once with the
   error, then kunji exits 4. `--json` accepts any JSON object. Providers or models that cannot
   do structured output give a clear error. Adds the `jsonschema` dependency.
+- **Reasoning effort and visible thinking.** `chat.reasoning` (`off`, `low`, `medium`, `high`) and
+  `/think <level>` in chat set how hard a reasoning model thinks: Anthropic gets a
+  `thinking.budget_tokens` (and a larger `max_tokens`, as the API requires), OpenAI-compatible
+  providers get `reasoning_effort`. While the model thinks, a dim lane shows the last three lines
+  of its reasoning, then it collapses to `Thought for 12.0s · 1.8k tokens`. `/thoughts` prints
+  the full reasoning of the last answer. Reasoning is not saved to history unless
+  `chat.save_thinking` is `true`. Works from 40 to 200 columns; English and Hindi text.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.

@@ -120,6 +120,7 @@ class OpenAICompatProvider(Provider):
         max_tokens: int,
         include_usage: bool,
         structured: StructuredOutput | None = None,
+        reasoning: str = "off",
         tools: list[ToolSpec] | None = None,
     ) -> dict[str, Any]:
         msgs: list[dict[str, Any]] = [{"role": "system", "content": system}] if system else []
@@ -139,6 +140,8 @@ class OpenAICompatProvider(Provider):
                     "type": "json_schema",
                     "json_schema": {"name": "kunji_output", "schema": structured.schema},
                 }
+        if reasoning in ("low", "medium", "high"):
+            body["reasoning_effort"] = reasoning
         if include_usage:
             body["stream_options"] = {"include_usage": True}
         if tools:
@@ -162,6 +165,7 @@ class OpenAICompatProvider(Provider):
         system: str = "",
         max_tokens: int = 4096,
         structured: StructuredOutput | None = None,
+        reasoning: str = "off",
         tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]:
         if (
@@ -175,7 +179,9 @@ class OpenAICompatProvider(Provider):
             )
         include_usage = True
         for _attempt in range(2):
-            body = self._body(model, messages, system, max_tokens, include_usage, structured, tools)
+            body = self._body(
+                model, messages, system, max_tokens, include_usage, structured, reasoning, tools
+            )
             try:
                 with self.client.stream(
                     "POST", self._chat_url(model), json=body, headers=self._headers()
@@ -250,6 +256,10 @@ class OpenAICompatProvider(Provider):
                 raise ProviderError(f"{self.spec.name}: {msg}")
             for choice in obj.get("choices") or []:
                 delta = choice.get("delta") or {}
+                # DeepSeek, Qwen and others send `reasoning_content`; OpenRouter sends `reasoning`.
+                thought = delta.get("reasoning_content") or delta.get("reasoning")
+                if thought and isinstance(thought, str):
+                    yield StreamEvent(thinking=thought)
                 text = delta.get("content")
                 if text:
                     yield StreamEvent(text=text)

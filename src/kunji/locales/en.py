@@ -124,6 +124,7 @@ MESSAGES: dict[str, str] = {
         "Use an https:// base URL so the api-key is never sent in cleartext"
     ),
     # Amazon Bedrock
+    "bedrock.no_structured": "Amazon Bedrock cannot enforce a JSON Schema yet",
     "bedrock.stream.error": "stream error",
     "bedrock.stream.damaged": "the response stream was damaged ({detail})",
     # Google Vertex AI: credentials, doctor and errors
@@ -248,4 +249,12 @@ MESSAGES: dict[str, str] = {
     "ask.json.schema_not_json": "{path} is not valid JSON: {error}",
     "ask.json.schema_not_object": "{path} must contain a JSON object.",
     "ask.json.schema_invalid": "{path} is not a valid JSON Schema: {error}",
+    # Reasoning: /think and /thoughts
+    "chat.think.current": "Reasoning is {level}.",
+    "chat.think.set": "Reasoning set to {level}.",
+    "chat.think.unknown": "Unknown reasoning level '{level}'.",
+    "chat.think.usage": "Use /think off, low, medium or high.",
+    "chat.thinking.summary": "Thought for {time} · {tokens} tokens",
+    "chat.thoughts.none": "No reasoning was kept for this chat.",
+    "chat.thoughts.title": "Reasoning",
 }

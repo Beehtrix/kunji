@@ -120,6 +120,7 @@ MESSAGES: dict[str, str] = {
         "https:// वाला base URL इस्तेमाल करें ताकि api-key सादे text में न जाए"
     ),
     # Amazon Bedrock
+    "bedrock.no_structured": "Amazon Bedrock अभी JSON Schema लागू नहीं कर सकता",
     "bedrock.stream.error": "stream में गड़बड़ी",
     "bedrock.stream.damaged": "जवाब की स्ट्रीम टूट गई ({detail})",
     # Google Vertex AI: credentials, doctor and errors
@@ -240,4 +241,12 @@ MESSAGES: dict[str, str] = {
     "ask.json.schema_not_json": "{path} में सही JSON नहीं है: {error}",
     "ask.json.schema_not_object": "{path} में JSON object होना चाहिए।",
     "ask.json.schema_invalid": "{path} सही JSON Schema नहीं है: {error}",
+    # Reasoning: /think and /thoughts
+    "chat.think.current": "reasoning अभी {level} पर है।",
+    "chat.think.set": "reasoning {level} कर दी।",
+    "chat.think.unknown": "अनजान reasoning level '{level}'।",
+    "chat.think.usage": "/think off, low, medium या high इस्तेमाल करें।",
+    "chat.thinking.summary": "{time} सोचा · {tokens} tokens",
+    "chat.thoughts.none": "इस chat के लिए कोई reasoning नहीं रखी गई।",
+    "chat.thoughts.title": "Reasoning",
 }

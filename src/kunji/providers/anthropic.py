@@ -10,6 +10,7 @@ import httpx
 
 from kunji.i18n import t
 from kunji.providers.base import (
+    THINKING_BUDGETS,
     Message,
     Provider,
     ProviderError,
@@ -102,14 +103,21 @@ class AnthropicProvider(Provider):
         system: str = "",
         max_tokens: int = 4096,
         structured: StructuredOutput | None = None,
+        reasoning: str = "off",
         tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]:
+        budget = THINKING_BUDGETS.get(reasoning, 0)
+        if budget:
+            # max_tokens must exceed the thinking budget, so keep room for the answer on top.
+            max_tokens = max_tokens + budget if max_tokens <= budget else max_tokens
         body: dict[str, Any] = {
             "model": model,
             "max_tokens": max_tokens,
             "messages": [self._wire_message(m) for m in messages],
             "stream": True,
         }
+        if budget:
+            body["thinking"] = {"type": "enabled", "budget_tokens": budget}  # no temperature
         if tools:
             body["tools"] = [
                 {"name": t.name, "description": t.description, "input_schema": t.schema}
@@ -177,6 +185,8 @@ class AnthropicProvider(Provider):
                 delta = obj.get("delta") or {}
                 if delta.get("type") == "text_delta" and delta.get("text"):
                     yield StreamEvent(text=delta["text"])
+                elif delta.get("type") == "thinking_delta" and delta.get("thinking"):
+                    yield StreamEvent(thinking=delta["thinking"])
                 elif delta.get("type") == "input_json_delta" and delta.get("partial_json"):
                     if structured:
                         # The forced structured-output tool: its input is the answer itself.

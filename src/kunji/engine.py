@@ -7,6 +7,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 
@@ -31,6 +32,8 @@ class TurnResult:
     elapsed: float
     interrupted: bool = False
     capped: bool = False  # stopped early because the --max-cost cap was reached
+    thinking: str = ""
+    thinking_seconds: float = 0.0
 
     @property
     def ref(self) -> str:
@@ -136,6 +139,8 @@ def stream_turn(
     on_wait: Callable[[int], None] | None = None,
     cap: RunCap | None = None,
     structured: StructuredOutput | None = None,
+    on_thinking: Callable[[str], None] | None = None,
+    reasoning: str | None = None,
 ) -> TurnResult:
     """Run one turn. With `on_wait`, a 429 that carries a short Retry-After is waited out
     (calling `on_wait(seconds_left)` every second) and the same request is retried once."""
@@ -170,6 +175,9 @@ def stream_turn(
             price,
             max_tokens,
             sends_images,
+            structured,
+            on_thinking,
+            reasoning,
         )
     except BaseException:
         if cap is not None:
@@ -193,9 +201,17 @@ def _run_turn(
     price,
     max_tokens,
     sends_images,
+    structured,
+    on_thinking,
+    reasoning,
 ) -> TurnResult:
     started = time.monotonic()
     parts: list[str] = []
+    thoughts: list[str] = []
+    think_start: float | None = None
+    think_end: float | None = None
+    level = reasoning if reasoning is not None else cfg.get("chat.reasoning", "off")
+    level = level if level in ("low", "medium", "high") else "off"
     usage: Usage | None = None
     interrupted = False
     capped = False
@@ -206,10 +222,22 @@ def _run_turn(
     with make_provider(spec, transport=transport, cfg=cfg) as provider:
         while True:
             try:
-                for event in provider.stream(
-                    model, messages, system=system, max_tokens=max_tokens, structured=structured
-                ):
+                ask: dict[str, Any] = {"system": system, "max_tokens": max_tokens}
+                if structured is not None:
+                    # Plugins written before structured output existed do not accept the argument.
+                    ask["structured"] = structured
+                if level != "off":
+                    ask["reasoning"] = level
+                for event in provider.stream(model, messages, **ask):
+                    if event.thinking:
+                        if think_start is None:
+                            think_start = time.monotonic()
+                        thoughts.append(event.thinking)
+                        if on_thinking:
+                            on_thinking(event.thinking)
                     if event.text:
+                        if think_start is not None and think_end is None:
+                            think_end = time.monotonic()
                         parts.append(event.text)
                         if on_text:
                             on_text(event.text)
@@ -243,9 +271,19 @@ def _run_turn(
                 interrupted = True
             break
     text = "".join(parts)
+    thinking = "".join(thoughts)
+    thinking_seconds = 0.0
+    if think_start is not None:
+        thinking_seconds = (think_end or time.monotonic()) - think_start
     if capped or usage is None or usage.total == 0:
         guess = estimate_tokens(system) + sum(m.estimated_tokens() for m in messages)
-        usage = Usage(guess, estimate_tokens(text), estimated=True)
+        thought_tokens = estimate_tokens(thinking)
+        usage = Usage(
+            guess,
+            estimate_tokens(text) + thought_tokens,
+            estimated=True,
+            reasoning_tokens=thought_tokens,
+        )
     cost = catalog.cost(
         spec.id,
         model,
@@ -270,7 +308,16 @@ def _run_turn(
             reasoning_tokens=usage.reasoning_tokens,
         )
     return TurnResult(
-        spec, model, text, usage, cost, time.monotonic() - started, interrupted, capped
+        spec,
+        model,
+        text,
+        usage,
+        cost,
+        time.monotonic() - started,
+        interrupted,
+        capped,
+        thinking,
+        thinking_seconds,
     )
 
 

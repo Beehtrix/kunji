@@ -12,6 +12,8 @@ system_prompt = ""        # default system prompt
 max_tokens = 4096         # max tokens per answer
 project_file = true       # add KUNJI.md or AGENTS.md from the current repo to the system prompt
 history = true            # save chats on this computer (kunji history)
+reasoning = "off"         # how hard reasoning models think: "off", "low", "medium", "high" (/think changes it per chat)
+save_thinking = false     # keep the model's reasoning in saved chats
 keep_days = 0             # delete chats unused for this many days, when starting a chat or the menu (0 = off)
 encrypt = false           # encrypt newly saved chats (set it with: kunji config set chat.encrypt true)
 
@@ -126,6 +128,9 @@ Kunji needs to know how much a model costs to track your budgets and display liv
 3. **OpenRouter:** If the model isn't in the curated list, Kunji will fetch the public pricing data from OpenRouter's model list. This data is cached locally for 24 hours to avoid constant network requests.
 
 *Note: All prices in the config and catalog are represented in **USD per 1 million tokens**, regardless of the display currency you choose.*
+
+### Reasoning
+`chat.reasoning` is `off` (default), `low`, `medium` or `high`. For Anthropic models it turns on extended thinking with a budget of 2,048, 8,192 or 16,384 tokens (kunji raises `max_tokens` so the answer still fits, and sends no temperature). For OpenAI-compatible providers it sends `reasoning_effort`. Use it only with models that support reasoning. `/think <level>` changes it for one chat. The model's reasoning is shown while it thinks and with `/thoughts`, but is not saved in your chat history unless you run `kunji config set chat.save_thinking true`.
 
 ### Context window warning
 `kunji chat` warns once when a conversation reaches 75% of the model's context window, for example `! This chat is ~150k tokens; claude-sonnet-4-5's limit is ~200k. /new starts fresh.` It then suggests `/new` or a model with a bigger window. Kunji adds the last answer's real input and output token counts to an estimate for the messages added since. If the provider gave no token count, it estimates from the history. Window sizes come from OpenRouter's public model list, cached with the prices for 24 hours (no extra request). A size in `[context_limits]` overrides that list. When no size is known, for example a local model, there is no warning. `/new` resets the warning.
