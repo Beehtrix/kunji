@@ -61,6 +61,7 @@ export default defineConfig({
             { label: "Switch and pick models", slug: "guides/models" },
             { label: "Saved prompts", slug: "guides/saved-prompts" },
             { label: "Chat history", slug: "guides/chat-history" },
+            { label: "Undo and branch a chat", slug: "guides/undo-and-branch" },
             { label: "Attach files", slug: "guides/attach-files" },
             { label: "Project instructions", slug: "guides/project-instructions" },
             { label: "Compare models", slug: "guides/compare-models" },
@@ -73,6 +74,8 @@ export default defineConfig({
             { label: "Example config files", slug: "guides/example-configs" },
             { label: "Upgrade kunji", slug: "guides/upgrading" },
             { label: "Shell completion", slug: "guides/shell-completion" },
+            { label: "The settings form", slug: "guides/settings" },
+            { label: "Change the language", slug: "guides/language" },
           ],
         },
         {
