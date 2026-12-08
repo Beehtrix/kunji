@@ -15,6 +15,7 @@ All notable changes are listed here. The format follows
   from the configuration docs.
 
 ### Added
+<<<<<<< HEAD
 - **Provider plugins.** A separate package can add a provider by registering a `kunji.providers`
   entry point; `kunji.plugin_api` is the stable import surface for plugin authors
   (`API_VERSION = 1`). Plugins are off by default and nothing from one is imported until you
@@ -24,6 +25,13 @@ All notable changes are listed here. The format follows
   `pipx inject kunji <plugin>`; the standalone download can't load plugins. Docs:
   [docs/WRITING_PLUGINS.md](docs/WRITING_PLUGINS.md) and an example in
   `examples/kunji-provider-example/`.
+=======
+- **`kunji providers scan` finds local model servers.** It looks on this computer only
+  (`127.0.0.1`) for Ollama, LM Studio, llama.cpp, vLLM and Jan, shows how many models each one
+  has, and asks whether to save each as a provider (`--yes` saves them all). Nothing is probed
+  unless you run the command (first-run setup asks before it looks), and it ignores proxy
+  settings.
+>>>>>>> 1f6880c3e03ce2bba4e55137b7321d3485b13f92
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.

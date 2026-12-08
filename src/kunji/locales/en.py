@@ -96,4 +96,21 @@ MESSAGES: dict[str, str] = {
     "do.run.not_started": "Could not start {shell}: {error}",
     "do.run.signal": "Stopped by signal {signal} after {seconds}",
     "do.run.not_found": "{shell}: command not found.",
+
+    # `kunji providers scan`: local servers found on this computer
+    "scan.start": "Looking for local model servers on this computer\u2026",
+    "scan.none": "No local model servers found.",
+    "scan.none_hint": "Start Ollama, LM Studio, llama.cpp, vLLM or Jan, then run this again.",
+    "scan.state.saved": "already added as {id}",
+    "scan.state.new": "new",
+    "scan.col.server": "Server",
+    "scan.col.port": "Port",
+    "scan.col.models": "Models",
+    "scan.col.status": "Status",
+    "scan.title": "Local model servers",
+    "scan.save_hint": "Run `kunji providers scan --yes` to save these servers.",
+    "scan.ask": "Add {name}?",
+    "scan.saved": "{name} added.",
+    "scan.next": "Try `kunji use {id}:<model>`.",
+    "scan.first_run": "Look for local model servers (Ollama, LM Studio, llama.cpp, vLLM, Jan)?",
 }
