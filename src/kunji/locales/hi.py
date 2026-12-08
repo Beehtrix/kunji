@@ -61,4 +61,14 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "त्रुटि",
     "providers.status.unreachable": "पहुँच नहीं हुई",
+
+    "palette.kind.command": "कमांड",
+    "palette.kind.prompt": "प्रॉम्प्ट",
+    "palette.kind.model": "मॉडल",
+    "palette.kind.alias": "उपनाम",
+    "palette.kind.chat": "चैट",
+    "palette.desc.model": "इस मॉडल पर जाएँ",
+    "palette.desc.chat": "हाल की चैट, {model} ({id})",
+    "palette.empty": "कुछ नहीं मिला",
+    "palette.hint": "खोजने के लिए टाइप करें · ↑/↓ चुनें · enter चलाएँ या डालें · esc बंद करें",
 }
