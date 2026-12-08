@@ -245,7 +245,7 @@ def test_estimated_usage_counts_thinking_tokens(monkeypatch):
     events = [
         {
             "type": "content_block_delta",
-            "delta": {"type": "thinking_delta", "thinking": "t" * 400},
+            "delta": {"type": "thinking_delta", "thinking": "t" * 460},
         },
         {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "42"}},
         {"type": "message_stop"},

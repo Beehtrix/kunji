@@ -17,7 +17,7 @@ from kunji.providers import BUILTIN, Message
 
 runner = CliRunner()
 SPEC = BUILTIN["openai"]
-CHUNK = "x" * 40  # 10 estimated tokens
+CHUNK = "x" * 45  # 10 estimated tokens
 
 
 @pytest.fixture(autouse=True)
@@ -107,9 +107,13 @@ def test_input_estimate_over_the_limit_refuses_before_sending():
 def test_spent_so_far_counts_against_later_turns():
     cfg = _cfg()
     cap = RunCap(cfg, 0.05)
-    _turn(cfg, cap)
+    first = _turn(cfg, cap)
+    assert first.capped, "the first turn should have hit the cap"
+    assert cap.spent_usd > 0.04, "the first turn should have used most of the cap"
+    # A turn stops just short of the cap, so a second one is only refused when its own input no
+    # longer fits in what is left. A long input makes that difference unambiguous.
     with pytest.raises(CostCapError):
-        _turn(cfg, cap)
+        _turn(cfg, cap, text="x" * 8000)
 
 
 def test_limit_is_in_the_display_currency():
