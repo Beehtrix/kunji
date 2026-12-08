@@ -51,6 +51,11 @@ added = "2026-11-02T17:00:00+00:00"
 resource = "my-company-openai"       # https://<resource>.openai.azure.com
 # api_version = "2024-10-21"         # optional
 # base_url = "https://my-company-openai.openai.azure.com/openai/v1/"   # optional, overrides resource
+[providers.vertex]        # Google Vertex AI: no key, signs in with gcloud or a service account file
+project = "my-gcp-project"        # or GOOGLE_CLOUD_PROJECT, or the project_id in the service account file
+location = "us-central1"          # or GOOGLE_CLOUD_LOCATION; "global" is allowed
+# credentials = "/path/to/service-account.json"   # or GOOGLE_APPLICATION_CREDENTIALS; unset = gcloud
+default_model = "gemini-2.5-flash"
 
 [custom_providers.lmstudio]   # written by `kunji providers add`
 name = "LM Studio"
