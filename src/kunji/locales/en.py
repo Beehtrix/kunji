@@ -65,7 +65,6 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "error",
     "providers.status.unreachable": "unreachable",
-<<<<<<< HEAD
     # `kunji do`: plain English in, a shell command out
     "do.menu": "Do a task",
     "do.question": "Run, edit or cancel?",
@@ -114,7 +113,6 @@ MESSAGES: dict[str, str] = {
     "scan.saved": "{name} added.",
     "scan.next": "Try `kunji use {id}:<model>`.",
     "scan.first_run": "Look for local model servers (Ollama, LM Studio, llama.cpp, vLLM, Jan)?",
-=======
     # Azure OpenAI: resource name and base URL
     "azure.resource.prompt": "Azure OpenAI resource name",
     "azure.resource.missing": "That is not a valid Azure OpenAI resource name.",
@@ -125,5 +123,7 @@ MESSAGES: dict[str, str] = {
     "azure.base_url.insecure_hint": (
         "Use an https:// base URL so the api-key is never sent in cleartext"
     ),
->>>>>>> 9ba050d6
+    # Amazon Bedrock
+    "bedrock.stream.error": "stream error",
+    "bedrock.stream.damaged": "the response stream was damaged ({detail})",
 }

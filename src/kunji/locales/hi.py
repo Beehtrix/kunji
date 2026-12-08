@@ -61,7 +61,6 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "त्रुटि",
     "providers.status.unreachable": "पहुँच नहीं हुई",
-<<<<<<< HEAD
     # `kunji do`: सादी भाषा में लिखें, shell command मिलेगा
     "do.menu": "कोई काम करें",
     "do.question": "चलाएँ, बदलें या रद्द करें?",
@@ -108,7 +107,6 @@ MESSAGES: dict[str, str] = {
     "scan.saved": "{name} जोड़ा गया।",
     "scan.next": "`kunji use {id}:<model>` आज़माएँ।",
     "scan.first_run": "local model servers (Ollama, LM Studio, llama.cpp, vLLM, Jan) ढूँढें?",
-=======
     # Azure OpenAI: resource name and base URL
     "azure.resource.prompt": "Azure OpenAI resource का नाम",
     "azure.resource.missing": "यह मान्य Azure OpenAI resource नाम नहीं है।",
@@ -121,5 +119,7 @@ MESSAGES: dict[str, str] = {
     "azure.base_url.insecure_hint": (
         "https:// वाला base URL इस्तेमाल करें ताकि api-key सादे text में न जाए"
     ),
->>>>>>> 9ba050d6
+    # Amazon Bedrock
+    "bedrock.stream.error": "stream में गड़बड़ी",
+    "bedrock.stream.damaged": "जवाब की स्ट्रीम टूट गई ({detail})",
 }
