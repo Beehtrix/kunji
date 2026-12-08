@@ -157,6 +157,13 @@ All notable changes are listed here. The format follows
   `/changelog/feed.xml`. The site footer and docs sidebar now point to it, and `kunji upgrade`,
   the update notice and the end-of-chat message link to the page for the new version. This file
   is still the only source, and CI now checks that it is valid Keep a Changelog.
+- **Signed releases.** The release workflow now makes build provenance attestations for every
+  release file (binaries, sdist, wheel, installers and `SHA256SUMS.txt`), signs `SHA256SUMS.txt`
+  with cosign (keyless, `SHA256SUMS.txt.sigstore.json`) and publishes to PyPI with PEP 740
+  attestations. Check a download with `gh attestation verify kunji-linux-x64 --repo
+  testwithsuraj/kunji --signer-workflow testwithsuraj/kunji/.github/workflows/release.yml`; see
+  `SECURITY.md`. Also fixes a duplicate `needs` key that made
+  `release.yml` invalid.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
