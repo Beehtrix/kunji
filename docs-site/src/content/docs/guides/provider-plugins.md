@@ -10,6 +10,11 @@ the OpenAI chat-completions format: Cohere, AWS Bedrock, Azure OpenAI with its o
 company gateway. If the service is OpenAI-compatible, you do not need a plugin: use
 [`kunji providers add`](/docs/guides/custom-servers/).
 
+```bash
+uv tool install kunji --with kunji-provider-bedrock   # install a plugin next to kunji
+kunji config set plugins.allow '["bedrock"]'          # then allow it by entry point name
+```
+
 ## For users: install and allow a plugin
 
 Plugins are code from other people, running with your permissions and next to your API keys.

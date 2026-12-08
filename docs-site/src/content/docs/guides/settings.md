@@ -8,6 +8,10 @@ sidebar:
 Choose **Settings** in the [menu](/docs/getting-started/menu/) and kunji opens one screen with
 the common settings. No typing of commands.
 
+```bash
+kunji          # open the menu, then choose Settings
+```
+
 ## What is on the form
 
 | Field | Setting | Notes |
