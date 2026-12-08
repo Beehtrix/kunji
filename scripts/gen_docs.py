@@ -43,6 +43,11 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
             ("System prompt from a file", 'kunji ask --system-file persona.txt "hello"'),
             ("Send command output", 'npm test 2>&1 | kunji ask "Why does this fail?"'),
             ("Plain output for scripts", 'kunji ask --raw "Write a haiku about git" > poem.txt')],
+    "do": [("Describe a task, review the command, then run it",
+            'kunji do "find files over 100 MB"'),
+           ("Only show the command, never run it",
+            'kunji do --dry-run "untrack delete merged branches"'),
+           ("Write it for another shell", 'kunji do --shell pwsh "show listening ports"')],
     "compare": [("Compare two models", 'kunji compare "Explain recursion" '
                  "-m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile"),
                 ("Compare your configured models", 'kunji compare "Write a regex for emails"'),
@@ -85,6 +90,7 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
 DESCRIPTIONS = {
     "chat": "Chat with any AI model in your terminal using your own API key.",
     "ask": "Ask an AI model one question from the terminal, with pipes and file attachments.",
+    "do": "Describe a task in plain words; kunji shows the command, its risks, then runs it.",
     "compare": "Send one prompt to several AI models and compare speed, cost and answers.",
     "use": "Set the default AI model kunji uses.",
     "models": "List the models an AI provider offers, with prices.",
@@ -100,8 +106,8 @@ DESCRIPTIONS = {
     "version": "Show the kunji version and system details.",
 }
 
-ORDER = ["chat", "ask", "compare", "keys", "models", "use", "providers", "prompts", "history",
-         "usage", "budget", "config", "upgrade", "doctor", "version"]
+ORDER = ["chat", "ask", "do", "compare", "keys", "models", "use", "providers", "prompts",
+         "history", "usage", "budget", "config", "upgrade", "doctor", "version"]
 
 _MARKUP = re.compile(r"\[(?:/|dim|bold|italic|cyan|green|red)[^\]]*\]")
 

@@ -7,6 +7,11 @@ sidebar:
 
 Two chat commands let you change course without starting over.
 
+```text
+› /undo       take back your last question and its answer
+› /branch     keep this chat and continue in a copy of it
+```
+
 ## Take back a message with /undo
 
 ```
