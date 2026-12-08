@@ -65,4 +65,7 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "error",
     "providers.status.unreachable": "unreachable",
+    # Amazon Bedrock
+    "bedrock.stream.error": "stream error",
+    "bedrock.stream.damaged": "the response stream was damaged ({detail})",
 }

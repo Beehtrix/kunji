@@ -25,6 +25,14 @@ Ollama, which runs on your computer.
 | Hugging Face | `huggingface` | No | [Set up](/docs/providers/huggingface/) |
 | Perplexity | `perplexity` | No | [Set up](/docs/providers/perplexity/) |
 | Amazon Bedrock | `bedrock` | No | [Set up](/docs/providers/bedrock/) |
+| Moonshot AI (Kimi) | `moonshot` | No | [Set up](/docs/providers/moonshot/) |
+| Alibaba Qwen | `qwen` | No | [Set up](/docs/providers/qwen/) |
+| Z.ai (GLM) | `zai` | No | [Set up](/docs/providers/zai/) |
+| MiniMax | `minimax` | No | [Set up](/docs/providers/minimax/) |
+| Cohere | `cohere` | No | [Set up](/docs/providers/cohere/) |
+| NVIDIA NIM | `nvidia` | No | [Set up](/docs/providers/nvidia/) |
+| Nebius Token Factory | `nebius` | No | [Set up](/docs/providers/nebius/) |
+| Vercel AI Gateway | `vercel` | No | [Set up](/docs/providers/vercel/) |
 | Ollama (local) | `ollama` | Always free | [Set up](/docs/providers/ollama/) |
 
 Free tiers change over time; check each provider's site.

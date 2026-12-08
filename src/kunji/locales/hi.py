@@ -61,4 +61,7 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "त्रुटि",
     "providers.status.unreachable": "पहुँच नहीं हुई",
+    # Amazon Bedrock
+    "bedrock.stream.error": "stream में गड़बड़ी",
+    "bedrock.stream.damaged": "जवाब की स्ट्रीम टूट गई ({detail})",
 }

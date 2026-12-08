@@ -20,6 +20,7 @@ from kunji.providers.base import (
     ProviderError,
     ProviderSpec,
     StreamEvent,
+    ToolSpec,
     Usage,
     token_count,
 )
@@ -162,7 +163,9 @@ class BedrockProvider(Provider):
         messages: list[Message],
         system: str = "",
         max_tokens: int = 4096,
+        tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]:
+        # Bedrock's Converse toolConfig is not wired up yet; nothing passes tools today.
         body: dict[str, Any] = {
             "messages": [{"role": m.role, "content": self._content(m)} for m in messages],
             "inferenceConfig": {"maxTokens": max_tokens},
