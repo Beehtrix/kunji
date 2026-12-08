@@ -131,6 +131,14 @@ def _check_structure(releases: list[Release]) -> list[str]:
         for name, items in rel.groups.items():
             if not items:
                 problems.append(f"'### {name}' in {rel.version} has no bullets")
+            seen_bullets: set[str] = set()
+            for item in items:
+                key = " ".join(item.split())
+                if key in seen_bullets:
+                    problems.append(
+                        f"'### {name}' in {rel.version} lists the same bullet twice: {key[:50]}"
+                    )
+                seen_bullets.add(key)
     dates = [r.date for r in releases if r.date]
     if dates != sorted(dates, reverse=True):
         problems.append("release dates must not increase going down the file")

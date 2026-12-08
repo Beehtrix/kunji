@@ -18,11 +18,6 @@ All notable changes are listed here. The format follows
   Gatekeeper warning and the glibc 2.35 requirement of the Linux ARM64 download. A new check,
   `python scripts/check_settings_docs.py`, fails CI when a setting in the Settings form is missing
   from the configuration docs.
-- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
-  now shows, for each of them, how to start the server, the exact `kunji providers add` command
-  and how to check the connection, plus a table of the common errors (server not running, wrong
-  port, address without `/v1`, rejected or missing API key) and what to do about each. The
-  llama.cpp default port is `9931` in current builds, not `8080`.
 - **Clearer docs.** The sidebar is grouped as Start, Use kunji, Providers, Costs & safety,
   Reference and Help, with the how-to articles and extra guides in a "Guides & articles" group
   at the bottom. Every page now opens with a one-paragraph summary and a copyable example, and
@@ -30,26 +25,11 @@ All notable changes are listed here. The format follows
   text and code, one accent colour, no gradients, light or dark following your OS, and wide
   tables scroll on small screens. New: an [API keys](https://kunji.iamsuraj.me/docs/guides/keys/)
   page, and a section on model aliases in "Models & aliases".
-- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
-  now shows, for each of them, how to start the server, the exact `kunji providers add` command
-  and how to check the connection, plus a table of the common errors (server not running, wrong
-  port, address without `/v1`, rejected or missing API key) and what to do about each. The
-  llama.cpp default port is `9931` in current builds, not `8080`.
 - **Simpler website.** The landing page is now one screen: the pitch, install commands for
   macOS/Linux and Windows with a copy button, links to Docs and GitHub, a short terminal demo
   and three points (any provider, the cost of every answer, keys stay in your keychain). The
   footer has Docs, Changelog, GitHub, Privacy, Terms and the English/Hindi switch. The Features
   page is removed (the docs cover it), and the page now loads under 100 KB without fonts.
-- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
-  now shows, for each of them, how to start the server, the exact `kunji providers add` command
-  and how to check the connection, plus a table of the common errors (server not running, wrong
-  port, address without `/v1`, rejected or missing API key) and what to do about each. The
-  llama.cpp default port is `9931` in current builds, not `8080`.
-- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
-  now shows, for each of them, how to start the server, the exact `kunji providers add` command
-  and how to check the connection, plus a table of the common errors (server not running, wrong
-  port, address without `/v1`, rejected or missing API key) and what to do about each. The
-  llama.cpp default port is `9931` in current builds, not `8080`.
 
 ### Added
 - **Provider plugins.** A separate package can add a provider by registering a `kunji.providers`
