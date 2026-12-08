@@ -108,3 +108,50 @@ def test_long_line_delivered_one_byte_at_a_time_is_linear():
     assert list(iter_sse_data(response)) == ["x" * 200_000]
     # Rescanning the pending line on every chunk took minutes; linear takes well under a second.
     assert time.perf_counter() - start < 10
+
+
+# Tool-call streams: the parsed calls must not depend on how the bytes were chunked ----------
+
+from hypothesis import strategies as _st  # noqa: E402
+
+from kunji.providers import BUILTIN, make_provider  # noqa: E402
+
+_ARGS = _st.dictionaries(
+    _st.text("abcxyz", min_size=1, max_size=4), _st.text(max_size=8), max_size=3
+)
+
+
+@PROFILE
+@given(
+    _st.lists(_ARGS, min_size=1, max_size=3),
+    _st.lists(_st.integers(0, 10_000), max_size=20),
+    _st.integers(1, 6),
+)
+def test_tool_calls_any_chunking(all_args, cuts, piece):
+    import json
+
+    events = []
+    for i, args in enumerate(all_args):
+        text = json.dumps(args)
+        pieces = [text[k : k + piece] for k in range(0, len(text), piece)] or [""]
+        head = {"index": i, "id": f"c{i}", "function": {"name": "t", "arguments": ""}}
+        events.append({"choices": [{"delta": {"tool_calls": [head]}}]})
+        for part in pieces:
+            frag = {"index": i, "function": {"arguments": part}}
+            events.append({"choices": [{"delta": {"tool_calls": [frag]}}]})
+    events.append({"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+    data = "".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n"
+    chunks = split_at(data.encode(), cuts)
+
+    def handler(request):
+        return httpx.Response(200, stream=ByteStream(chunks))
+
+    from kunji.providers import Message
+
+    p = make_provider(
+        BUILTIN["openai"], api_key="sk-test-1234567890", transport=httpx.MockTransport(handler)
+    )
+    got = [e.tool_call for e in p.stream("m", [Message("user", "x")]) if e.tool_call]
+    assert [(c.id, c.arguments, c.error) for c in got] == [
+        (f"c{i}", a, None) for i, a in enumerate(all_args)
+    ]

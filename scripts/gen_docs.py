@@ -258,6 +258,8 @@ def gen_env_vars() -> None:
             rows.append([spec.name, " or ".join(f"`{n}`" for n in names)])
     other = [["`KUNJI_<ID>_API_KEY`", "Key for any provider, including custom ones, e.g. "
                                      "`KUNJI_LMSTUDIO_API_KEY`"],
+             ["`KUNJI_CHAT_KEY`", "Key for encrypted chats (base64, 32 bytes) where there is no "
+                                  "keychain. Wins over the keychain"],
              ["`KUNJI_HOME`", "Keep config, data and cache in one folder (handy for testing)"],
              ["`NO_COLOR`", "Turn off colours"]]
     body = [frontmatter("Environment variables", "Environment variables kunji reads, including "
