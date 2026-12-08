@@ -73,6 +73,12 @@ def isolated(tmp_path, monkeypatch):
 
     monkeypatch.setattr(catalog, "_real_fetch_json", catalog._fetch_json, raising=False)
     monkeypatch.setattr(catalog, "_fetch_json", _no_network)
+    # Even offline, that thread can still rewrite a cache file late, into whichever test is
+    # running then, and drop the context sizes it set. Don't start it at all.
+    from kunji import chat, compare
+
+    monkeypatch.setattr(chat, "refresh_in_background", lambda cfg: None)
+    monkeypatch.setattr(compare, "refresh_in_background", lambda cfg: None)
     # Every ChatSession starts a PyPI update check on a daemon thread. It reaches the network and
     # can print into whichever test is running when it finishes, so keep it off entirely.
     from kunji import checkin

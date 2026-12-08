@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from kunji import catalog, chat, checkin
+from kunji import catalog, checkin
 from kunji.catalog import Catalog
 from kunji.chat import ChatSession, fmt_tokens
 from kunji.config import Config, cache_dir
@@ -29,12 +29,9 @@ OPENROUTER_DATA = {
 
 
 @pytest.fixture(autouse=True)
-def _no_background_threads(monkeypatch):
-    # ChatSession starts a PyPI update check and a catalog refresh on background threads. A
-    # refresh left over from an earlier test can rewrite this test's cache file late and drop
-    # the context sizes these tests set, so keep both off.
+def _no_update_check(monkeypatch):
+    # ChatSession starts a PyPI update check in a background thread; keep it off the network.
     monkeypatch.setattr(checkin, "check_updates_in_background", lambda cfg: None)
-    monkeypatch.setattr(chat, "refresh_in_background", lambda cfg: None)
 
 
 def _write_openrouter(blob_extra, age=0):
