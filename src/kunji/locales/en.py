@@ -313,4 +313,18 @@ MESSAGES: dict[str, str] = {
     "plain.compare.start": "Asking {count} models. Each result is listed as it finishes.",
     "plain.lane.done": "{ref} finished in {elapsed}.",
     "plain.lane.failed": "{ref} failed: {reason}",
+
+    "code.line": "1 line",
+    "code.lines": "{count} lines",
+    "copy.latest": "Copied the latest assistant response",
+    "copy.code": "Copied code block [{index}] ({language})",
+    "copy.none": "No response to copy yet.",
+    "copy.failed": "Could not copy to the clipboard.",
+    "copy.no_code": "The latest response has no code blocks.",
+    "copy.bad_number": "There is no code block {index}.",
+    "copy.bad_number_hint": (
+        "The latest response has {count}. Use /copy code 1 to /copy code {count}."
+    ),
+    "copy.usage": "Unknown option: {arg}",
+    "copy.usage_hint": "Use /copy, /copy all, /copy code or /copy code <number>.",
 }
