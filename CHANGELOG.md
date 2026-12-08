@@ -240,6 +240,10 @@ All notable changes are listed here. The format follows
   llama.cpp default port is `9931` in current builds, not `8080`.
 
 ### Fixed
+- **`kunji do` no longer ships untranslated.** The shell-mode screens added in #209 used
+  `do.*` messages that were never added to `locales/en.py` or `locales/hi.py`, so
+  `python scripts/check_i18n.py` reported 29 missing keys and the i18n and shell tests failed
+  on `main`. English and Hindi text added for each.
 - API keys are now also hidden from error messages when a provider echoes them back
   URL-encoded or split over two lines. A new leak-canary test suite checks that keys never reach
   the terminal, files under `KUNJI_HOME`, or any host other than their own provider.
