@@ -32,6 +32,7 @@ Ollama, which runs on your computer.
 | NVIDIA NIM | `nvidia` | No | [Set up](/docs/providers/nvidia/) |
 | Nebius Token Factory | `nebius` | No | [Set up](/docs/providers/nebius/) |
 | Vercel AI Gateway | `vercel` | No | [Set up](/docs/providers/vercel/) |
+| Azure OpenAI | `azure` | No | [Set up](/docs/providers/azure/) |
 | Ollama (local) | `ollama` | Always free | [Set up](/docs/providers/ollama/) |
 
 Free tiers change over time; check each provider's site.

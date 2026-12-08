@@ -47,6 +47,8 @@ class OpenAICompatProvider(Provider):
             raise self._network_error(exc) from exc
         if response.status_code != 200:
             raise self._error_from_response(response)
+    def _chat_url(self, model: str) -> str:
+        return self._url("/chat/completions")
 
     def list_models(self) -> list[str]:
         try:
@@ -119,7 +121,9 @@ class OpenAICompatProvider(Provider):
             msgs += self._wire_messages(m)
         body: dict[str, Any] = {"model": model, "messages": msgs, "stream": True}
         # OpenAI's newer models require max_completion_tokens; others use max_tokens.
-        body["max_completion_tokens" if self.spec.id == "openai" else "max_tokens"] = max_tokens
+        body["max_completion_tokens" if self.spec.id in ("openai", "azure") else "max_tokens"] = (
+            max_tokens
+        )
         if include_usage:
             body["stream_options"] = {"include_usage": True}
         if tools:
@@ -149,7 +153,7 @@ class OpenAICompatProvider(Provider):
             body = self._body(model, messages, system, max_tokens, include_usage, tools)
             try:
                 with self.client.stream(
-                    "POST", self._url("/chat/completions"), json=body, headers=self._headers()
+                    "POST", self._chat_url(model), json=body, headers=self._headers()
                 ) as response:
                     if response.status_code == 400 and include_usage:
                         response.read()

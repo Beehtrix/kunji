@@ -32,7 +32,7 @@ You pay each provider directly. Kunji never sees your bill, your keys or your pr
 ## Why kunji
 
 - **One tool, every provider.** OpenAI, Anthropic, Google Gemini, Groq, OpenRouter,
-  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Cerebras, Fireworks AI, Hugging Face, Moonshot AI (Kimi), Alibaba Qwen, Z.ai (GLM), MiniMax, Cohere, NVIDIA NIM, Nebius Token Factory, Vercel AI Gateway, Ollama (local), plus any OpenAI-compatible
+  DeepSeek, Mistral, xAI, Together, DeepInfra, Perplexity, Cerebras, Fireworks AI, Hugging Face, Moonshot AI (Kimi), Alibaba Qwen, Z.ai (GLM), MiniMax, Cohere, NVIDIA NIM, Nebius Token Factory, Vercel AI Gateway, Azure OpenAI, Ollama (local), plus any OpenAI-compatible
   server.
 - **Switch models mid-conversation** with `/model` — the conversation carries over.
 - **Live cost meter.** Every reply shows tokens and cost. `/cost` and `kunji usage`
@@ -210,6 +210,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `nvidia` | NVIDIA NIM | `NVIDIA_API_KEY` |
 | `nebius` | Nebius Token Factory | `NEBIUS_API_KEY` |
 | `vercel` | Vercel AI Gateway | `AI_GATEWAY_API_KEY` |
+| `azure` | Azure OpenAI | `AZURE_OPENAI_API_KEY` |
 | `ollama` | Ollama (local) | none |
 
 Any OpenAI-compatible server (LM Studio, vLLM, LiteLLM proxy…):
