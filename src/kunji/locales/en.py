@@ -65,4 +65,8 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "error",
     "providers.status.unreachable": "unreachable",
+
+    "upgrade.whats_new": "What's new",
+    "upgrade.whats_new_in": "What's new in {version}: {url}",
+    "upgrade.whats_new_url": "What's new: {url}",
 }

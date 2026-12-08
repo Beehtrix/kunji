@@ -98,7 +98,9 @@ def test_inline_bold_spans_code_and_escapes_once():
 
 
 def test_site_check_also_catches_untracked_generated_files():
-    wf = (SCRIPTS.parent / ".github" / "workflows" / "changelog.yml").read_text(encoding="utf-8")
+    wf = (SCRIPTS.parent / ".github" / "workflows" / "changelog-page.yml").read_text(
+        encoding="utf-8"
+    )
     assert "git status --porcelain" in wf
 
 
