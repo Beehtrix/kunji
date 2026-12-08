@@ -61,4 +61,18 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "त्रुटि",
     "providers.status.unreachable": "पहुँच नहीं हुई",
+
+    "code.line": "1 पंक्ति",
+    "code.lines": "{count} पंक्तियाँ",
+    "copy.latest": "नवीनतम उत्तर कॉपी हो गया",
+    "copy.code": "कोड ब्लॉक [{index}] ({language}) कॉपी हो गया",
+    "copy.none": "अभी कॉपी करने के लिए कोई उत्तर नहीं है।",
+    "copy.failed": "क्लिपबोर्ड में कॉपी नहीं हो सका।",
+    "copy.no_code": "नवीनतम उत्तर में कोई कोड ब्लॉक नहीं है।",
+    "copy.bad_number": "कोड ब्लॉक {index} मौजूद नहीं है।",
+    "copy.bad_number_hint": (
+        "नवीनतम उत्तर में {count} हैं। /copy code 1 से /copy code {count} तक इस्तेमाल करें।"
+    ),
+    "copy.usage": "अज्ञात विकल्प: {arg}",
+    "copy.usage_hint": "/copy, /copy all, /copy code या /copy code <संख्या> इस्तेमाल करें।",
 }
