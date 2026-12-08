@@ -65,4 +65,19 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "error",
     "providers.status.unreachable": "unreachable",
+    # `kunji ask --json` / --json-schema
+    "ask.json.both": "Use either --json or --json-schema, not both.",
+    "ask.json.invalid": "{model} did not return a valid answer, even after one retry.",
+    "ask.json.no_schema": (
+        "{provider} cannot enforce a schema; it accepts a plain JSON object. Use --json instead."
+    ),
+    "ask.json.no_schema_hint": "Use --json for any JSON object, or pick another provider.",
+    "ask.json.unsupported": "{model} does not support structured JSON: {message}",
+    "ask.json.unsupported_hint": "Try --json, or pick a model that supports JSON output.",
+    "ask.json.anthropic_object": "Anthropic can only force a JSON object at the top level.",
+    "ask.json.anthropic_object_hint": "Use a schema whose top level is an object.",
+    "ask.json.schema_unreadable": "Could not read {path}: {error}",
+    "ask.json.schema_not_json": "{path} is not valid JSON: {error}",
+    "ask.json.schema_not_object": "{path} must contain a JSON object.",
+    "ask.json.schema_invalid": "{path} is not a valid JSON Schema: {error}",
 }

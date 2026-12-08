@@ -7,6 +7,7 @@ Mistral, xAI, Together, Ollama, LM Studio and custom servers.
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Iterator
 from typing import Any
 
@@ -19,8 +20,11 @@ from kunji.providers.base import (
     ProviderError,
     StreamEvent,
     StructuredOutput,
+    ToolCall,
+    ToolSpec,
     Usage,
     iter_sse_data,
+    parse_tool_arguments,
     token_count,
 )
 
@@ -67,6 +71,33 @@ class OpenAICompatProvider(Provider):
             parts.append({"type": "text", "text": text})
         return parts
 
+    @classmethod
+    def _wire_messages(cls, m: Message) -> list[dict[str, Any]]:
+        """One message in chat-completions format; each tool result is its own `tool` message."""
+        if m.results:
+            out: list[dict[str, Any]] = [
+                {"role": "tool", "tool_call_id": r.call_id, "content": r.content} for r in m.results
+            ]
+            if m.content or m.images:
+                out.append({"role": m.role, "content": cls._content(m)})
+            return out
+        if m.calls:
+            return [
+                {
+                    "role": "assistant",
+                    "content": m.content or None,
+                    "tool_calls": [
+                        {
+                            "id": c.id,
+                            "type": "function",
+                            "function": {"name": c.name, "arguments": json.dumps(c.arguments)},
+                        }
+                        for c in m.calls
+                    ],
+                }
+            ]
+        return [{"role": m.role, "content": cls._content(m)}]
+
     def _body(
         self,
         model: str,
@@ -75,9 +106,11 @@ class OpenAICompatProvider(Provider):
         max_tokens: int,
         include_usage: bool,
         structured: StructuredOutput | None = None,
+        tools: list[ToolSpec] | None = None,
     ) -> dict[str, Any]:
         msgs: list[dict[str, Any]] = [{"role": "system", "content": system}] if system else []
-        msgs += [{"role": m.role, "content": self._content(m)} for m in messages]
+        for m in messages:
+            msgs += self._wire_messages(m)
         body: dict[str, Any] = {"model": model, "messages": msgs, "stream": True}
         # OpenAI's newer models require max_completion_tokens; others use max_tokens.
         body["max_completion_tokens" if self.spec.id == "openai" else "max_tokens"] = max_tokens
@@ -91,6 +124,18 @@ class OpenAICompatProvider(Provider):
                 }
         if include_usage:
             body["stream_options"] = {"include_usage": True}
+        if tools:
+            body["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": t.name,
+                        "description": t.description,
+                        "parameters": t.schema,
+                    },
+                }
+                for t in tools
+            ]
         return body
 
     def stream(
@@ -100,6 +145,7 @@ class OpenAICompatProvider(Provider):
         system: str = "",
         max_tokens: int = 4096,
         structured: StructuredOutput | None = None,
+        tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]:
         if (
             structured is not None
@@ -112,7 +158,7 @@ class OpenAICompatProvider(Provider):
             )
         include_usage = True
         for _attempt in range(2):
-            body = self._body(model, messages, system, max_tokens, include_usage, structured)
+            body = self._body(model, messages, system, max_tokens, include_usage, structured, tools)
             try:
                 with self.client.stream(
                     "POST", self._url("/chat/completions"), json=body, headers=self._headers()
@@ -122,7 +168,13 @@ class OpenAICompatProvider(Provider):
                         if "stream_options" in response.text or "include_usage" in response.text:
                             include_usage = False  # provider does not support it; retry
                             continue
-                        raise self._structured_refusal(response, model, structured)
+                        raise (
+                            self._tools_rejected(response)
+                            if tools
+                            else self._structured_refusal(response, model, structured)
+                        )
+                    if response.status_code == 400 and tools:
+                        raise self._tools_rejected(response)
                     if response.status_code != 200:
                         raise self._structured_refusal(response, model, structured)
                     yield from self._parse(response)
@@ -149,7 +201,25 @@ class OpenAICompatProvider(Provider):
                 )
         return err
 
+    def _tools_rejected(self, response: httpx.Response) -> ProviderError:
+        """A 400 on a request that carried `tools`: say so, since retrying without them would
+        give a wrong answer."""
+        err = self._error_from_response(response)  # message is already redacted
+        err.hint = "This model or server doesn't support tools."
+        return err
+
+    @staticmethod
+    def _flush(pending: dict[int, dict[str, Any]]) -> Iterator[StreamEvent]:
+        for index in sorted(pending):
+            entry = pending[index]
+            arguments, error = parse_tool_arguments("".join(entry["parts"]))
+            call_id = entry["id"] or f"call_{uuid.uuid4().hex[:24]}"
+            yield StreamEvent(tool_call=ToolCall(call_id, entry["name"], arguments, error))
+        pending.clear()
+
     def _parse(self, response: httpx.Response) -> Iterator[StreamEvent]:
+        # Tool calls arrive as fragments keyed by `index`; buffer them until the step ends.
+        pending: dict[int, dict[str, Any]] = {}
         for data in iter_sse_data(response):
             if data == "[DONE]":
                 break
@@ -166,6 +236,22 @@ class OpenAICompatProvider(Provider):
                 text = delta.get("content")
                 if text:
                     yield StreamEvent(text=text)
+                for frag in delta.get("tool_calls") or []:
+                    if not isinstance(frag, dict):
+                        continue
+                    index = frag.get("index")
+                    index = index if isinstance(index, int) else len(pending)
+                    entry = pending.setdefault(index, {"id": "", "name": "", "parts": []})
+                    function = frag.get("function") or {}
+                    if frag.get("id"):
+                        entry["id"] = str(frag["id"])
+                    if function.get("name"):
+                        entry["name"] = str(function["name"])
+                    if function.get("arguments"):
+                        entry["parts"].append(str(function["arguments"]))
+                # Some compatible servers end with "stop" instead of "tool_calls".
+                if choice.get("finish_reason") and pending:
+                    yield from self._flush(pending)
             usage = obj.get("usage")
             if isinstance(usage, dict):
                 # prompt_tokens already includes cached tokens; completion_tokens already
@@ -185,3 +271,4 @@ class OpenAICompatProvider(Provider):
                         reasoning_tokens=token_count(completion_details.get("reasoning_tokens")),
                     )
                 )
+        yield from self._flush(pending)

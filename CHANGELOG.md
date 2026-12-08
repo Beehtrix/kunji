@@ -6,6 +6,14 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Docs refresh.** The README, `ROADMAP.md`, `docs/COMMANDS.md` and `docs/CONFIG.md` now match
+  the current commands and settings. The docs site has new guides for undo and branch, the
+  settings form and the language setting, and the install page covers Homebrew, the macOS
+  Gatekeeper warning and the glibc 2.35 requirement of the Linux ARM64 download. A new check,
+  `python scripts/check_settings_docs.py`, fails CI when a setting in the Settings form is missing
+  from the configuration docs.
+
 ### Added
 - **`kunji ask --json-schema schema.json` and `--json`.** Get a JSON answer for scripts: only the
   JSON is printed, so it pipes into `jq`. The schema is sent the way each provider expects
@@ -13,10 +21,35 @@ All notable changes are listed here. The format follows
   Anthropic) and the answer is checked locally. An invalid answer is sent back once with the
   error, then kunji exits 4. `--json` accepts any JSON object. Providers or models that cannot
   do structured output give a clear error. Adds the `jsonschema` dependency.
+- **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
+  definitions and tool results and stream back complete tool calls. Nothing uses it yet and
+  requests without tools are unchanged. Part of #61.
 - **Project instructions.** `kunji chat` and `kunji ask` add a `KUNJI.md` (or `AGENTS.md`) from the
   current folder or a parent, up to the git root, to the system prompt (32 KB at most). The chat
   header shows `using KUNJI.md (1.2k tokens)` and `/context` prints what was loaded. Turn it off
   with `--no-project` or `chat.project_file = false`.
+- **Shell mode: `kunji do "…"`.** Describe what you want ("find files over 100 MB in my home
+  folder") and kunji asks your model for one command for your shell and OS. You see the command,
+  what it does and a risk label (read-only, changes files, needs admin, network, destructive),
+  then choose Run, Edit or Cancel. The default is Cancel, and nothing runs until you pick Run:
+  there is no `--yes` and no setting that skips the question. Kunji also checks the command
+  itself, so a model that calls `rm -rf ~` "read-only" still shows as destructive. Dangerous
+  commands ask you to type `run` as a second step. The command's output appears live and kunji
+  exits with its exit code. `--dry-run` shows the command without offering to run it, `--shell`
+  picks the shell, and the menu has a "Run a command from a description" entry. Your API keys
+  are removed from the environment the command sees. A command with control characters, zero-width characters (joiners used in Indic text and emoji are allowed) or
+  hidden text direction marks is refused, and a command kunji does not recognise is shown as
+  "not recognised" instead of read-only. See [docs/shell-mode.md](docs/shell-mode.md).
+- **Optional encryption of saved chats.** `kunji config set chat.encrypt true` saves new chats
+  encrypted (AES-256-GCM) with a random key kept in your OS keychain, so someone who copies your
+  data folder can't read them. It is off by default. Where there is no keychain, set
+  `KUNJI_CHAT_KEY`. `kunji history encrypt` and `kunji history decrypt` convert the chats you
+  already have, safely and in either direction. `kunji history key export`, `import` and `delete`
+  back up and restore the key: without it encrypted chats can't be opened, and `kunji history`
+  tells you how many are waiting instead of hiding them. Titles, prompts and answers are
+  protected; the chat id, last-used time and size are not, and `history export`, input history
+  (↑) and old plain copies stay plain. Search keeps working, but while encryption is on it reads
+  each chat instead of using the search index, which is deleted when you turn encryption on.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
@@ -144,6 +177,14 @@ All notable changes are listed here. The format follows
   `kunji chat -m fireworks:accounts/fireworks/models/glm-5p3-flash`. Prices for Fireworks models are
   not taken from OpenRouter's list, so costs show as unknown until you set them under
   `[pricing."fireworks:<model>"]`.
+- **Eight more providers.** Add each with `kunji keys add <id>`, or set its key variable, and list
+  its models with `kunji models <id>`. All use OpenAI-compatible APIs:
+  `moonshot` (Moonshot AI Kimi, `MOONSHOT_API_KEY`), `qwen` (Alibaba Qwen through DashScope's
+  international endpoint, `DASHSCOPE_API_KEY`), `zai` (Z.ai GLM, `ZAI_API_KEY`), `minimax`
+  (`MINIMAX_API_KEY`), `cohere` (`COHERE_API_KEY`), `nvidia` (NVIDIA NIM at build.nvidia.com,
+  `NVIDIA_API_KEY`), `nebius` (Nebius Token Factory, `NEBIUS_API_KEY`) and `vercel` (Vercel AI
+  Gateway, `AI_GATEWAY_API_KEY`). Prices for these models are not taken from OpenRouter's list, so
+  costs show as unknown until you set them under `[pricing."<id>:<model>"]`.
 - **Hugging Face provider.** Add it with `kunji keys add huggingface` (key from `HF_TOKEN` or a
   token from huggingface.co/settings/tokens; a read token is enough). It uses Hugging Face
   Inference Providers' OpenAI-compatible router (`https://router.huggingface.co/v1`), and
@@ -197,7 +238,17 @@ All notable changes are listed here. The format follows
   in your display currency, estimated) so you can open it in Excel or LibreOffice.
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
+### Changed
+- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
+  now shows, for each of them, how to start the server, the exact `kunji providers add` command
+  and how to check the connection, plus a table of the common errors (server not running, wrong
+  port, address without `/v1`, rejected or missing API key) and what to do about each. The
+  llama.cpp default port is `9931` in current builds, not `8080`.
+
 ### Fixed
+- API keys are now also hidden from error messages when a provider echoes them back
+  URL-encoded or split over two lines. A new leak-canary test suite checks that keys never reach
+  the terminal, files under `KUNJI_HOME`, or any host other than their own provider.
 - `/edit` no longer loses or blocks edits. Stopping the resent message before any answer arrives
   now brings back your previous question and answer (they were left in the saved chat while the
   edited question stayed on screen), and the edit is kept for `/edit`. A problem creating the

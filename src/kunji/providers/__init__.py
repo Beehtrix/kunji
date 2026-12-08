@@ -6,6 +6,9 @@ from kunji.providers.base import (
     ProviderSpec,
     StreamEvent,
     StructuredOutput,
+    ToolCall,
+    ToolResult,
+    ToolSpec,
     Usage,
 )
 from kunji.providers.registry import (
@@ -28,6 +31,9 @@ __all__ = [
     "ProviderSpec",
     "StreamEvent",
     "StructuredOutput",
+    "ToolCall",
+    "ToolResult",
+    "ToolSpec",
     "Usage",
     "all_specs",
     "get_spec",

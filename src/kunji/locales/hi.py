@@ -61,4 +61,19 @@ MESSAGES: dict[str, str] = {
     "providers.status.timeout": "timeout",
     "providers.status.http_error": "त्रुटि",
     "providers.status.unreachable": "पहुँच नहीं हुई",
+    # `kunji ask --json` / --json-schema
+    "ask.json.both": "--json और --json-schema दोनों साथ नहीं चलेंगे।",
+    "ask.json.invalid": "{model} ने एक बार दोबारा पूछने पर भी सही जवाब नहीं दिया।",
+    "ask.json.no_schema": (
+        "{provider} schema लागू नहीं कर सकता; वह सादा JSON object लेता है। --json इस्तेमाल करें।"
+    ),
+    "ask.json.no_schema_hint": "किसी भी JSON object के लिए --json चुनें, या दूसरा provider चुनें।",
+    "ask.json.unsupported": "{model} structured JSON नहीं देता: {message}",
+    "ask.json.unsupported_hint": "--json आज़माएँ, या ऐसा model चुनें जो JSON देता हो।",
+    "ask.json.anthropic_object": "Anthropic सिर्फ़ ऊपरी level पर JSON object बना सकता है।",
+    "ask.json.anthropic_object_hint": "ऐसा schema दें जिसका ऊपरी level object हो।",
+    "ask.json.schema_unreadable": "{path} पढ़ा नहीं जा सका: {error}",
+    "ask.json.schema_not_json": "{path} में सही JSON नहीं है: {error}",
+    "ask.json.schema_not_object": "{path} में JSON object होना चाहिए।",
+    "ask.json.schema_invalid": "{path} सही JSON Schema नहीं है: {error}",
 }
