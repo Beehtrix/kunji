@@ -16,6 +16,7 @@ import tomli_w
 from platformdirs import user_cache_path, user_config_path, user_data_path
 
 from kunji.constants import APP_NAME
+from kunji.i18n import t
 from kunji.network import validate_proxy
 
 DEFAULTS: dict[str, Any] = {
@@ -26,7 +27,10 @@ DEFAULTS: dict[str, Any] = {
         "max_tokens": 4096,
         "history": True,
         "keep_days": 0,
+        "reasoning": "off",
+        "save_thinking": False,
         "project_file": True,
+        "encrypt": False,
     },
     "display": {
         "currency": "USD",
@@ -35,13 +39,18 @@ DEFAULTS: dict[str, Any] = {
         "theme": "dark",
         "language": "en",
         "motion": True,
+        "plain": False,
     },
+    "do": {"shell": "", "share_cwd": True},
     "budget": {"daily": {}},
+    "keys": {"backend": "keychain"},
     "updates": {"check": True},
+    "security": {"secret_scan": True},
     "network": {"catalog": True, "max_retry_wait": 10, "timeout": 180, "connect_timeout": 10},
     "cloud": {"url": "", "checkin": True},
     "providers": {},
     "custom_providers": {},
+    "plugins": {"enabled": True, "allow": []},
     "pricing": {},
     "context_limits": {},
     "aliases": {},
@@ -176,8 +185,29 @@ def validate_setting(key: str, value: Any) -> None:
             f"chat.keep_days must be a whole number of days, 0 or more (got {value!r}). "
             "Use 0 to turn automatic pruning off."
         )
+    if key == "chat.reasoning" and value not in ("off", "low", "medium", "high"):
+        raise ConfigError(
+            f'chat.reasoning must be "off", "low", "medium" or "high" (got {value!r}).'
+        )
+    if key == "chat.save_thinking" and not isinstance(value, bool):
+        raise ConfigError(f"chat.save_thinking must be true or false (got {value!r}).")
+    if key == "chat.encrypt" and not isinstance(value, bool):
+        raise ConfigError(f"chat.encrypt must be true or false (got {value!r}).")
     if key == "display.motion" and not isinstance(value, bool):
         raise ConfigError(f"display.motion must be true or false (got {value!r}).")
+    if key == "plugins.enabled" and not isinstance(value, bool):
+        raise ConfigError(f"plugins.enabled must be true or false (got {value!r}).")
+    if key == "plugins.allow" and not (
+        isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value)
+    ):
+        raise ConfigError(
+            f"plugins.allow must be a list of plugin names (got {value!r}), "
+            """e.g. kunji config set plugins.allow '["bedrock"]'."""
+        )
+    if key == "security.secret_scan" and not isinstance(value, bool):
+        raise ConfigError(f"security.secret_scan must be true or false (got {value!r}).")
+    if key == "display.plain" and not isinstance(value, bool):
+        raise ConfigError(f"display.plain must be true or false (got {value!r}).")
     if key in TIMEOUT_KEYS and _positive_seconds(value) is None:
         raise ConfigError(
             f"{key} must be a positive number of seconds, at most {MAX_TIMEOUT_SECONDS:g} "
@@ -185,6 +215,8 @@ def validate_setting(key: str, value: Any) -> None:
         )
     if key == "display.theme" and value not in ("dark", "light", "auto"):
         raise ConfigError(f'display.theme must be "dark", "light" or "auto" (got {value!r}).')
+    if key == "keys.backend" and value not in ("keychain", "file"):
+        raise ConfigError(t("keys.backend.invalid", value=repr(value)))
     if key == "display.language" and (not isinstance(value, str) or value not in ("en", "hi")):
         raise ConfigError(f'display.language must be "en" or "hi" (got {value!r}).')
     if key == "network.proxy" and value != "":
@@ -212,6 +244,38 @@ def validate_setting(key: str, value: Any) -> None:
             raise ConfigError(
                 f"{key} must end in a price field: {', '.join(sorted(PRICE_FIELDS))} "
                 "(e.g. pricing.openai:gpt-4.1.input)."
+            )
+
+
+MAX_TOOL_STEPS = 25
+BUILTIN_TOOL_NAMES = ("read_file", "list_dir")
+
+
+def _validate_tools_setting(key: str, value: Any) -> None:
+    name = key[len("tools.") :]
+    if name == "enabled" and not isinstance(value, bool):
+        raise ConfigError(f"tools.enabled must be true or false (got {value!r}).")
+    if name == "max_steps" and (
+        isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_TOOL_STEPS
+    ):
+        raise ConfigError(
+            f"tools.max_steps must be a whole number from 1 to {MAX_TOOL_STEPS} (got {value!r})."
+        )
+    is_list = name in ("roots", "allow_paths", "builtin")
+    if is_list and (
+        not isinstance(value, list) or not all(isinstance(v, str) and v for v in value)
+    ):
+        raise ConfigError(
+            f'tools.{name} must be a list of text values, e.g. ["."] (got {value!r}).'
+        )
+    if name == "roots" and not value:
+        raise ConfigError('tools.roots needs at least one folder, e.g. ["."].')
+    if name == "builtin":
+        unknown = [v for v in value if v not in BUILTIN_TOOL_NAMES]
+        if unknown:
+            raise ConfigError(
+                f"tools.builtin: unknown tool {unknown[0]!r}. Choose from "
+                f"{', '.join(BUILTIN_TOOL_NAMES)}."
             )
 
 

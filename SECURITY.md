@@ -12,9 +12,62 @@ Include what you found, how to reproduce it, and the impact you expect. You'll g
 acknowledgement within 3 days and a status update within 7 days. Please give us a reasonable
 time to release a fix before disclosing publicly; we're happy to credit you.
 
+## Verifying a release
+
+Every file on a [GitHub release](https://github.com/testwithsuraj/kunji/releases) (the
+single-file binaries, the sdist and wheel, the installers and `SHA256SUMS.txt`) has a signed
+build provenance attestation made by the release workflow. `SHA256SUMS.txt` alone only catches
+a corrupted download, because it comes from the same place as the file. An attestation proves the
+file was built by the `release.yml` workflow of this repository.
+
+With the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify kunji-linux-x64 --repo testwithsuraj/kunji \
+  --signer-workflow testwithsuraj/kunji/.github/workflows/release.yml
+```
+
+The same provenance is attached to the release as `kunji-X.Y.Z.intoto.jsonl`, so you can
+check it without asking the GitHub API for it:
+
+```bash
+gh attestation verify kunji-linux-x64 --bundle kunji-X.Y.Z.intoto.jsonl \
+  --repo testwithsuraj/kunji \
+  --signer-workflow testwithsuraj/kunji/.github/workflows/release.yml
+```
+
+`SHA256SUMS.txt` is also signed with [cosign](https://github.com/sigstore/cosign) (keyless).
+Download `SHA256SUMS.txt` and `SHA256SUMS.txt.sigstore.json`, then run:
+
+```bash
+cosign verify-blob SHA256SUMS.txt --bundle SHA256SUMS.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/testwithsuraj/kunji/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing
+```
+
+Releases on PyPI are published with Trusted Publishing and
+[PEP 740](https://peps.python.org/pep-0740/) attestations; the attestation is shown on each
+file's page on pypi.org. The `install.sh` and `install.ps1` installers install from PyPI and do
+not check attestations themselves, so they never need `gh` or `cosign`.
+
 ## Supported versions
 
 Only the latest minor release receives security fixes.
+
+## Dependency updates and rebuilds
+
+The release binaries bundle their dependencies, so a fixed dependency only reaches binary users
+in a new release. CI runs `pip-audit` on every change and fails on known vulnerabilities that
+have a fixed version, and Dependabot proposes dependency updates weekly. When a vulnerability
+in a bundled dependency has a fix, we publish a patch release with rebuilt binaries within 7
+days (within 3 days if it is critical or reachable from kunji's code). Each release includes
+a CycloneDX SBOM (`kunji-<version>.cdx.json`) listing kunji's runtime dependencies as resolved
+on Linux x64; binaries for other platforms resolve their own dependencies, so versions or
+platform-specific packages can differ. Installs from PyPI pick up fixes with
+`pip install --upgrade --upgrade-strategy eager kunji`, because a plain `--upgrade` keeps an
+installed dependency that still satisfies kunji's requirements. The fixed version must be
+allowed by those requirements.
 
 ## Scope
 
@@ -30,10 +83,23 @@ In scope:
 Out of scope: vulnerabilities in AI providers themselves, and issues that require an attacker
 who already controls your user account.
 
+## Encrypted chats
+
+`chat.encrypt` (off by default) saves chats as AES-256-GCM files under a random key in the OS
+keychain (or `KUNJI_CHAT_KEY`). It protects chats against someone reading or copying the data
+folder. It does not protect against malware running as you or a session where your keychain is
+unlocked. The chat id, last-used time and size stay visible, input history and exports are
+plain text, and old plain copies can remain in free disk space or backups. Lose the key and the
+chats are gone; kunji never deletes a chat it can't open. Details: [docs/PRIVACY.md](docs/PRIVACY.md).
+
 ## How kunji protects your keys
 
 - Stored with [`keyring`](https://pypi.org/project/keyring/) in the OS credential store;
   environment variables are supported for CI.
+- Optionally (`keys.backend = "file"`, for systems without a keychain), keys are kept in
+  `data/keys.enc`: scrypt-derived AES-256-GCM, mode `0600`, atomic writes, passphrase never
+  stored. It protects a copied file, not a compromised user account. Details and limits are in
+  [docs/PRIVACY.md](docs/PRIVACY.md#encrypted-key-file).
 - Never written to `config.toml`; error messages are scrubbed with `keystore.redact()`.
 - Tracebacks never print local variables (Typer pretty exceptions are disabled).
 - Keys are only sent over HTTPS to their own provider (plain HTTP is allowed only for local

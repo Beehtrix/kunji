@@ -12,8 +12,8 @@ from datetime import datetime
 from pathlib import Path
 
 import pyperclip
+import questionary
 from rich.cells import cell_len
-from rich.live import Live
 from rich.text import Text
 
 from kunji import (
@@ -23,6 +23,7 @@ from kunji import (
     history,
     history_index,
     prompts,
+    secret_scan,
     upgrade,
     usage,
 )
@@ -30,7 +31,8 @@ from kunji import project as project_files
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
-from kunji.engine import TurnResult, fallback_chain, stream_turn
+from kunji.engine import RunCap, TurnResult, fallback_chain, stream_turn
+from kunji.errors import budget_card, show_provider_error
 from kunji.i18n import t
 from kunji.providers import (
     ImagePart,
@@ -40,7 +42,7 @@ from kunji.providers import (
     make_provider,
     resolve_ref,
 )
-from kunji.providers.base import IMAGE_TOKEN_ESTIMATE, estimate_tokens
+from kunji.providers.base import IMAGE_TOKEN_ESTIMATE, REASONING_LEVELS, estimate_tokens
 from kunji.providers.registry import all_specs, key_for
 from kunji.ui import (
     Capped,
@@ -50,18 +52,47 @@ from kunji.ui import (
     StreamView,
     Strip,
     answer,
+    code_blocks,
     error,
     get_console,
+    get_err_console,
     hint,
     keys_line,
     status_text,
+    stream_live,
     success,
+    thought_summary,
     warn,
 )
-from kunji.ui.input import PROMPT_MESSAGE, SLASH_COMMANDS, chat_prompt
+from kunji.ui.input import (
+    PROMPT_MESSAGE,
+    SLASH_COMMANDS,
+    PaletteRequested,
+    chat_prompt,
+    pick,
+)
+from kunji.ui.palette import collect_items, open_palette
+
+
+def budget_allows(cfg: Config, spec: ProviderSpec, warned: set[str]) -> bool:
+    """False (after saying why) when today's budget for `spec` is used up. Warns once per scope
+    at 80%; `warned` remembers the scopes already warned about."""
+    status = usage.check_budget(cfg, spec.id)
+    limit = fmt_money(cfg, None, display_amount=status.limit)
+    spent = fmt_money(cfg, None, display_amount=status.spent)
+    scope = "all providers" if status.scope == "all" else spec.name
+    if status.state == "block":
+        get_err_console().print(budget_card(scope, spent, limit, status.scope))
+        return False
+    if status.state == "warn" and status.scope not in warned:
+        warned.add(status.scope)
+        warn(f"80% of today's budget used for {scope}: {spent} / {limit}")
+    return True
 
 
 def meta_line(result: TurnResult, cfg: Config) -> Text:
+    if isinstance(result, AgentResult) and result.steps > 1:
+        return chat_tools.meta_line(result, cfg)
     approx = "~" if result.usage.estimated else ""
     parts = [
         result.model,
@@ -70,6 +101,10 @@ def meta_line(result: TurnResult, cfg: Config) -> Text:
         fmt_money(cfg, result.cost_usd),
         f"{result.elapsed:.1f}s",
     ]
+    if result.usage.cached_tokens > 0 and not result.usage.estimated:
+        parts[1] += " " + t("chat.meta.cached", count=f"{result.usage.cached_tokens:,}")
+    if result.saved_usd:
+        parts.insert(2, t("chat.meta.saved", amount=fmt_money(cfg, result.saved_usd)))
     if result.interrupted:
         parts.append("stopped")
     return Text("  " + " · ".join(parts), style="k.dim")
@@ -100,6 +135,11 @@ def saved_images(saved: dict) -> list[ImagePart]:
     if not isinstance(refs, list):
         return []
     return [part for part in map(ImagePart.from_ref, refs) if part is not None]
+
+
+def thinking_tokens(result: TurnResult) -> int:
+    """Tokens spent on reasoning: the provider's count, else a guess from the text received."""
+    return result.usage.reasoning_tokens or estimate_tokens(result.thinking)
 
 
 def fmt_tokens(count: int) -> str:
@@ -224,6 +264,10 @@ def _budget_percent(status: usage.BudgetStatus) -> tuple[str, str]:
     return cls, f"{percent}%"
 
 
+def questionary_choice(title: str, value: str) -> questionary.Choice:
+    return questionary.Choice(title, value=value)
+
+
 CONTEXT_WARN_PERCENT = 75
 CONTEXT_ERROR_AT = 90  # percent
 CONTEXT_METER_FULL_WIDTH = 60  # narrower terminals show only the percentage
@@ -256,9 +300,12 @@ class ChatSession:
         resume: history.ChatRecord | None = None,
         from_menu: bool = False,
         no_history: bool = False,
+        cap: RunCap | None = None,
+        system_source: str | None = None,
         project: project_files.Project | None = None,
     ):
         self.cfg = cfg
+        self.cap = cap
         self.project = project
         self.from_menu = from_menu
         self.console = get_console()
@@ -266,16 +313,23 @@ class ChatSession:
         if system is None:
             system = resume.system if resume else str(cfg.get("chat.system_prompt") or "")
         self.system = system
+        self.system_source = system_source if system else None
         self.record = resume
         self.resumed = resume is not None
-        self.messages: list[Message] = [
-            Message(m["role"], m["content"], m.get("meta"), saved_images(m))
-            for m in (resume.messages if resume else [])
-            if m.get("role") in ("user", "assistant") and (m.get("content") or m.get("images"))
-        ]
+        self.messages: list[Message] = chat_tools.repair(
+            [
+                msg
+                for m in (resume.messages if resume else [])
+                if (msg := chat_tools.load_message(m, saved_images(m)))
+            ]
+        )
+        self.tool_session = (
+            chat_tools.start(cfg) if tools or cfg.get("tools.enabled") is True else None
+        )
         self.pending: list[attachments.Attachment] = []
         self.no_history = no_history
         self.save_history = not no_history and bool(cfg.get("chat.history", True))
+        self.reasoning = str(cfg.get("chat.reasoning", "off"))  # /think changes it for this chat
         self.session_cost = 0.0
         self.unpriced = 0
         self.turns = 0
@@ -329,6 +383,8 @@ class ChatSession:
             pics = len(attachments.images_of(self.pending))
             if pics:
                 files += f" ({pics} image{'' if pics == 1 else 's'})"
+        if tools_text := chat_tools.toolbar_text(self):
+            files = f"{files}  {tools_text}" if files else tools_text
         if width is None:
             width = shutil.get_terminal_size().columns
         help_part = [(TOOLBAR_CLASS, "/help")]
@@ -380,7 +436,9 @@ class ChatSession:
             ("Model", self.model, 0),
             (
                 "Key",
-                "local"
+                t("vertex.login")
+                if self.spec.kind == "vertex"
+                else "local"
                 if not self.spec.needs_key
                 else ("keychain" if source == "keychain" else source.replace("env:", "")),
                 4,
@@ -444,6 +502,12 @@ class ChatSession:
         )
         self.console.print()
 
+    def _scrub_input(self, text: str) -> str:
+        """Typed input as it may be written to history.txt: secrets replaced."""
+        if not secret_scan.enabled(self.cfg):
+            return text
+        return secret_scan.redact_text(text, secret_scan.known_keys(self.cfg))
+
     # Main loop -----------------------------------------------------------------
     def run(self) -> None:
         self.header()
@@ -454,14 +518,29 @@ class ChatSession:
             lambda: configured_refs(self.cfg),
             self.toolbar,
             prompt_names=lambda: list(prompts.all_prompts()),
+            scrub=self._scrub_input,
         )
+        draft = ""
         while True:
+            if self.cap is not None and self.cap.hit:
+                break  # the run's --max-cost was reached: end the chat, the command exits 3
             try:
-                text = session.prompt(PROMPT_MESSAGE)
+                text = session.prompt(PROMPT_MESSAGE, default=draft)
             except KeyboardInterrupt:
+                draft = ""
                 continue
             except EOFError:
                 break
+            except PaletteRequested as asked:
+                chosen = open_palette(self.palette_items())
+                if chosen is None:
+                    draft = asked.text
+                    continue
+                if not chosen.run:
+                    draft = chosen.text
+                    continue
+                text = chosen.text
+            draft = ""
             text = text.strip()
             if not text:
                 continue
@@ -475,6 +554,21 @@ class ChatSession:
             self.send(text.removeprefix("@") if text.startswith("@@") else text)
         self.goodbye()
 
+    def palette_items(self):
+        aliases = self.cfg.get("aliases")
+        alias_map = (
+            {k: str(v) for k, v in aliases.items() if isinstance(k, str)}
+            if isinstance(aliases, dict)
+            else {}
+        )
+        return collect_items(
+            SLASH_COMMANDS,
+            {name: p.description for name, p in prompts.all_prompts().items()},
+            configured_refs(self.cfg),
+            alias_map,
+            [(r.id, r.title, r.model) for r in history.recent(8)],
+        )
+
     def goodbye(self) -> None:
         spent = fmt_money(self.cfg, self.session_cost)
         replies = f"{self.turns} repl{'y' if self.turns == 1 else 'ies'}"
@@ -487,23 +581,11 @@ class ChatSession:
         latest = upgrade.available(self.cfg)
         if latest:
             hint(f"  kunji {latest} is available — upgrade: kunji upgrade")
+            hint("  " + t("upgrade.whats_new_url", url=upgrade.changelog_url(latest)))
 
     # Sending -------------------------------------------------------------------
     def budget_allows(self, spec: ProviderSpec) -> bool:
-        status = usage.check_budget(self.cfg, spec.id)
-        limit = fmt_money(self.cfg, None, display_amount=status.limit)
-        spent = fmt_money(self.cfg, None, display_amount=status.spent)
-        scope = "all providers" if status.scope == "all" else spec.name
-        if status.state == "block":
-            error(
-                f"Daily budget reached for {scope}: {spent} / {limit}",
-                f"Raise it with: kunji budget set {status.scope} <amount>",
-            )
-            return False
-        if status.state == "warn" and status.scope not in self.warned_budget:
-            self.warned_budget.add(status.scope)
-            warn(f"80% of today's budget used for {scope}: {spent} / {limit}")
-        return True
+        return budget_allows(self.cfg, spec, self.warned_budget)
 
     def conversation_tokens(self, ref: str | None = None) -> int:
         """Tokens the next request will send: the last answer's real count plus what came after.
@@ -576,6 +658,12 @@ class ChatSession:
         if not self.budget_allows(spec):
             return False
         attached = list(self.pending)
+        if not already_added and secret_scan.enabled(self.cfg):
+            checked = self.check_secrets(text, attached)
+            if checked is None:
+                hint("  " + t("secrets.cancelled"))
+                return False
+            text, attached = checked
         if not already_added:
             pics = [*(images or []), *attachments.images_of(attached)]
             try:
@@ -600,24 +688,38 @@ class ChatSession:
         if self.record is None and self.save_history:
             self.record = history.new_record(self.ref, self.system)
             names = ", ".join(a.path.name for a in attached)
-            self.record.title = history.make_title(
-                title or (text if text.strip() else f"Files: {names}")
-            )
+            shown = title or (text if text.strip() else f"Files: {names}")
+            if secret_scan.enabled(self.cfg):
+                shown = secret_scan.redact_text(shown, secret_scan.known_keys(self.cfg))
+            self.record.title = history.make_title(shown)
+        if result.thinking:
+            self.console.print(thought_summary(result.thinking_seconds, thinking_tokens(result)))
         if result.text:
-            self.messages.append(Message("assistant", result.text, answer_meta(result)))
+            meta = answer_meta(result)
+            if result.thinking and self.cfg.get("chat.save_thinking", False) is True:
+                meta["thinking"] = result.thinking
+            self.messages.append(Message("assistant", result.text, meta, thinking=result.thinking))
             self.console.print(Capped(answer(result.text)))
             self.save()
-        if result.usage.estimated or not result.usage.input_tokens:
+        if (
+            result.usage.estimated
+            or not result.usage.input_tokens
+            # The loop ended after tools ran (or a request failed): the last real count was for a
+            # request made before the newest messages, so it cannot stand for the history.
+            or (isinstance(result, AgentResult) and result.stopped)
+        ):
             self.known_tokens = None
         else:
             # Reasoning tokens are billed as output but are not kept in the history.
-            kept = result.usage.output_tokens - result.usage.reasoning_tokens
+            kept = result.usage.output_tokens - thinking_tokens(result)
             self.known_tokens = min(
-                result.usage.input_tokens + (max(0, kept) if result.text else 0), MAX_TOKENS
+                last.input_tokens + (max(0, kept) if result.text else 0), MAX_TOKENS
             )
             self.known_messages = len(self.messages)
             self.known_ref = result.ref
         self.console.print(meta_line(result, self.cfg))
+        if self.cap is not None and (result.capped or self.cap.overrun):
+            warn(self.cap.stopped_message())
         self.console.print()
         self.turns += 1
         if result.cost_usd is None:
@@ -625,6 +727,32 @@ class ChatSession:
         else:
             self.session_cost += result.cost_usd
         return True
+
+    def check_secrets(
+        self, text: str, attached: list[attachments.Attachment]
+    ) -> tuple[str, list[attachments.Attachment]] | None:
+        """Warn about likely secrets. Returns the (text, files) to send, or None to cancel."""
+        known = secret_scan.known_keys(self.cfg)
+        findings = secret_scan.scan_message(text, attached, known)
+        if not findings:
+            return text, attached
+        self.console.print(secret_scan.card(findings))
+        choice = pick(
+            t("secrets.prompt"),
+            [
+                questionary_choice(t("secrets.redact"), "redact"),
+                questionary_choice(t("secrets.send"), "send"),
+                questionary_choice(t("secrets.cancel"), "cancel"),
+            ],
+        )
+        if choice == "send":
+            return text, attached
+        if choice == "redact":
+            return (
+                secret_scan.redact_text(text, known),
+                secret_scan.redact_attachments(attached, known),
+            )
+        return None
 
     def _answer_with_fallback(
         self, using: tuple[ProviderSpec, str] | None = None
@@ -636,16 +764,19 @@ class ChatSession:
             if index:  # the first model was checked in send(); fallbacks may have smaller windows
                 self.warn_context(spec, model)
             try:
-                with Live(view, console=self.console, refresh_per_second=12, transient=True):
+                with stream_live(view, self.console):
                     result = stream_turn(
                         self.cfg,
                         spec,
                         model,
-                        self.messages,
+                        chat_tools.plain(self.messages, self.tool_session),
                         self.system,
                         on_text=lambda t, v=view: setattr(v, "text", v.text + t),
                         catalog=self.catalog,
                         on_wait=lambda n, v=view: setattr(v, "countdown", n or None),
+                        cap=self.cap,
+                        on_thinking=lambda s, v=view: setattr(v, "thinking", v.thinking + s),
+                        reasoning=self.reasoning,
                     )
                 return result
             except ProviderError as exc:
@@ -654,7 +785,7 @@ class ChatSession:
                     nxt = chain[index + 1]
                     warn(f"{exc.message}", f"Trying fallback {nxt[0].id}:{nxt[1]}")
                     continue
-                error(exc.message, exc.hint)
+                show_provider_error(exc, spec=spec, model=model, in_chat=True)
                 return None
         return None
 
@@ -667,19 +798,23 @@ class ChatSession:
             self.record = history.new_record(self.ref, self.system)
         self.record.model = self.ref
         self.record.system = self.system
+        known = secret_scan.known_keys(self.cfg) if secret_scan.enabled(self.cfg) else None
         self.record.messages = [
             {
                 "role": m.role,
-                "content": m.content,
+                "content": m.content
+                if known is None
+                else secret_scan.redact_text(m.content, known),
                 **({"images": [i.to_ref() for i in m.images]} if m.images else {}),
                 **({"meta": m.meta} if m.meta else {}),
+                **chat_tools.saved_fields(m),
             }
             for m in self.messages
         ]
         dirty: list[bool] = []
         try:
             history.save(self.record, dirty)
-        except OSError as exc:
+        except (OSError, history.HistoryError) as exc:
             warn(f"Could not save this chat: {exc}")
             return
         if dirty:
@@ -711,6 +846,8 @@ class ChatSession:
         "/file": "cmd_file",
         "/history": "cmd_history",
         "/prompts": "cmd_prompts",
+        "/think": "cmd_think",
+        "/thoughts": "cmd_thoughts",
     }
     EXIT_COMMANDS: tuple[str, ...] = ("/exit", "/quit", "/q")
 
@@ -742,6 +879,7 @@ class ChatSession:
                         ("alt+enter / ctrl+j", "newline"),
                         ("↑", "history"),
                         ("ctrl+r", "search history"),
+                        ("ctrl+k", "command palette"),
                         ("ctrl+c", "stop reply"),
                         ("ctrl+d", "quit"),
                     ]
@@ -761,7 +899,7 @@ class ChatSession:
         try:
             spec, model = resolve_ref(self.cfg, arg)
         except ProviderError as exc:
-            error(exc.message, exc.hint)
+            show_provider_error(exc, in_chat=True)
             return
         if spec.needs_key and not key_for(spec)[0]:
             error(f"No API key for {spec.name}", f"Add one: kunji keys add {spec.id}")
@@ -778,7 +916,7 @@ class ChatSession:
                     done=lambda m: f"{len(m)} models",
                 )
         except ProviderError as exc:
-            error(exc.message, exc.hint)
+            show_provider_error(exc, spec=self.spec, in_chat=True)
             return
         save_models_cache(self.spec.id, models)
         shown = [m for m in models if arg.lower() in m.lower()] if arg else models
@@ -798,13 +936,31 @@ class ChatSession:
 
     def cmd_system(self, arg: str) -> None:
         if not arg:
-            hint(f"  System prompt: {self.system or '(none)'}")
-            hint("  Set: /system You are a concise assistant.   Clear: /system off")
+            source = f" (from @{self.system_source})" if self.system_source else ""
+            hint(f"  System prompt{source}: {self.system or '(none)'}")
+            hint("  Set: /system You are a concise assistant.   Use a saved prompt: /system @name")
+            hint("  Clear: /system off")
             return
-        self.system = "" if arg.lower() in {"off", "none", "clear"} else arg
+        source = None
+        if prompts.preset_ref(arg):
+            try:
+                source, text = prompts.system_from_preset(arg)
+            except prompts.PromptError as exc:
+                error(str(exc), exc.hint)
+                return
+        else:
+            text = "" if arg.lower() in {"off", "none", "clear"} else arg
+        self.system = text
+        self.system_source = source
         self.project = None  # the project instructions were part of what was just replaced
         self.forget_token_count()  # the last real count included the old system prompt
-        success("System prompt cleared" if not self.system else "System prompt updated")
+        success(
+            "System prompt cleared"
+            if not self.system
+            else f"System prompt set from @{source}"
+            if source
+            else "System prompt updated"
+        )
 
     def cmd_context(self, _: str) -> None:
         found = self.project
@@ -883,27 +1039,26 @@ class ChatSession:
             try:
                 using = resolve_ref(self.cfg, arg.strip())
             except ProviderError as exc:
-                error(exc.message, exc.hint)
+                show_provider_error(exc, in_chat=True)
                 return
             if using[0].needs_key and not key_for(using[0])[0]:
                 error(f"No API key for {using[0].name}", f"Add one: kunji keys add {using[0].id}")
                 return
-        old_answer = None
+        old_answer: list[Message] = []
         counts = (self.known_tokens, self.known_messages, self.known_ref)
-        if self.messages[-1].role == "assistant":
-            old_answer = self.messages.pop()
+        asked = chat_tools.last_question(self.messages)
+        if asked is not None and asked + 1 < len(self.messages):  # the answer, tool steps included
+            old_answer = self.messages[asked + 1 :]
+            del self.messages[asked + 1 :]
             self.forget_token_count()
-        if self.messages and self.messages[-1].role == "user":
-            sent = self.send(self.messages[-1].content, already_added=True, using=using)
-            if not sent and old_answer is not None:  # keep the old answer until a new one lands
-                self.messages.append(old_answer)
+        if asked is not None:
+            sent = self.send(self.messages[asked].content, already_added=True, using=using)
+            if not sent and old_answer:  # keep the old answer until a new one lands
+                self.messages.extend(old_answer)
                 self.known_tokens, self.known_messages, self.known_ref = counts
 
     def cmd_edit(self, _: str) -> None:
-        index = next(
-            (i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].role == "user"),
-            None,
-        )
+        index = chat_tools.last_question(self.messages)
         if index is None:
             hint("  Nothing to edit yet.")
             return
@@ -939,10 +1094,7 @@ class ChatSession:
             hint("  Your edit is kept. Run /edit to reopen it.")
 
     def cmd_undo(self, _: str) -> None:
-        index = next(
-            (i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].role == "user"),
-            None,
-        )
+        index = chat_tools.last_question(self.messages)
         if index is None:
             hint("  Nothing to undo yet.")
             return
@@ -1004,18 +1156,74 @@ class ChatSession:
             f"The original stays as {parent.id}. See it with: kunji history show {branch.id}",
         )
 
-    def cmd_copy(self, _: str) -> None:
+    def cmd_copy(self, arg: str) -> None:
+        words = arg.split()
+        if words and words[0] not in ("all", "code"):
+            error(t("copy.usage", arg=arg), t("copy.usage_hint"))
+            return
+        if len(words) > 2 or (words and words[0] == "all" and len(words) > 1):
+            error(t("copy.usage", arg=arg), t("copy.usage_hint"))
+            return
         for message in reversed(self.messages):
             if message.role == "assistant":
-                try:
-                    pyperclip.copy(message.content)
-                except (pyperclip.PyperclipException, OSError):
-                    warn("Could not copy to the clipboard.")
-                else:
-                    success("Copied the latest assistant response")
+                break
+        else:
+            hint("  " + t("copy.none"))
+            return
+        if words[:1] != ["code"]:
+            if self._to_clipboard(message.content):
+                success(t("copy.latest"))
+            return
+        blocks = code_blocks(message.content)
+        if not blocks:
+            warn(t("copy.no_code"))
+            return
+        number = len(blocks)  # plain `/copy code` takes the last block
+        if len(words) == 2:
+            if not words[1].isdecimal() or not 1 <= int(words[1]) <= len(blocks):
+                error(
+                    t("copy.bad_number", index=words[1]),
+                    t("copy.bad_number_hint", count=len(blocks)),
+                )
                 return
+            number = int(words[1])
+        block = blocks[number - 1]
+        if self._to_clipboard(block.code):
+            success(t("copy.code", index=number, language=block.language))
 
-        hint("  No response to copy yet.")
+    def _to_clipboard(self, text: str) -> bool:
+        try:
+            pyperclip.copy(text)
+        except (pyperclip.PyperclipException, OSError):
+            warn(t("copy.failed"))
+            return False
+        return True
+
+    def cmd_think(self, arg: str) -> None:
+        level = arg.strip().lower()
+        if not level:
+            hint("  " + t("chat.think.current", level=self.reasoning))
+            hint("  " + t("chat.think.usage"))
+            return
+        if level not in REASONING_LEVELS:
+            error(t("chat.think.unknown", level=arg.strip()), t("chat.think.usage"))
+            return
+        self.reasoning = level
+        success(t("chat.think.set", level=level))
+
+    def cmd_thoughts(self, _: str) -> None:
+        for message in reversed(self.messages):
+            if message.role != "assistant":
+                continue
+            thinking = message.thinking or str((message.meta or {}).get("thinking") or "")
+            if not thinking:
+                hint("  " + t("chat.thoughts.none"))
+                return
+            self.console.print(Text("  " + t("chat.thoughts.title"), style="k.dim"))
+            self.console.print(Capped(Text(thinking, style="k.dim")))
+            self.console.print()
+            return
+        hint("  " + t("chat.thoughts.none"))
 
     def cmd_clear(self, _: str) -> None:
         self.messages.clear()
@@ -1098,6 +1306,9 @@ class ChatSession:
         )
         hint("  Continue one: exit, then kunji chat --resume <id>")
 
+    def cmd_tools(self, arg: str) -> None:
+        chat_tools.command(self, arg)
+
     def cmd_prompts(self, _: str) -> None:
         rows = [
             [f"@{p.name}", p.description, "built-in" if p.builtin else "yours"]
@@ -1125,6 +1336,8 @@ class ChatSession:
         path = Path(arg or f"kunji-chat-{stamp}.md").expanduser()
         lines = [f"# kunji chat · {self.ref} · {time.strftime('%Y-%m-%d %H:%M')}", ""]
         for m in self.messages:
+            if m.results is not None or (m.calls and not m.content):
+                continue  # tool steps are not part of the export
             lines += [f"## {'You' if m.role == 'user' else 'Assistant'}", "", m.content, ""]
             lines += [f"*[image: {i.name}, {i.media_type}]*" for i in m.images]
             lines += [""] if m.images else []

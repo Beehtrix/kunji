@@ -7,7 +7,7 @@ sidebar:
 
 Settings live in `config.toml` (find it with `kunji config path`). Change them in three ways:
 
-- the menu: **Settings**
+- the menu: **Settings** (a [full-screen form](/docs/guides/settings/) for the common ones)
 - a command: `kunji config set <key> <value>`
 - editing `config.toml` in any text editor
 
@@ -30,11 +30,14 @@ kunji config unset chat.system_prompt      # back to the default
 | `chat.max_tokens` | `4096` | Longest answer, in tokens |
 | `chat.project_file` | `true` | Add `KUNJI.md` or `AGENTS.md` from the current repo to the system prompt ([guide](/docs/guides/project-instructions/)) |
 | `chat.history` | `true` | Save chats on this computer ([guide](/docs/guides/chat-history/)) |
+| `chat.keep_days` | `0` | Delete saved chats with no new messages for this many days, when you start a chat or open the menu. `0` keeps them for ever |
 | `display.currency` | `USD` | Currency for costs: `USD`, `INR`, `EUR`, `GBP`, `JPY`, `BRL`, `CNY`, `KRW`, `IDR`, `AUD`, `CAD`, `CHF`, `SGD`, `AED`, `PKR`, `BDT`, `NGN`, `TRY`, `RUB` (with symbols) or any code |
 | `display.usd_rate` | `1.0` | How many units of your currency per 1 US dollar |
 | `display.max_width` | `100` | Widest that kunji draws content, in columns |
 | `display.theme` | `"dark"` | `"dark"`, `"light"` (for light terminal backgrounds) or `"auto"`. `auto` reads the `COLORFGBG` variable, which only some terminals set, and falls back to dark |
+| `display.language` | `"en"` | Language of kunji's own text: `"en"` or `"hi"` (Hindi). Only the home menu is translated so far ([guide](/docs/guides/language/)) |
 | `display.motion` | `true` | A soft light moves across "Thinking…" while you wait. `false` keeps it still. Also off when `NO_COLOR` is set or output is not a terminal |
+| `display.plain` | `false` | `true` (or `kunji --plain`, or `TERM=dumb`) turns off boxes and live views: answers print when finished, statuses are full sentences, tables become `label: value` lines. Made for screen readers |
 | `aliases.<name>` | — | Short name for a `provider:model`, usable in `-m`, `/model`, `kunji use`, `default_model` and `fallback`. The provider id wins on a name clash. |
 | `context_limits.<provider:model>` | — | Context window in tokens, for the chat warning at 75% |
 | `budget.daily.<provider>` | — | Daily limit for one provider, in your currency |
@@ -42,6 +45,10 @@ kunji config unset chat.system_prompt      # back to the default
 | `updates.check` | `true` | Daily background check and update notice. `kunji upgrade` always checks |
 | `network.catalog` | `true` | Daily download of public price lists |
 | `network.proxy` | unset | Send kunji's own requests (providers, price lists, update check) through this `http://` or `https://` proxy, with no password (otherwise `HTTPS_PROXY` etc. apply). Not used by `kunji upgrade`. Loopback addresses and `NO_PROXY` hosts go direct |
+| `chat.reasoning` | `"off"` | How hard reasoning models think: `"off"`, `"low"`, `"medium"` or `"high"`. `/think` changes it for the current chat |
+| `chat.save_thinking` | `false` | Keep the model's reasoning text in saved chats |
+| `providers.anthropic.prompt_cache` | `true` | Let Anthropic cache the system prompt and earlier messages (`cache_control`), so a long Claude chat costs less and answers faster |
+| `security.secret_scan` | `true` | Check a message or attached file for likely API keys, tokens and private keys before it is sent, and ask before sending. Runs on your computer, pattern matching only, no network call |
 | `cloud.url` | `""` | Optional kunji cloud server (off when empty) |
 
 ## Example config.toml
