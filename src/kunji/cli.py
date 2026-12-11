@@ -41,7 +41,14 @@ from kunji.i18n import set_language
 from kunji.keystore import KeyStoreError, mask
 from kunji.mcp_cli import mcp_app
 from kunji.network import proxy_status, redact_value
-from kunji.providers import Message, ProviderError, expand_alias, make_provider, resolve_ref
+from kunji.providers import (
+    ImagePart,
+    Message,
+    ProviderError,
+    expand_alias,
+    make_provider,
+    resolve_ref,
+)
 from kunji.providers.registry import ProviderSpec, all_specs, get_spec, key_for, valid_provider_id
 from kunji.ui import (
     Capped,
