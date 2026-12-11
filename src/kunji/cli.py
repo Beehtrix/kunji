@@ -39,6 +39,7 @@ from kunji.config import (
 )
 from kunji.i18n import set_language
 from kunji.keystore import KeyStoreError, mask
+from kunji.mcp_cli import mcp_app
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
     ImagePart,
@@ -98,6 +99,7 @@ history_app = typer.Typer(
 )
 app.add_typer(prompts_app, name="prompts")
 app.add_typer(history_app, name="history")
+app.add_typer(mcp_app, name="mcp")
 
 console = get_console()
 
@@ -1982,6 +1984,21 @@ def _doctor_checks(
         )
     else:
         add(DoctorCheck("proxy", "Proxy: none", "ok", json_detail="none"))
+    if cfg.get("mcp.servers"):
+        from kunji import mcp_tools
+
+        starting("MCP servers")
+        for name, mark, label in mcp_tools.doctor_rows(cfg):
+            status = {"ok": "ok", "warn": "warn"}.get(mark, "fail")
+            add(
+                DoctorCheck(
+                    name,
+                    label,
+                    status,
+                    problem=status == "fail",
+                    mark={"ok": "ok", "warn": "warn"}.get(mark, "err"),
+                )
+            )
     if cfg.get("updates.check", True):
         starting("Checking for updates")
         latest = checkin.check_updates(cfg, force=True)

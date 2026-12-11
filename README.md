@@ -227,6 +227,45 @@ kunji config set tools.roots '["."]'          # folders the tools may read
 kunji config set tools.max_steps 8            # model requests per message (1-25)
 ```
 
+### MCP servers (more tools)
+
+MCP servers add tools to `kunji chat --tools`. Install the optional support once:
+`pip install "kunji[mcp]"`. Without it kunji works as before and tells you this command.
+
+```bash
+kunji mcp add files -- npx -y @modelcontextprotocol/server-filesystem ~/project
+kunji mcp test files      # shows the exact command, asks, starts it, lists its tools
+kunji mcp list            # configured servers and whether you approved them
+kunji mcp remove files    # also forgets the approval
+```
+
+A server is a program that runs on your computer with your permissions, so:
+
+- It never starts until you approve its **exact command line**. kunji stores a hash of the
+  command and arguments in its data folder (not in the config). Changing either asks again.
+- If it fails to start, chat shows a note and goes on without it.
+- Its tools are named `server__tool`, are class `unknown` (treated as write or network) and ask
+  every time, with the server name shown. No "always allow", unless you list the tool yourself:
+  `kunji config set tools.mcp.files.trust '["read_text_file"]'`.
+- The server gets a minimal environment: `PATH`, `HOME`, the `env` values you set and the
+  variables you list in `env_from` (copied when it starts, never stored). `KUNJI_*` variables,
+  including API keys, are never passed on.
+- Timeouts: `mcp.timeout_init` (30 s) and `mcp.timeout_call` (60 s). Tools are listed once per
+  chat. `kunji doctor` shows a row such as `files  stdio  4 tools  ok` for approved servers.
+
+The same in `config.toml`:
+
+```toml
+[mcp.servers.files]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-filesystem", "/home/me/project"]
+env = { LOG_LEVEL = "warn" }    # plain values only
+env_from = ["GITHUB_TOKEN"]     # copied from your environment, never stored
+enabled = true
+```
+
+Only stdio servers and tools are supported (no HTTP transport, resources or prompts).
+
 ## Security and privacy
 
 - API keys are stored **only** in your operating system's credential store, or read from

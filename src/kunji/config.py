@@ -37,6 +37,7 @@ DEFAULTS: dict[str, Any] = {
         "builtin": ["read_file", "list_dir"],
         "allow_paths": [],
     },
+    "mcp": {"timeout_init": 30, "timeout_call": 60, "servers": {}},
     "budget": {"daily": {}},
     "updates": {"check": True},
     "network": {"catalog": True, "max_retry_wait": 10, "timeout": 180, "connect_timeout": 10},
@@ -179,6 +180,11 @@ def validate_setting(key: str, value: Any) -> None:
         )
     if key.startswith("tools."):
         _validate_tools_setting(key, value)
+    if key in ("mcp.timeout_init", "mcp.timeout_call") and _positive_seconds(value) is None:
+        raise ConfigError(
+            f"{key} must be a positive number of seconds, at most {MAX_TIMEOUT_SECONDS:g} "
+            f"(got {value!r})."
+        )
     if key == "display.motion" and not isinstance(value, bool):
         raise ConfigError(f"display.motion must be true or false (got {value!r}).")
     if key in TIMEOUT_KEYS and _positive_seconds(value) is None:
@@ -232,6 +238,12 @@ def _validate_tools_setting(key: str, value: Any) -> None:
         raise ConfigError(
             f"tools.max_steps must be a whole number from 1 to {MAX_TOOL_STEPS} (got {value!r})."
         )
+    if name.startswith("mcp.") and name.endswith(".trust"):
+        if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
+            raise ConfigError(
+                f'{key} must be a list of MCP tool names, e.g. ["read_text_file"] (got {value!r}).'
+            )
+        return
     is_list = name in ("roots", "allow_paths", "builtin")
     if is_list and (
         not isinstance(value, list) or not all(isinstance(v, str) and v for v in value)

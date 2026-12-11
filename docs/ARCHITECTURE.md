@@ -64,6 +64,15 @@ default and nothing runs before the answer). Only `read` tools can be always-all
 memory (`ToolSession.always`). `chat_tools.py` holds everything screen-related (the questionary
 prompt, `ToolStep` lines, `/tools`, saving and loading tool messages) so `chat.py` only calls in.
 
+### MCP (`mcp_client.py`, `mcp_tools.py`, `mcp_cli.py`)
+
+`mcp_client.McpConnection` wraps the optional official `mcp` SDK (imported lazily): one daemon
+thread with its own event loop per server, blocking `start()`, `list_tools()` and
+`call_tool(name, args, timeout)`. `mcp_tools` parses `[mcp.servers.*]`, holds the consent rule
+(hash of argv in `data/mcp_consent.json`; `start_server` never spawns without it) and wraps each
+server tool as a `Tool` of class `unknown` named `server__tool`, which `ToolSession` treats like
+any other tool. `chat_tools.start` attaches servers; `mcp_cli.mcp_app` is mounted by `cli.py`.
+
 Saved chats keep `calls` on the assistant message and `results` on the following empty user
 message. Results are saved as sent (already cut to the size limit). Chats written without tools
 load as before; calls without matching results are dropped on load, and a chat resumed without
