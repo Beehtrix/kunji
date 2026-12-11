@@ -130,6 +130,8 @@ class Home:
         self.console.print(
             Text.assemble(chip("kunji"), ("  your keys · every model · one terminal", "k.dim"))
         )
+        state = status_text("READY" if default else "SETUP")
+        state.plain = t("home.state.ready") if default else t("home.state.setup")
         self.console.print(
             Strip(
                 [
