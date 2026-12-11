@@ -108,6 +108,23 @@ def test_at_shortcut_rewrites_argv():
     assert _rewrite_prompt_shortcut(["kunji", "chat"]) == ["kunji", "chat"]
 
 
+def test_at_shortcut_after_root_options():
+    assert _rewrite_prompt_shortcut(["kunji", "--plain", "@commit", "-m", "x"]) == [
+        "kunji",
+        "--plain",
+        "run-prompt",
+        "commit",
+        "-m",
+        "x",
+    ]
+    assert _rewrite_prompt_shortcut(["kunji", "-m", "@odd", "chat"]) == [
+        "kunji",
+        "-m",
+        "@odd",
+        "chat",
+    ]
+
+
 def test_prompts_cli_add_list_remove():
     added = runner.invoke(
         app,
@@ -226,7 +243,17 @@ def test_history_export_json_writes_the_whole_record(tmp_path, monkeypatch):
     assert data["system"] == "Be brief."
     assert data["title"] == rec.title
     assert data["messages"] == rec.messages
-    assert set(data) == {"id", "model", "created", "updated", "title", "system", "messages"}
+    assert set(data) == {
+        "id",
+        "model",
+        "created",
+        "updated",
+        "title",
+        "system",
+        "messages",
+        "parent_id",
+        "branch_at",
+    }
 
 
 def test_history_export_json_respects_output_and_short_flag(tmp_path):

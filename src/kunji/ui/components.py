@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any
@@ -27,15 +28,18 @@ from rich.console import (
     RenderResult,
 )
 from rich.live import Live
+from rich.markdown import CodeBlock as _RichCodeBlock
 from rich.markdown import Markdown
 from rich.padding import Padding
 from rich.panel import Panel
 from rich.segment import Segment
 from rich.spinner import Spinner
+from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
-from kunji.ui.theme import get_console, get_err_console, palette
+from kunji.i18n import t
+from kunji.ui.theme import get_console, get_err_console, is_plain, palette
 
 DEFAULT_MAX_WIDTH = 100
 NARROW = 56
@@ -88,6 +92,17 @@ def _as_text(value: Any) -> Text:
     return Text(str(value))
 
 
+def _sentence(text: str) -> str:
+    """`text` with a full stop added when it does not already end like a sentence."""
+    text = text.strip()
+    return text if not text or text[-1] in ".!?…:" else text + "."
+
+
+def _labelled(label: str, value: Any) -> Text:
+    """One `label: value` line, the plain-mode form of a table cell or card row."""
+    return Text.assemble(f"{label}: ", _as_text(value))
+
+
 class Card:
     """Key/value card. Two columns when wide, stacked label/value when narrow."""
 
@@ -104,6 +119,14 @@ class Card:
         self.cap = cap
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        if is_plain():
+            if self.title:
+                yield Text(self.title)
+            for label, value in self.rows:
+                yield _labelled(label, value)
+            if self.footer is not None:
+                yield self.footer
+            return
         width = fit(options, self.cap)
         narrow = width < NARROW
         parts: list[RenderableType] = []
@@ -134,6 +157,59 @@ class Card:
         )
 
 
+class ErrorCard:
+    """What happened, why, and what to do next. `tries` are exact commands; `details` is dim.
+
+    Callers pass already translated text and already redacted details.
+    """
+
+    def __init__(
+        self,
+        title: str,
+        reason: str = "",
+        tries: Sequence[str] = (),
+        details: str = "",
+        try_label: str = "Try",
+        details_label: str = "Details",
+        cap: int | None = None,
+    ):
+        self.title = title
+        self.reason = reason
+        self.tries = list(tries)
+        self.details = details
+        self.try_label = try_label
+        self.details_label = details_label
+        self.cap = cap
+
+    def _labelled(self, label: str, value: str, style: str, width: int) -> RenderableType:
+        if width < NARROW:
+            return Group(Text(label, style="k.label"), Text(value, style=style))
+        grid = Table.grid(padding=(0, 2))
+        grid.add_column(style="k.label", width=max(len(self.try_label), len(self.details_label)))
+        grid.add_column(overflow="fold")
+        grid.add_row(label, Text(value, style=style))
+        return grid
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        width = fit(options, self.cap)
+        parts: list[RenderableType] = [Text.assemble(("\u2717 ", "k.err"), (self.title, "bold"))]
+        if self.reason:
+            parts.append(Text(self.reason))
+        if self.tries or self.details:
+            parts.append(Text(""))
+        for command in self.tries:
+            parts.append(self._labelled(self.try_label, command, "k.accent", width))
+        if self.details:
+            parts.append(self._labelled(self.details_label, self.details, "k.dim", width))
+        yield Panel(
+            Group(*parts),
+            box=box.SQUARE,
+            border_style="k.err",
+            padding=(0, 1),
+            width=width,
+        )
+
+
 class Frame:
     """A thin square border around anything, with an optional chip title."""
 
@@ -154,6 +230,11 @@ class Frame:
         self.padding = padding  # overrides the width-based default
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        if is_plain():
+            if self.title:
+                yield Text(self.title)
+            yield self.renderable
+            return
         width = self.width or fit(options, self.cap)
         narrow = width < NARROW
         body: RenderableType = self.renderable
@@ -226,7 +307,28 @@ class ResponsiveTable:
             used += need[i]
         return sorted(chosen)
 
+    def _plain_lines(self) -> RenderResult:
+        """Every row as `Header: value` lines, a blank line between rows, nothing hidden."""
+        if self.title:
+            yield Text(self.title)
+        if not self.rows:
+            yield Text(self.empty)
+            return
+        for r, row in enumerate(self.rows):
+            if r:
+                yield Text("")
+            for i, column in enumerate(self.columns):
+                value = _as_text(row[i] if i < len(row) else "")
+                if not value.plain:
+                    continue
+                yield _labelled(column.header, value) if column.header else value
+            if r == self.selected:
+                yield Text(t("plain.row.selected"))
+
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        if is_plain():
+            yield from self._plain_lines()
+            return
         width = fit(options, self.cap)
         narrow = width < NARROW
         if not self.rows:
@@ -349,6 +451,8 @@ class Steps:
             yield grid
 
     def __enter__(self) -> Steps:
+        if is_plain():  # no redrawing: each step prints one sentence when it starts and ends
+            return self
         self.live = Live(self, console=self.console, refresh_per_second=12, transient=False)
         self.live.__enter__()
         return self
@@ -368,6 +472,20 @@ class Steps:
 
     def _finish(self, label: str, ok: bool, note: str = "", style: str | None = None) -> None:
         elapsed = time.monotonic() - self.started
+        if is_plain():
+            name, took = label.rstrip(".…: "), fmt_elapsed(elapsed)
+            if style:
+                text = t("plain.step.warned", label=name, elapsed=took)
+            elif ok:
+                text = t("plain.step.done", label=name, elapsed=took)
+            else:
+                text = t("plain.step.failed", label=name, elapsed=took)
+            if note:
+                text += " " + _sentence(note)
+            self.lines.append(Text(text))
+            self.console.print(self.lines[-1])
+            self.current = None
+            return
         mark, mark_style = ("✓", "k.ok") if ok else ("✗", "k.err")
         if style:
             mark_style = style
@@ -387,6 +505,8 @@ class Steps:
     ) -> Any:
         self.current = label
         self.started = time.monotonic()
+        if is_plain():
+            self.console.print(Text(t("plain.step.started", label=label.rstrip(".…: "))))
         try:
             result = fn(*args, **kwargs)
         except Exception as exc:
@@ -555,11 +675,24 @@ class StreamView:
         self.motion = motion  # display.motion; False keeps the label still
         self.clock = clock
         self.text = ""
+        self.thinking = ""  # the model's reasoning so far; shown until the answer starts
         self.label = label
-        self.countdown: int | None = None  # seconds left while waiting out a rate limit
+        self._countdown: int | None = None
+        self.announce: Callable[[str], None] | None = None  # plain mode: say it, don't redraw
         self.started = clock()
         self.spinner = Spinner("dots", style="k.accent")
         self._answer = _LiveAnswer()
+
+    @property
+    def countdown(self) -> int | None:
+        """Seconds left while waiting out a rate limit."""
+        return self._countdown
+
+    @countdown.setter
+    def countdown(self, value: int | None) -> None:
+        if value is not None and self._countdown is None and self.announce:
+            self.announce(t("plain.rate_limited", seconds=value))
+        self._countdown = value
 
     def _shimmers(self, console: Console) -> bool:
         """Off for display.motion = false, NO_COLOR, pipes and terminals without colour."""
@@ -591,8 +724,59 @@ class StreamView:
                 line = Text.assemble(word, ("   ctrl+c to stop", "k.dim"))
             grid.add_row(self.spinner, line)
             yield grid
+            if self.thinking and self.countdown is None:
+                yield ThinkingLane(self.thinking)
             return
         yield Tail(Capped(self._answer.update(self.text)))
+
+
+THINKING_LANE_LINES = 3
+
+
+def wrap_lines(console: Console, text: str, width: int) -> list[str]:
+    """`text` cut into lines of at most `width` cells (words wrap, long words are folded)."""
+    out: list[str] = []
+    for raw in text.splitlines() or [""]:
+        line = Text(raw)
+        out.extend(part.plain for part in line.wrap(console, max(1, width), tab_size=4))
+    return out
+
+
+class ThinkingLane:
+    """The last few lines of the model's reasoning, dim, while it is still thinking."""
+
+    def __init__(self, text: str, lines: int = THINKING_LANE_LINES):
+        self.text = text
+        self.lines = lines
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        width = max(1, min(options.max_width, _max_width) - 2)
+        shown = [ln for ln in wrap_lines(console, self.text, width) if ln.strip()][-self.lines :]
+        for ln in shown:
+            yield Text("  " + ln, style="k.dim", no_wrap=True, overflow="ellipsis")
+
+
+def thought_summary(seconds: float, tokens: int) -> Text:
+    """The collapsed line shown once an answer that was reasoned over is done."""
+    count = f"{tokens:,}" if tokens < 1000 else f"{tokens / 1000:.1f}k"
+    return Text(
+        "  " + t("chat.thinking.summary", time=fmt_elapsed(seconds), tokens=count), style="k.dim"
+    )
+
+@contextmanager
+def _plain_wait(view: StreamView, console: Console) -> Iterator[None]:
+    console.print(Text(t("plain.waiting")))
+    view.announce = lambda message: console.print(Text(message))
+    yield
+
+
+def stream_live(view: StreamView, console: Console) -> AbstractContextManager[Any]:
+    """The live "Thinking…" view, or in plain mode one sentence and no redrawing.
+
+    Either way the finished answer is printed by the caller afterwards."""
+    if is_plain():
+        return _plain_wait(view, console)
+    return Live(view, console=console, refresh_per_second=12, transient=True)
 
 
 class _LiveAnswer:
@@ -612,6 +796,7 @@ class _LiveAnswer:
         self._lines: list[list[Segment]] = []
         self._width = 0
         self._defs = False  # a reference definition showed up: links in any block may need it
+        self._blocks = 0  # code blocks inside the settled text, so the open block is numbered on
 
     def update(self, text: str) -> _LiveAnswer:
         self.text = text
@@ -646,26 +831,36 @@ class _LiveAnswer:
             pos = end + 1
         return cut
 
-    def _tail_text(self, start: int, height: int) -> str:
-        """Text from `start`; an unfinished code fence is trimmed to its last `height` lines."""
+    def _tail_text(self, start: int, height: int) -> tuple[str, tuple[int, int] | None]:
+        """Text from `start`; an unfinished code fence is trimmed to its last `height` lines.
+
+        The second item is `(total, skipped)`, the block's line count and the number of lines
+        cut from its top, when the text was trimmed."""
         rest = self.text[start:]
         lines = rest.split("\n")
         if len(lines) <= 3 * height:
-            return rest
+            return rest, None
         fence = _opens_fence(lines[0])
         if not fence:
-            return rest
+            return rest, None
         if any(_closes_fence(line, fence) for line in lines[1:-1]):
-            return rest  # the fence closes inside this block
-        return "\n".join([lines[0], *lines[-height:]])
+            return rest, None  # the fence closes inside this block
+        skipped = len(lines) - 1 - height
+        total = len(lines) - 1 - (lines[-1] == "")  # a trailing newline starts no line
+        return "\n".join([lines[0], *lines[-height:]]), (total, skipped)
 
     @staticmethod
     def _render(
-        console: Console, options: ConsoleOptions, markdown_text: str, gap: bool
+        console: Console,
+        options: ConsoleOptions,
+        markdown_text: str,
+        gap: bool,
+        first: int = 1,
+        trimmed: tuple[int, int] | None = None,
     ) -> list[list[Segment]]:
         """Render one block; `gap` puts the blank line Markdown leaves between two blocks first
         (unless the block, like a table, already starts with a blank line)."""
-        lines = console.render_lines(answer(markdown_text), options, pad=False)
+        lines = console.render_lines(answer(markdown_text, first, trimmed), options, pad=False)
         if gap and not (lines and all(_is_blank(seg) for seg in lines[0])):
             lines = [
                 *console.render_lines(Padding(Text(""), (0, 0, 0, 2)), options, pad=False),
@@ -678,19 +873,24 @@ class _LiveAnswer:
         height = max(3, console.size.height)
         if width != self._width or not self.text.startswith(self._done):
             self._done, self._lines, self._width, self._defs = "", [], width, False
+            self._blocks = 0
         if not self._defs and _has_ref_def(self.text, len(self._done)):
             self._defs = True
-            self._done, self._lines = "", []
+            self._done, self._lines, self._blocks = "", [], 0
         cut = 0 if self._defs else self._cut()
         if cut > len(self._done):
             block = self.text[len(self._done) : cut]
-            self._lines += self._render(console, options, block, gap=bool(self._lines))
+            first = self._blocks + 1
+            self._lines += self._render(console, options, block, bool(self._lines), first)
+            self._blocks += len(code_blocks(block))
             self._done = self.text[:cut]
         start = len(self._done)
-        tail = self._tail_text(start, height) if start < len(self.text) else ""
+        tail, trimmed = self._tail_text(start, height) if start < len(self.text) else ("", None)
         lines = self._lines[-height:]
         if tail.strip():
-            rendered = self._render(console, options, tail, gap=bool(self._lines))
+            rendered = self._render(
+                console, options, tail, bool(self._lines), self._blocks + 1, trimmed
+            )
             lines = [*lines, *rendered][-height:]
         for line in lines:
             yield from line
@@ -749,14 +949,111 @@ def _can_cut(before: str, after: str) -> bool:
     return not after[0].isdigit() and after[0] not in "-*+"  # a list continues the one before
 
 
-def answer(markdown_text: str) -> RenderableType:
-    return Padding(Markdown(markdown_text, code_theme=palette().code_theme), (0, 0, 0, 2))
+@dataclass(frozen=True)
+class CodeSnippet:
+    """One fenced (or indented) code block of an answer, as the model wrote it."""
+
+    language: str
+    code: str
+
+
+_CODE_TOKENS = ("fence", "code_block")
+
+
+def code_blocks(markdown_text: str) -> list[CodeSnippet]:
+    """The code blocks of `markdown_text` in order; block N here is the `[N]` in the header."""
+    tokens = Markdown(markdown_text).parsed
+    return [
+        CodeSnippet((tok.info or "").partition(" ")[0] or "text", tok.content.rstrip("\n"))
+        for tok in tokens
+        if tok.type in _CODE_TOKENS
+    ]
+
+
+LINE_NUMBER_MIN_LINES = 16  # blocks longer than 15 lines get line numbers...
+LINE_NUMBER_MIN_WIDTH = 60  # ...on terminals at least this wide
+
+
+class CodeBlock(_RichCodeBlock):
+    """A highlighted code block under a header: `language · N lines · [i]`.
+
+    The theme follows the active palette. Long lines wrap, so nothing runs off a narrow screen.
+    """
+
+    def __init__(
+        self,
+        lexer_name: str,
+        theme: str,
+        index: int = 1,
+        trimmed: tuple[int, int] | None = None,
+    ) -> None:
+        super().__init__(lexer_name, theme)
+        self.index = index
+        self.trimmed = trimmed  # (total lines, lines cut from the top) of a block shown in part
+
+    @classmethod
+    def create(cls, markdown: Markdown, token: Any) -> CodeBlock:
+        base = _RichCodeBlock.create(markdown, token)
+        before = 0
+        for earlier in markdown.parsed:
+            if earlier is token:
+                break
+            before += earlier.type in _CODE_TOKENS
+        trimmed = getattr(markdown, "trimmed", None) if before == 0 else None
+        return cls(
+            base.lexer_name, base.theme, getattr(markdown, "first_block", 1) + before, trimmed
+        )
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        code = str(self.text).rstrip()
+        count = code.count("\n") + 1 if code else 0
+        skipped = 0
+        if self.trimmed:
+            count, skipped = self.trimmed
+        size = t("code.line") if count == 1 else t("code.lines", count=count)
+        yield Text(f"{self.lexer_name} · {size} · [{self.index}]", style="k.dim")
+        numbered = count >= LINE_NUMBER_MIN_LINES and console.width >= LINE_NUMBER_MIN_WIDTH
+        yield Syntax(
+            code,
+            self.lexer_name,
+            theme=self.theme,
+            word_wrap=True,
+            padding=(0, 1),
+            line_numbers=numbered,
+            start_line=skipped + 1,
+        )
+
+
+class _AnswerMarkdown(Markdown):
+    elements = {**Markdown.elements, "fence": CodeBlock, "code_block": CodeBlock}
+
+    def __init__(
+        self, markup: str, first_block: int = 1, trimmed: tuple[int, int] | None = None
+    ) -> None:
+        super().__init__(markup, code_theme=palette().code_theme)
+        self.first_block = first_block
+        self.trimmed = trimmed
+
+
+def answer(
+    markdown_text: str, first_block: int = 1, trimmed: tuple[int, int] | None = None
+) -> RenderableType:
+    """The answer as Markdown. `first_block` numbers the code blocks when the text is a piece of a
+    longer answer (the live view draws it in pieces). `trimmed` is `(total, skipped)` lines when
+    its first code block has lost its top lines, so the header and line numbers stay true."""
+    if is_plain():  # the raw Markdown reads fine aloud; rendered headings and rules do not
+        return Text(markdown_text)
+    return Padding(_AnswerMarkdown(markdown_text, first_block, trimmed), (0, 0, 0, 2))
 
 
 # One-line messages ------------------------------------------------------------
 
 
 def success(message: str, note: str = "") -> None:
+    if is_plain():
+        text = t("plain.success", message=_sentence(message))
+        get_console().print(Text(text + (" " + _sentence(note) if note else "")))
+        return
     line = Text.assemble(("✓ ", "k.ok"), message)
     if note:
         line.append(f"  {note}", style="k.dim")
@@ -764,12 +1061,22 @@ def success(message: str, note: str = "") -> None:
 
 
 def warn(message: str, hint: str = "") -> None:
+    if is_plain():
+        get_err_console().print(Text(t("plain.warning", message=_sentence(message)), "k.warn"))
+        if hint:
+            get_err_console().print(Text(_sentence(hint.strip())))
+        return
     get_err_console().print(Text.assemble(("! ", "k.warn"), (message, "k.warn")))
     if hint:
         get_err_console().print(Text("  " + hint, style="k.dim"))
 
 
 def error(message: str, hint: str = "") -> None:
+    if is_plain():
+        get_err_console().print(Text(t("plain.error", message=_sentence(message)), "k.err"))
+        if hint:
+            get_err_console().print(Text(_sentence(hint.strip())))
+        return
     get_err_console().print(Text.assemble(("✗ ", "k.err"), (message, "k.err")))
     if hint:
         get_err_console().print(Text("  " + hint, style="k.dim"))
@@ -797,6 +1104,10 @@ def form(
     title: str, fields: Sequence[tuple[str, str]], subtitle: str = "", active: int | None = 0
 ) -> Frame:
     """Read-only form view (used to review values before saving)."""
+    if is_plain():
+        lines: list[RenderableType] = [Text(subtitle)] if subtitle else []
+        lines += [Text(f"{label}: {value}") for label, value in fields]
+        return Frame(Group(*lines), title=title)
     parts: list[RenderableType] = []
     if subtitle:
         parts += [Text(subtitle, style="k.dim"), Text("═══", style="k.dim"), Text("")]

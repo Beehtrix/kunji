@@ -10,8 +10,12 @@ fallback = ["groq:llama-3.3-70b-versatile", "ollama:qwen2.5"]
 [chat]
 system_prompt = ""        # default system prompt
 max_tokens = 4096         # max tokens per answer
+project_file = true       # add KUNJI.md or AGENTS.md from the current repo to the system prompt
 history = true            # save chats on this computer (kunji history)
+reasoning = "off"         # how hard reasoning models think: "off", "low", "medium", "high" (/think changes it per chat)
+save_thinking = false     # keep the model's reasoning in saved chats
 keep_days = 0             # delete chats unused for this many days, when starting a chat or the menu (0 = off)
+encrypt = false           # encrypt newly saved chats (set it with: kunji config set chat.encrypt true)
 
 [display]
 currency = "USD"          # USD, INR, EUR, GBP, JPY, BRL, CNY, KRW, IDR, AUD, CAD, CHF, SGD, AED,
@@ -21,10 +25,17 @@ max_width = 100           # cap for content width on wide terminals
 theme = "dark"            # "dark", "light" (for white backgrounds) or "auto" (reads COLORFGBG, else dark)
 language = "en"           # "en" or "hi" (Hindi). Only the home menu is translated so far
 motion = true             # false stops the light moving across "Thinking…"
+plain = false             # true: no boxes or live views, tables as "label: value" lines (screen readers)
+
+[security]
+secret_scan = true        # before sending, check messages and attached files for likely API keys, tokens and private keys (offline, regex only)
 
 [budget.daily]            # in your display currency
 all = 5                   # all providers combined
 openai = 2
+
+[keys]
+backend = "keychain"     # "keychain" or "file" (encrypted data/keys.enc). Switch with: kunji keys migrate --to file
 
 [updates]
 check = true              # daily PyPI version check
@@ -40,15 +51,32 @@ connect_timeout = 10      # seconds to wait for a connection to open
 url = ""                  # kunji cloud (empty = off)
 checkin = true
 
+[providers.anthropic]
+prompt_cache = true       # mark the system prompt and the last earlier message for Anthropic's prompt cache
+
 [providers.openai]        # written by `kunji keys add`
 default_model = "gpt-4o-mini"
 added = "2026-11-02T17:00:00+00:00"
 # base_url = "https://my-proxy.example.com/v1"   # optional override
 
+[providers.azure]         # `kunji keys add azure` asks for the resource
+resource = "my-company-openai"       # https://<resource>.openai.azure.com
+# api_version = "2024-10-21"         # optional
+# base_url = "https://my-company-openai.openai.azure.com/openai/v1/"   # optional, overrides resource
+[providers.vertex]        # Google Vertex AI: no key, signs in with gcloud or a service account file
+project = "my-gcp-project"        # or GOOGLE_CLOUD_PROJECT, or the project_id in the service account file
+location = "us-central1"          # or GOOGLE_CLOUD_LOCATION; "global" is allowed
+# credentials = "/path/to/service-account.json"   # or GOOGLE_APPLICATION_CREDENTIALS; unset = gcloud
+default_model = "gemini-2.5-flash"
+
 [custom_providers.lmstudio]   # written by `kunji providers add`
 name = "LM Studio"
 base_url = "http://localhost:1234/v1"
 needs_key = false
+
+[plugins]          # provider plugins from other packages, see WRITING_PLUGINS.md
+enabled = true     # false turns plugins off completely
+allow = []         # entry point names to load, e.g. ["bedrock"]; nothing loads until listed
 
 [pricing."openai:gpt-4o-mini"]  # your own price override, USD per 1M tokens
 input = 0.15
@@ -108,8 +136,20 @@ Kunji needs to know how much a model costs to track your budgets and display liv
 
 *Note: All prices in the config and catalog are represented in **USD per 1 million tokens**, regardless of the display currency you choose.*
 
+### Reasoning
+`chat.reasoning` is `off` (default), `low`, `medium` or `high`. For Anthropic models it turns on extended thinking with a budget of 2,048, 8,192 or 16,384 tokens (kunji raises `max_tokens` so the answer still fits, and sends no temperature). For OpenAI-compatible providers it sends `reasoning_effort`. Use it only with models that support reasoning. `/think <level>` changes it for one chat. The model's reasoning is shown while it thinks and with `/thoughts`, but is not saved in your chat history unless you run `kunji config set chat.save_thinking true`.
+
 ### Context window warning
 `kunji chat` warns once when a conversation reaches 75% of the model's context window, for example `! This chat is ~150k tokens; claude-sonnet-4-5's limit is ~200k. /new starts fresh.` It then suggests `/new` or a model with a bigger window. Kunji adds the last answer's real input and output token counts to an estimate for the messages added since. If the provider gave no token count, it estimates from the history. Window sizes come from OpenRouter's public model list, cached with the prices for 24 hours (no extra request). A size in `[context_limits]` overrides that list. When no size is known, for example a local model, there is no warning. `/new` resets the warning.
+
+## Shell mode
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `do.shell` | `""` | Shell for `kunji do` (`bash`, `zsh`, `fish`, `sh`, `pwsh`, `powershell`, `cmd`). Empty means detect it. `--shell` wins over it |
+| `do.share_cwd` | `true` | Send the current folder and your home folder to the model with `kunji do` |
+
+There is no setting that runs commands without asking. See [shell-mode.md](shell-mode.md).
 
 ## Examples
 
@@ -119,6 +159,7 @@ kunji config set display.usd_rate 84
 kunji config set chat.max_tokens 8192
 kunji config set fallback '["groq:llama-3.3-70b-versatile"]'
 kunji config set updates.check false
+kunji keys migrate --to file   # keep keys in the encrypted file data/keys.enc (sets keys.backend)
 kunji config set context_limits.openai:gpt-4.1 100000
 kunji config set aliases.fast groq:llama-3.3-70b-versatile
 kunji config unset chat.system_prompt
@@ -128,11 +169,21 @@ kunji config unset chat.system_prompt
 
 See [Custom providers](CUSTOM_PROVIDERS.md) for a short guide on adding LM Studio, vLLM, or any OpenAI-compatible server (URL, provider id, model reference, and API key).
 
+## Provider plugins
+
+Other packages can add providers (see [Write a provider plugin](WRITING_PLUGINS.md)). They are
+code that runs with your permissions, so none load until you list them:
+`kunji config set plugins.allow '["bedrock"]'`. `plugins.enabled = false` disables plugins
+entirely. `kunji providers` and `kunji doctor` show what is loaded.
+
 ## Environment variables
 
 | Variable | Purpose |
 | --- | --- |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … | Provider keys (override the keychain) |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … | Provider keys (override the keychain and the encrypted file) |
 | `KUNJI_<PROVIDER>_API_KEY` | Key for any provider, e.g. `KUNJI_LMSTUDIO_API_KEY` |
+| `KUNJI_CHAT_KEY` | Key for encrypted chats (base64, 32 bytes) where there is no keychain. Wins over the keychain |
 | `KUNJI_HOME` | Keep config, data and cache in one folder |
 | `NO_COLOR` | Disable colours |
+| `FORCE_COLOR` | Keep colours on when output goes to a pipe or CI log |
+| `TERM=dumb` | Turns plain mode on (no boxes or live views) |

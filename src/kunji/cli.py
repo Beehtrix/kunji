@@ -24,7 +24,7 @@ from rich.padding import Padding
 from rich.syntax import Syntax
 from rich.text import Text
 
-from kunji import __version__, attachments, checkin, keystore
+from kunji import __version__, attachments, checkin, keystore, project
 from kunji import usage as ledger
 from kunji.catalog import Catalog, fmt_money, refresh, to_display
 from kunji.config import (
@@ -37,7 +37,9 @@ from kunji.config import (
     data_dir,
     validate_setting,
 )
-from kunji.i18n import set_language
+from kunji.engine import CAP_EXIT_CODE, CostCapError
+from kunji.errors import show_provider_error
+from kunji.i18n import set_language, t
 from kunji.keystore import KeyStoreError, mask
 from kunji.network import proxy_status, redact_value
 from kunji.providers import (
@@ -46,9 +48,21 @@ from kunji.providers import (
     ProviderError,
     expand_alias,
     make_provider,
+    plugins,
     resolve_ref,
 )
-from kunji.providers.registry import ProviderSpec, all_specs, get_spec, key_for, valid_provider_id
+from kunji.providers.plugins import FAILED, LOADED, NOT_ALLOWED, SKIPPED
+from kunji.providers.registry import (
+    ProviderSpec,
+    all_specs,
+    get_spec,
+    key_for,
+    plugin_infos,
+    valid_provider_id,
+)
+from kunji.providers.vertex import credentials_source
+from kunji.providers.vertex import describe_source as describe_vertex_source
+from kunji.providers.vertex import env_configured as vertex_env_set
 from kunji.ui import (
     Capped,
     Card,
@@ -64,12 +78,15 @@ from kunji.ui import (
     get_console,
     hint,
     set_max_width,
+    set_plain_flag,
+    set_plain_setting,
     status_text,
+    stream_live,
     success,
     warn,
 )
 from kunji.ui.components import _short
-from kunji.ui.theme import apply_theme, palette
+from kunji.ui.theme import apply_theme, get_err_console, palette
 
 app = typer.Typer(
     name="kunji",
@@ -107,6 +124,7 @@ def load_config() -> Config:
     set_max_width(cfg.max_width)
     apply_theme(str(cfg.get("display.theme", "dark")))
     set_language(cfg.get("display.language", "en"))
+    set_plain_setting(cfg.get("display.plain", False))
     return cfg
 
 
@@ -115,6 +133,7 @@ def apply_saved_theme() -> None:
     try:
         cfg = Config.load()
         theme, language = str(cfg.get("display.theme", "dark")), cfg.get("display.language", "en")
+        set_plain_setting(cfg.get("display.plain", False))
     except Exception:  # noqa: BLE001
         theme, language = "dark", "en"
     apply_theme(theme)
@@ -200,9 +219,16 @@ def root(
     verbose: bool = typer.Option(
         False, "--verbose", help="With --version, also show the Python version and OS."
     ),
+    plain: bool = typer.Option(
+        False,
+        "--plain",
+        help="Screen-reader friendly output: no boxes or live views, tables as label: value lines.",
+    ),
 ) -> None:
     """Run [bold]kunji[/] with no command to open the interactive menu."""
     apply_saved_theme()  # every command, including ones that never call load_config()
+    if plain:
+        set_plain_flag()
     if version:  # handled here so --verbose works in either order
         print_version(verbose)
         raise typer.Exit()
@@ -253,9 +279,26 @@ SystemFileOption = Annotated[
 ]
 
 
+NoProjectOption = Annotated[
+    bool,
+    typer.Option(
+        "--no-project",
+        help="Don't add KUNJI.md / AGENTS.md from this folder (overrides chat.project_file).",
+    ),
+]
+
+
 def resolve_system(system: str | None, system_file: str | None) -> str | None:
-    """The system prompt from -s, or from --system-file; giving both is an error."""
+    """The system prompt from -s (text or a saved `@name`), or --system-file; both is an error."""
+    from kunji import prompts
+
     if system_file is None:
+        if system is not None and prompts.preset_ref(system):
+            try:
+                return prompts.system_from_preset(system)[1]
+            except prompts.PromptError as exc:
+                error(str(exc), exc.hint)
+                raise typer.Exit(2) from exc
         return system
     if system is not None:
         error("Use either --system or --system-file, not both.")
@@ -272,13 +315,36 @@ def resolve_system(system: str | None, system_file: str | None) -> str | None:
     return text
 
 
-ToolsOption = Annotated[
-    bool,
+MaxCostOption = Annotated[
+    str | None,
     typer.Option(
-        "--tools",
-        help="Let the model read files here (read_file, list_dir). Each call asks you first.",
+        "--max-cost",
+        help="Stop this run once it has cost this much (in your display currency). Exit code 3.",
     ),
 ]
+
+
+def make_cap(cfg: Config, value: str | None):
+    """The per-run cap for `--max-cost`, or None when the flag is not used."""
+    if value is None:
+        return None
+    from kunji.engine import RunCap
+    from kunji.i18n import t
+
+    try:
+        limit = float(value)
+    except ValueError:
+        limit = math.nan
+    if not math.isfinite(limit) or limit <= 0:
+        error(t("cap.invalid"))
+        raise typer.Exit(2)
+    return RunCap(cfg, limit)
+
+
+def finish_capped(cap) -> None:
+    """Exit 3 when the cap stopped or refused something in this run."""
+    if cap is not None and cap.hit:
+        raise typer.Exit(CAP_EXIT_CODE)
 
 
 @app.command()
@@ -291,27 +357,45 @@ def chat(
         False, "--no-history", help="Don't save this chat (overrides chat.history)."
     ),
     system_file: SystemFileOption = None,
-    tools: ToolsOption = False,
+    max_cost: MaxCostOption = None,
+    no_project: NoProjectOption = False,
 ) -> None:
     """Interactive chat with streaming answers, /commands and a live cost meter."""
-    from kunji import history
+    from kunji import history, prompts
     from kunji.chat import ChatSession
 
+    source = prompts.preset_ref(system) if system_file is None else None
     system = resolve_system(system, system_file)
     cfg = load_config()
+    cap = make_cap(cfg, max_cost)
     record = None
     if resume:
         record = history.find(resume)
     elif last:
         record = history.latest()
         if record is None:
+            if locked := history.locked_count():
+                warn(history.locked_note(locked), _KEY_HINT)
             hint("No saved chats yet — starting a new one.")
     if not model and not cfg.get("default_model") and record is None:
         welcome(cfg)
         raise typer.Exit()
     require_interactive("Chat", 'For scripts use: kunji ask "your question"')
     _auto_prune(cfg, keep=[record.id] if record else [])
-    ChatSession(cfg, model, system, resume=record, no_history=no_history, tools=tools).run()
+    found = None
+    if record is None:  # a resumed chat keeps the system prompt it was saved with
+        system, found = project.apply(cfg, system, no_project)
+    ChatSession(
+        cfg,
+        model,
+        system,
+        resume=record,
+        no_history=no_history,
+        cap=cap,
+        system_source=source,
+        project=found,
+    ).run()
+    finish_capped(cap)
 
 
 def _auto_prune(cfg: Config, keep: list[str] | None = None) -> None:
@@ -337,20 +421,47 @@ def read_piped() -> str:
 
 
 def combine_parts(
-    question: str, piped: str, files: list[str] | None
+    question: str,
+    piped: str,
+    files: list[str] | None,
+    items: list[attachments.Attachment] | None = None,
 ) -> tuple[str, list[ImagePart]]:
-    """The message text, plus the images among `files` (text files are added to the text)."""
-    from kunji import attachments
+    """The message text, plus the images among `files` (text files are added to the text).
 
+    Pass `items` (already loaded from `files`) to avoid reading the files a second time.
+    """
     content = question
     if piped.strip():
         content = f"{question}\n\n```\n{piped.rstrip()}\n```" if question else piped
     images: list[ImagePart] = []
     if files:
-        items = attachments.load_many(files)
+        items = items if items is not None else attachments.load_many(files)
         content = attachments.with_files(content, items)
         images = attachments.images_of(items)
     return content, images
+
+
+def refuse_secrets(
+    cfg: Config, question: str, piped: str, items: list[attachments.Attachment] | None
+) -> None:
+    """Exit with code 2 (nothing sent) if the question, piped text or files hold a likely secret.
+
+    `items` are the attachments that will be sent, so the check sees what the request carries.
+    """
+    from kunji import secret_scan
+
+    if not secret_scan.enabled(cfg):
+        return
+    known = secret_scan.known_keys(cfg)
+    findings = secret_scan.scan(question, "message", known) + secret_scan.scan(
+        piped, "stdin", known
+    )
+    findings += secret_scan.scan_message("", items or [], known)
+    if not findings:
+        return
+    get_err_console().print(secret_scan.card(findings))
+    error(t("secrets.refused"), t("secrets.refused_hint"))
+    raise typer.Exit(2)
 
 
 def combine(question: str, piped: str, files: list[str] | None) -> str:
@@ -364,6 +475,7 @@ def one_shot(
     system: str | None,
     raw: bool,
     images: list[ImagePart] | None = None,
+    cap=None,
 ) -> None:
     from kunji.engine import stream_turn
 
@@ -371,32 +483,46 @@ def one_shot(
     sys_prompt = system if system is not None else str(cfg.get("chat.system_prompt") or "")
     messages = [Message("user", content, images=list(images or []))]
     if raw or not sys.stdout.isatty():
-        stream_turn(
-            cfg,
-            spec,
-            model_id,
-            messages,
-            sys_prompt,
-            on_text=lambda t: (sys.stdout.write(t), sys.stdout.flush()),
-        )
+        try:
+            stream_turn(
+                cfg,
+                spec,
+                model_id,
+                messages,
+                sys_prompt,
+                on_text=lambda t: (sys.stdout.write(t), sys.stdout.flush()),
+                cap=cap,
+            )
+        except CostCapError as exc:
+            error(exc.message, exc.hint)
+            raise typer.Exit(CAP_EXIT_CODE) from exc
         sys.stdout.write("\n")
+        if cap is not None and cap.hit:
+            warn(cap.stopped_message())
+        finish_capped(cap)
         return
-    from rich.live import Live
-
     from kunji.chat import meta_line
 
     view = StreamView(motion=cfg.motion)
-    with Live(view, console=console, refresh_per_second=12, transient=True):
-        result = stream_turn(
-            cfg,
-            spec,
-            model_id,
-            messages,
-            sys_prompt,
-            on_text=lambda t: setattr(view, "text", view.text + t),
-        )
+    try:
+        with stream_live(view, console):
+            result = stream_turn(
+                cfg,
+                spec,
+                model_id,
+                messages,
+                sys_prompt,
+                on_text=lambda t: setattr(view, "text", view.text + t),
+                cap=cap,
+            )
+    except CostCapError as exc:
+        error(exc.message, exc.hint)
+        raise typer.Exit(CAP_EXIT_CODE) from exc
     console.print(Capped(answer(result.text)))
     console.print(meta_line(result, cfg))
+    if cap is not None and cap.hit:
+        warn(cap.stopped_message())
+    finish_capped(cap)
 
 
 FILE_OPTION = typer.Option(
@@ -415,17 +541,113 @@ def ask(
     file: list[str] = FILE_OPTION,
     raw: bool = typer.Option(False, "--raw", help="Plain text output (default when piped)."),
     system_file: SystemFileOption = None,
+    max_cost: MaxCostOption = None,
+    json_schema: str = typer.Option(
+        None,
+        "--json-schema",
+        help="Answer with JSON that matches this JSON Schema file. Only the JSON is printed.",
+    ),
+    as_json: bool = typer.Option(
+        False, "--json", help="Answer with any JSON object. Only the JSON is printed."
+    ),
+    allow_secrets: bool = typer.Option(
+        False, "--allow-secrets", help="Send even if the input looks like it holds a secret."
+    ),
+    no_project: NoProjectOption = False,
 ) -> None:
     """One question, one answer. Works with pipes: [dim]npm test 2>&1 | kunji ask "fix this"[/]"""
+    if json_schema and as_json:
+        error(t("ask.json.both"))
+        raise typer.Exit(2)
     system = resolve_system(system, system_file)
     cfg = load_config()
+    cap = make_cap(cfg, max_cost)
     question = " ".join(prompt or []).strip()
     piped = read_piped()
     if not question and not piped.strip() and not file:
         error("Nothing to ask.", 'Usage: kunji ask "your question"')
         raise typer.Exit(2)
-    content, images = combine_parts(question, piped, file)
-    one_shot(cfg, content, model, system, raw, images)
+    items = attachments.load_many(file) if file else None
+    content, images = combine_parts(question, piped, file, items)
+    if not allow_secrets:
+        refuse_secrets(cfg, question, piped, items)
+    system, found = project.apply(cfg, system, no_project)
+    if found and sys.stdout.isatty() and not raw:
+        hint("  " + project.describe(found))
+    if json_schema or as_json:
+        _ask_json(cfg, content, model, system, images, json_schema)
+        return
+    one_shot(cfg, content, model, system, raw, images, cap)
+
+
+def _ask_json(
+    cfg: Config,
+    content: str,
+    model: str | None,
+    system: str | None,
+    images: list[ImagePart],
+    schema_path: str | None,
+) -> None:
+    """Print only a JSON answer that passed local validation; exit 4 if it never does."""
+    from kunji import structured
+    from kunji.engine import stream_turn
+    from kunji.providers.base import StructuredOutput
+
+    try:
+        schema = structured.load_schema(schema_path) if schema_path else None
+    except structured.SchemaError as exc:
+        error(str(exc))
+        raise typer.Exit(2) from exc
+    spec, model_id = resolve_ref(cfg, model)
+    base = system if system is not None else str(cfg.get("chat.system_prompt") or "")
+    sys_prompt = f"{base}\n\n{structured.JSON_RULE}".strip()
+
+    def run(messages: list[Message], wanted: StructuredOutput) -> str:
+        result = stream_turn(cfg, spec, model_id, messages, sys_prompt, structured=wanted)
+        if result.interrupted:
+            raise KeyboardInterrupt  # cancelled: do not validate or retry a partial answer
+        return result.text
+
+    try:
+        value = structured.ask_structured(
+            run, Message("user", content, images=list(images)), schema
+        )
+    except structured.InvalidAnswer as exc:
+        error(t("ask.json.invalid", model=f"{spec.id}:{model_id}"), str(exc))
+        raise typer.Exit(structured.EXIT_INVALID) from exc
+    sys.stdout.write(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+
+
+@app.command("do")
+def do_cmd(
+    request: list[str] = typer.Argument(None, help="What you want to do, in plain words."),
+    model: str = typer.Option(None, "--model", "-m", help="provider:model"),
+    shell: str = typer.Option(None, "--shell", help="bash, zsh, fish, sh, pwsh, powershell, cmd."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Show the command; never offer to run it."
+    ),
+    no_history: bool = typer.Option(False, "--no-history", help="Don't save this to history."),
+) -> None:
+    """Describe a command, review it, then run it. [dim]kunji do "find files over 100 MB"[/]
+
+    The command is shown with its risks and runs only if you choose Run.
+    """
+    from kunji import shell as shell_mode
+
+    text = " ".join(request or []).strip()
+    if not text:
+        error("Nothing to do.", 'Usage: kunji do "what you want to do"')
+        raise typer.Exit(2)
+    require_interactive("kunji do", "It never runs a command without you choosing Run.")
+    cfg = load_config()
+    try:
+        code = shell_mode.run_do(
+            cfg, text, model=model, shell_name=shell, dry_run=dry_run, no_history=no_history
+        )
+    except shell_mode.ShellError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(2) from exc
+    raise typer.Exit(code)
 
 
 @app.command("run-prompt", hidden=True)
@@ -457,27 +679,36 @@ def compare(
     as_json: bool = typer.Option(
         False, "--json", help="Print one JSON object for scripts (costs in USD), no live screen."
     ),
+    max_cost: MaxCostOption = None,
 ) -> None:
     """Same prompt, several models, side by side — with speed and cost."""
     from kunji.compare import collect_lanes, compare_json, default_refs, run_compare
 
     cfg = load_config()
+    cap = make_cap(cfg, max_cost)
     try:
         refs = list(dict.fromkeys(expand_alias(cfg, m) for m in model or [])) or default_refs(cfg)
     except ProviderError as exc:
-        error(exc.message, exc.hint)
+        show_provider_error(exc)
         raise typer.Exit(2) from exc
     if len(refs) < 1:
         error("No models to compare.", "Add providers with: kunji keys add   or pass -m a -m b")
         raise typer.Exit(2)
+    keystore.unlock()  # one passphrase prompt, before the lane threads start
     text = " ".join(prompt)
     if as_json:
-        lanes = collect_lanes(cfg, text, refs, live=False)
+        lanes = collect_lanes(cfg, text, refs, live=False, cap=cap)
         print(json.dumps(compare_json(text, lanes), indent=2, allow_nan=False))
+        if cap is not None and cap.hit:
+            warn(cap.stopped_message())
+        finish_capped(cap)
         return
     if len(refs) == 1:
         hint("  Tip: add more models with -m provider:model")
-    run_compare(cfg, text, refs)
+    run_compare(cfg, text, refs, **({} if cap is None else {"cap": cap}))
+    if cap is not None and cap.hit:
+        warn(cap.stopped_message())
+    finish_capped(cap)
 
 
 @app.command()
@@ -639,6 +870,31 @@ def _choose_provider(cfg: Config) -> str:
     return choice
 
 
+def _ask_azure_resource(cfg: Config, spec: ProviderSpec, resource: str | None) -> ProviderSpec:
+    """Azure URLs contain the resource name, so `keys add azure` needs it too."""
+    from kunji.providers.azure import valid_resource
+
+    current = str(cfg.provider_entry(spec.id).get("resource", ""))
+    name = (resource or "").strip()
+    if not name and not current and spec.base_url:
+        return spec  # a full providers.azure.base_url is already set
+    if not name:
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            from kunji.ui.input import pick_or_type
+
+            asked = pick_or_type(t("azure.resource.prompt"), [], current)
+            name = (asked or "").strip()
+        else:
+            name = current
+    if not valid_resource(name):
+        error(t("azure.resource.missing"))
+        raise typer.Exit(1)
+    entry = cfg.provider_entry(spec.id) or {}
+    entry["resource"] = name
+    cfg.set(f"providers.{spec.id}", entry)  # saved by keys_add once the key is stored
+    return get_spec(cfg, spec.id)
+
+
 @keys_app.command("add")
 def keys_add(
     provider: str = typer.Argument(None, help="Provider id, e.g. openai, anthropic, gemini."),
@@ -647,6 +903,7 @@ def keys_add(
         False, "--key-stdin", help="Read the key from stdin (for scripts)."
     ),
     no_verify: bool = typer.Option(False, "--no-verify", help="Skip the online key check."),
+    resource: str = typer.Option(None, "--resource", help=t("azure.resource.help")),
 ) -> None:
     """Add or replace a provider's API key (stored in your OS keychain)."""
     from kunji.chat import save_models_cache
@@ -655,8 +912,12 @@ def keys_add(
     cfg = load_config()
     pid = provider or _choose_provider(cfg)
     spec = get_spec(cfg, pid)
+    if spec.kind == "azure":
+        spec = _ask_azure_resource(cfg, spec, resource)
 
     key: str | None = None
+    if spec.needs_key and not key_stdin:
+        keystore.unlock()  # ask for the file passphrase before any spinner starts
     if spec.needs_key:
         if key_stdin:
             key = sys.stdin.readline().strip()
@@ -754,7 +1015,11 @@ def keys_list(
             state, where = "LOCAL", "—"
         elif key:
             state = "ENV" if source.startswith("env:") else "KEY SET"
-            where = source.replace("env:", "") if source.startswith("env:") else "keychain"
+            where = (
+                source.replace("env:", "")
+                if source.startswith("env:")
+                else (t("keys.where.file") if source == "file" else "keychain")
+            )
         else:
             state, where = "MISSING", "—"
         if as_json:
@@ -821,10 +1086,59 @@ def keys_remove(
     if _default_ref(cfg).startswith(f"{spec.id}:"):
         cfg.set("default_model", "")
     cfg.save()
-    success(f"Removed {spec.name}", "key deleted from keychain" if removed else "no stored key")
+    success(
+        f"Removed {spec.name}",
+        t("keys.remove.deleted", store=keystore.backend_name())
+        if removed
+        else t("keys.remove.none"),
+    )
     _, source = key_for(spec)
     if source.startswith("env:"):
         warn(f"A key is still set in the environment ({source[4:]}).")
+
+
+@keys_app.command("migrate")
+def keys_migrate(
+    to: str = typer.Option(..., "--to", help=t("keys.migrate.opt_to")),
+) -> None:
+    """Move your stored keys between the OS keychain and the encrypted file (data/keys.enc)."""
+    to = to.strip().lower()
+    if to not in keystore.BACKENDS:
+        error(t("keys.migrate.unknown", to=to), t("keys.migrate.unknown_hint"))
+        raise typer.Exit(1)
+    cfg = load_config()
+    if keystore.configured_backend() == to:
+        hint(t("keys.migrate.already", store=keystore.backend_name()))
+        return
+    if to == "file":
+        require_interactive_or_env()
+    moved, missing = keystore.migrate(list(all_specs(cfg)), to)
+    cfg.set("keys.backend", to)
+    cfg.save()  # the old copies stay until the new backend is saved
+    kept = keystore.remove_old_copies(moved, to) if moved else []
+    keystore.forget_passphrase()
+    if not moved:
+        detail = t("keys.migrate.none_found")
+    elif kept:
+        detail = t("keys.migrate.kept_old", names=", ".join(kept))
+    else:
+        detail = t("keys.migrate.removed_old")
+    success(
+        t("keys.migrate.moved_one", count=1, store=keystore.backend_name())
+        if len(moved) == 1
+        else t("keys.migrate.moved", count=len(moved), store=keystore.backend_name()),
+        detail,
+    )
+    if missing and moved:
+        hint("  " + t("keys.migrate.missing", names=", ".join(missing)))
+
+
+def require_interactive_or_env() -> None:
+    if not os.environ.get(keystore.PASSPHRASE_ENV):
+        require_interactive(
+            t("keys.migrate.choose_passphrase"),
+            t("keys.migrate.or_set_env", env=keystore.PASSPHRASE_ENV),
+        )
 
 
 @keys_app.command("test")
@@ -844,7 +1158,7 @@ def keys_test(provider: str = typer.Argument(None, help="Only test this provider
         hint("No providers to test. Add one: kunji keys add")
         return
     failures = 0
-    hints: list[tuple[str, str]] = []
+    failed: list[tuple[ProviderSpec, ProviderError]] = []
     with Steps() as steps:
         for pid in targets:
             spec = get_spec(cfg, pid)
@@ -855,15 +1169,14 @@ def keys_test(provider: str = typer.Argument(None, help="Only test this provider
                 failures += 1
                 continue
             try:
-                steps.run(spec.name, prov.list_models, done=lambda m: f"{len(m)} models")
+                steps.run(spec.name, prov.verify_key, done=lambda _: "key works")
             except ProviderError as exc:
                 failures += 1
-                if exc.hint:
-                    hints.append((spec.name, exc.hint))
+                failed.append((spec, exc))
             finally:
                 prov.close()
-    for name, text in hints:
-        warn(f"{name}: {text}")
+    for spec, exc in failed:
+        show_provider_error(exc, spec=spec)
     if failures:
         raise typer.Exit(1)
 
@@ -880,14 +1193,22 @@ def providers_list(ctx: typer.Context) -> None:
     rows = []
     for pid, spec in all_specs(cfg).items():
         kind = (
-            "local"
+            t("vertex.login")
+            if spec.kind == "vertex"
+            else "local"
             if not spec.needs_key
-            else ("Anthropic API" if spec.kind == "anthropic" else "OpenAI-compatible")
+            else {"anthropic": "Anthropic API", "bedrock": "AWS Bedrock"}.get(
+                spec.kind, "OpenAI-compatible"
+            )
         )
         if spec.custom:
             kind = "custom"
+        elif spec.kind == "plugin":
+            kind = "plugin"
         key, _ = key_for(spec)
         state = "LOCAL" if not spec.needs_key else ("KEY SET" if key else "—")
+        if spec.kind == "vertex":
+            state = t("vertex.state.login")
         rows.append(
             [pid, spec.name, kind, spec.env_vars[0] if spec.env_vars else "—", status_text(state)]
         )
@@ -904,7 +1225,65 @@ def providers_list(ctx: typer.Context) -> None:
             title="Providers",
         )
     )
+    waiting = [i.name for i in plugin_infos(cfg) if i.status == NOT_ALLOWED]
+    if waiting:
+        names = json.dumps(sorted(set(waiting) | set(plugins.allowed(cfg))))
+        hint(f"  Installed plugins not loaded: {', '.join(waiting)}. Plugins are code from other")
+        hint(f"  packages, so you choose which run: kunji config set plugins.allow '{names}'")
     hint("  Add a custom OpenAI-compatible server: kunji providers add <id> --base-url <url>")
+
+
+@providers_app.command("status")
+def providers_status(
+    as_json: bool = typer.Option(False, "--json", help="Print JSON for scripts."),
+) -> None:
+    """Check every configured provider and key at once. Exit code 1 if any fails."""
+    from kunji.providers.status import check_all
+
+    results = check_all(load_config())
+    failed = any(not r.ok for r in results)
+    if as_json:
+        print(json.dumps({"providers": [r.as_dict() for r in results]}, indent=2))
+        raise typer.Exit(1 if failed else 0)
+    if not results:
+        hint(t("providers.status.none"))
+        return
+    reasons = {
+        "no_key": t("providers.status.no_key"),
+        "key_rejected": t("providers.status.key_rejected"),
+        "rate_limited": t("providers.status.rate_limited"),
+        "server_error": t("providers.status.server_error"),
+        "timeout": t("providers.status.timeout"),
+        "http_error": t("providers.status.http_error"),
+        "unreachable": t("providers.status.unreachable"),
+    }
+    rows = []
+    for r in results:
+        if r.ok:
+            mark, note = "OK", ""
+        else:
+            reason = reasons[r.code]
+            if r.status is not None and r.code != "http_error":
+                reason = f"{r.status} {reason}"
+            elif r.status is not None:
+                reason = f"{reason} {r.status}"
+            mark, note = "FAIL", reason
+        latency = "" if r.latency_ms is None else f"{r.latency_ms} ms"
+        rows.append([r.name, status_text(("✓ " if r.ok else "✗ ") + mark), latency, note])
+    console.print(
+        ResponsiveTable(
+            [
+                Column(t("providers.status.col.provider"), min_width=8),
+                Column(t("providers.status.col.status"), min_width=6),
+                Column(t("providers.status.col.latency"), priority=1, min_width=6),
+                Column(t("providers.status.col.reason"), min_width=10, ratio=1),
+            ],
+            rows,
+            title=t("providers.status.title"),
+        )
+    )
+    if failed:
+        raise typer.Exit(1)
 
 
 @providers_app.command("add")
@@ -933,6 +1312,76 @@ def providers_add(
     )
     cfg.save()
     success(f"Added {name or provider_id}", "next: kunji keys add " + provider_id)
+
+
+@providers_app.command("scan")
+def providers_scan(
+    yes: bool = typer.Option(False, "--yes", "-y", help="Save every server found, without asking."),
+) -> None:
+    """Look for local model servers (Ollama, LM Studio, llama.cpp, vLLM, Jan) on this computer."""
+    from kunji import scan as scanner
+
+    cfg = load_config()
+    hint(t("scan.start"))
+    found = scanner.scan()
+    if not found:
+        warn(t("scan.none"), t("scan.none_hint"))
+        return
+    specs = all_specs(cfg)
+    known_urls = {
+        s.base_url.rstrip("/").replace("//localhost", "//127.0.0.1"): s for s in specs.values()
+    }
+    rows = []
+    for item in found:
+        existing = known_urls.get(item.base_url)
+        state = t("scan.state.saved", id=existing.id) if existing else t("scan.state.new")
+        rows.append([item.server.name, str(item.server.port), str(item.models), state])
+    get_console().print(
+        ResponsiveTable(
+            [
+                Column(t("scan.col.server"), min_width=8),
+                Column(t("scan.col.port"), priority=2, min_width=5),
+                Column(t("scan.col.models"), min_width=6),
+                Column(t("scan.col.status"), priority=1, min_width=8),
+            ],
+            rows,
+            title=t("scan.title"),
+        )
+    )
+    todo = [f for f in found if f.base_url not in known_urls]
+    if not todo:
+        return
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if not yes and not interactive:
+        hint(t("scan.save_hint"))
+        return
+    _save_scanned(cfg, todo, set(specs), yes)
+
+
+def _save_scanned(cfg: Config, todo: list, taken: set[str], yes: bool) -> None:
+    """Save each found server as a custom provider, asking first unless --yes."""
+    from kunji.ui.input import confirm
+
+    saved = 0
+    for item in todo:
+        pid = item.server.id
+        n = 2
+        while pid in taken:  # the id is used by another endpoint: keep that one, pick a free id
+            pid = f"{item.server.id}-{n}"
+            n += 1
+        if not valid_provider_id(pid):
+            continue
+        if not yes and not confirm(t("scan.ask", name=item.server.name), default=True):
+            continue
+        cfg.set(
+            f"custom_providers.{pid}",
+            {"name": item.server.name, "base_url": item.base_url, "needs_key": False},
+        )
+        taken.add(pid)
+        saved += 1
+        success(t("scan.saved", name=item.server.name), t("scan.next", id=pid))
+    if saved:
+        cfg.save()
 
 
 @providers_app.command("remove")
@@ -1149,6 +1598,17 @@ def prompts_path() -> None:
 # Chat history -------------------------------------------------------------------
 
 
+_KEY_HINT = "Restore the key with: kunji history key import   (or set KUNJI_CHAT_KEY)"
+
+
+def _warn_locked() -> None:
+    """Say so when encrypted chats exist that can't be opened, so they don't just vanish."""
+    from kunji import history
+
+    if locked := history.locked_count():
+        warn(history.locked_note(locked), _KEY_HINT)
+
+
 def _history_table(records, title: str, empty: str, snippets: dict | None = None) -> None:
     rows = []
     for r in records:
@@ -1194,6 +1654,7 @@ def history_list(
     cfg = load_config()
     records = history.list_all()
     _history_table(records[:limit], "Saved chats", "No saved chats yet. Start one: kunji chat")
+    _warn_locked()
     if len(records) > limit:
         hint(f"  …and {len(records) - limit} older. Show more with --limit {len(records)}")
     if not cfg.get("chat.history", True):
@@ -1215,6 +1676,7 @@ def history_search(text: list[str] = typer.Argument(..., help="Words to look for
         "Nothing matched.",
         snippets={h.record.id: _highlight(h) for h in hits},
     )
+    _warn_locked()
 
 
 def _highlight(hit) -> Text:
@@ -1309,6 +1771,8 @@ def history_export(
     text = history.to_json(record) if fmt == "json" else history.to_markdown(record, load_config())
     atomic_write(path, text.encode("utf-8"), create_dir=False)
     success(f"Exported to {path}")
+    if history.encrypt_enabled():
+        hint("  Note: the exported file is not encrypted.")
 
 
 def _warn_index_dirty() -> None:
@@ -1319,6 +1783,123 @@ def _warn_index_dirty() -> None:
         f"Close other kunji processes and delete {history_index.index_path()}"
         " (or run: kunji history reindex).",
     )
+
+
+@history_app.command("encrypt")
+def history_encrypt() -> None:
+    """Encrypt your existing saved chats (needs a chat key; see: kunji history key)."""
+    _convert_history(True)
+
+
+@history_app.command("decrypt")
+def history_decrypt() -> None:
+    """Turn your encrypted chats back into plain files."""
+    _convert_history(False)
+
+
+def _convert_history(to_encrypted: bool) -> None:
+    from kunji import history
+
+    try:
+        result = history.convert(to_encrypted)
+    except history.HistoryError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    word = "Encrypted" if to_encrypted else "Decrypted"
+    success(f"{word} {result.converted} chat{'s' if result.converted != 1 else ''}")
+    if result.skipped:
+        form = "encrypted" if to_encrypted else "plain"
+        hint(f"  {result.skipped} already {form}, left as they are.")
+    if result.failed:
+        error(
+            f"Couldn't convert {len(result.failed)} chat{'s' if len(result.failed) != 1 else ''}; "
+            "they were left unchanged.",
+            "; ".join(f"{name}: {why}" for name, why in result.failed[:5]),
+        )
+        raise typer.Exit(1)
+
+
+key_app = typer.Typer(
+    help="Back up or restore the key that protects encrypted chats.",
+    no_args_is_help=True,
+    rich_markup_mode="rich",
+)
+history_app.add_typer(key_app, name="key")
+
+
+@key_app.command("export")
+def history_key_export(
+    source: str = typer.Option(
+        "auto",
+        "--from",
+        help="auto: the key in use (KUNJI_CHAT_KEY wins). keychain: the stored key.",
+    ),
+) -> None:
+    """Print the chat key so you can back it up. Anyone with it can read your encrypted chats."""
+    if source not in ("auto", "keychain"):
+        error(f"Unknown source '{source}'.", "Use --from keychain, or leave it out.")
+        raise typer.Exit(1)
+    try:
+        text = keystore.export_chat_key(from_keychain=source == "keychain")
+    except KeyStoreError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    warn(
+        "Anyone with this key can read your encrypted chats. Keep it somewhere safe and private.",
+        "Without it your encrypted chats can't be opened.",
+    )
+    print(text)
+
+
+@key_app.command("import")
+def history_key_import(
+    key: str = typer.Argument(None, help="The key (leave out to type or pipe it in)."),
+    force: bool = typer.Option(
+        False, "--force", help="Replace a different key already in the keychain."
+    ),
+) -> None:
+    """Restore the chat key from a backup."""
+    if key is None:
+        key = typer.prompt("Chat key", hide_input=True)
+    try:
+        keystore.import_chat_key(key, replace=force)
+    except KeyStoreError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    success("Chat key saved to the keychain")
+
+
+@key_app.command("delete")
+def history_key_delete(
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask for confirmation."),
+) -> None:
+    """Remove the chat key from the keychain. Encrypted chats can't be opened without it."""
+    try:
+        stored = keystore.chat_key_in_keychain()  # the env override doesn't hide it
+    except KeyStoreError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    if not stored:
+        hint("There is no chat key in the keychain.")
+        return
+    warn(
+        "Without the key, encrypted chats can't be opened. Back it up first: "
+        "kunji history key export",
+        "Or turn them back into plain files first: kunji history decrypt",
+    )
+    if not yes:
+        require_interactive("Confirmation", "Use: kunji history key delete --yes")
+        from kunji.ui.input import confirm
+
+        if not confirm("Delete the chat key?", default=False):
+            raise typer.Exit(1)
+    try:
+        keystore.delete_chat_key()
+    except KeyStoreError as exc:
+        error(str(exc), exc.hint)
+        raise typer.Exit(1) from exc
+    success("Chat key deleted")
+    _warn_locked()
 
 
 @history_app.command("delete")
@@ -1794,18 +2375,25 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
         error(f"Unknown setting '{root}'.", "Known: " + ", ".join(sorted(DEFAULTS)))
         raise typer.Exit(2)
     cfg = load_config()
-    parsed = value if root == "default_model" or key.startswith("aliases.") else coerce(value)
+    keep_text = root == "default_model" or key.startswith("aliases.") or key == "chat.reasoning"
+    parsed = value if keep_text else coerce(value)
     try:
         validate_setting(key, parsed)
     except ConfigError as exc:
         error(str(exc))
         raise typer.Exit(2) from exc
+    if key == "chat.encrypt" and parsed is True and not _prepare_encryption():
+        raise typer.Exit(1)
     cfg.set(key, parsed)
     cfg.save()
+    if key == "chat.encrypt":
+        _after_encrypt_setting(parsed)
     if key == "display.theme":
         apply_theme(str(parsed))
     if key == "display.language":
         set_language(parsed)
+    if key == "display.plain":
+        set_plain_setting(parsed)
     success(f"{key} = {cfg.get(key)!r}")
     if key.startswith("aliases.") and key[len("aliases.") :] in all_specs(cfg):
         warn(
@@ -1813,6 +2401,28 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
             "and this alias is never used.",
             "Pick another alias name.",
         )
+
+
+def _prepare_encryption() -> bool:
+    """Make sure there is a chat key before chat.encrypt is turned on. False if there can't be."""
+    try:
+        keystore.create_chat_key()
+    except KeyStoreError as exc:
+        error(f"Can't turn on chat encryption. {exc}", exc.hint)
+        return False
+    return True
+
+
+def _after_encrypt_setting(on: object) -> None:
+    from kunji import history
+
+    if on:
+        if not history.drop_index():  # chat text in plain SQLite; search reads the chats instead
+            _warn_index_dirty()
+        hint("  New chats are encrypted. Encrypt the ones you have: kunji history encrypt")
+        hint("  Back up the key (without it chats can't be opened): kunji history key export")
+    else:
+        hint("  Encrypted chats stay encrypted. Turn them back: kunji history decrypt")
 
 
 @config_app.command("unset")
@@ -1850,6 +2460,31 @@ def _private(text: str) -> str:
     text = _USER_DIR.sub("~", text)
     text = _IPV4.sub("<ip>", text)
     return _IPV6.sub("<ip>", text)
+
+
+def add_plugin_check(cfg: Config, add: Callable[[DoctorCheck], None]) -> None:
+    """The Plugins row: each installed provider plugin and whether it loaded."""
+    if not plugins.enabled(cfg):
+        add(DoctorCheck("plugins", "Plugins: off", "ok", "plugins.enabled is false"))
+        return
+    infos = plugin_infos(cfg)
+    if not infos:
+        return
+    parts = []
+    for i in infos:
+        if i.status == LOADED:
+            parts.append(f"{i.label} loaded")
+        elif i.status == NOT_ALLOWED:
+            parts.append(f"{i.label} not allowed (kunji config set plugins.allow ...)")
+        else:
+            parts.append(f"{i.label} {i.status}: {i.reason}")
+    text = "; ".join(parts)
+    if any(i.status in (FAILED, SKIPPED) for i in infos):
+        add(
+            DoctorCheck("plugins", "Plugins", "warn", text, mark="warn", json_detail=_private(text))
+        )
+    else:
+        add(DoctorCheck("plugins", "Plugins", "ok", text, json_detail=_private(text)))
 
 
 @dataclass
@@ -1910,7 +2545,24 @@ def _doctor_checks(
                 json_detail=_private(str(exc)),
             )
         )
-    if keystore.backend_available():
+    if keystore.configured_backend() == "file":
+        path = keystore.keys_file()
+        problem = None
+        if path.exists() and os.name == "posix" and path.stat().st_mode & 0o077:
+            problem = t("doctor.keys.file_perms", path=str(path))
+        add(
+            DoctorCheck(
+                "keychain",
+                t("doctor.keys.file_label"),
+                "fail" if problem else "ok",
+                problem,
+                None,
+                bool(problem),
+                "warn",
+                json_detail="encrypted file",
+            )
+        )
+    elif keystore.backend_available():
         backend = keystore.backend_name()
         starting(f"Keychain: {backend}")
         try:
@@ -1942,13 +2594,15 @@ def _doctor_checks(
                 "No OS keychain found",
                 "fail",
                 None,
-                "use environment variables for keys",
+                t("doctor.keys.recommend_file"),
                 True,
                 "warn",
             )
         )
     configured = [
-        pid for pid, spec in all_specs(cfg).items() if cfg.provider_entry(pid) or key_for(spec)[0]
+        pid
+        for pid, spec in all_specs(cfg).items()
+        if cfg.provider_entry(pid) or key_for(spec)[0] or (pid == "vertex" and vertex_env_set())
     ]
     if configured:
         add(DoctorCheck("providers", "Providers", "ok", ", ".join(configured)))
@@ -1956,6 +2610,25 @@ def _doctor_checks(
         add(
             DoctorCheck(
                 "providers", "No providers yet", "warn", None, "run: kunji keys add", mark="warn"
+            )
+        )
+    add_plugin_check(cfg, add)
+    if "vertex" in configured:
+        usable, how = describe_vertex_source(cfg)
+        uses_file = credentials_source(cfg)[1] is not None
+        add(
+            DoctorCheck(
+                "vertex_credentials",
+                t("doctor.vertex.ok") if usable else t("doctor.vertex.fail"),
+                "ok" if usable else "fail",
+                how,
+                None
+                if usable
+                else t("doctor.vertex.fix_file")
+                if uses_file
+                else t("doctor.vertex.fix"),
+                not usable,
+                "ok" if usable else "warn",
             )
         )
     if problem := cfg.proxy_problem():
@@ -2075,6 +2748,7 @@ def upgrade(
     if not latest:
         success(f"You're on the latest version ({__version__})")
         return
+    hint("  " + t("upgrade.whats_new_in", version=latest, url=up.changelog_url(latest)))
     if check:
         hint("  Upgrade with: kunji upgrade")
         return
@@ -2103,9 +2777,12 @@ def version() -> None:
 
 
 def _rewrite_prompt_shortcut(argv: list[str]) -> list[str]:
-    """`kunji @commit ...` → `kunji run-prompt commit ...`"""
-    if len(argv) > 1 and argv[1].startswith("@") and len(argv[1]) > 1:
-        return [argv[0], "run-prompt", argv[1][1:], *argv[2:]]
+    """`kunji @commit ...` → `kunji run-prompt commit ...`, also after root flags (`--plain`)."""
+    i = 1
+    while i < len(argv) and argv[i] in ("--plain", "--verbose"):
+        i += 1
+    if i < len(argv) and argv[i].startswith("@") and len(argv[i]) > 1:
+        return [*argv[:i], "run-prompt", argv[i][1:], *argv[i + 1 :]]
     return argv
 
 
@@ -2125,7 +2802,7 @@ def main() -> None:
         error(str(exc))
         sys.exit(1)
     except ProviderError as exc:
-        error(exc.message, exc.hint)
+        show_provider_error(exc)
         sys.exit(1)
     except KeyStoreError as exc:
         error(str(exc), exc.hint)

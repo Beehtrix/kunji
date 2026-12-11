@@ -6,18 +6,193 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-08
+
+### Changed
+- **Better token estimates when a provider reports no usage.** The `~` token counts were a flat
+  four characters per token, which was 30-75% off for JSON, Markdown, Hindi and Chinese. They now
+  count letters, punctuation runs and repeats, whitespace, groups of digits, emoji and non-Latin
+  scripts separately, so the estimate is within about 12% of OpenAI's cl100k_base counts on the
+  English, code, JSON, Hindi, Chinese, Markdown-rule, emoji and long-number samples (the average
+  error across a 23-sample corpus drops from 23% to 8%). A long rule such as `-----`, a banner
+  comment, an emoji or a ten-digit number no longer throws the count off. No new dependency and no
+  new network call.
+- **Setup guides for LM Studio, vLLM and the llama.cpp server.** The "Custom servers" docs page
+  now shows, for each of them, how to start the server, the exact `kunji providers add` command
+  and how to check the connection, plus a table of the common errors (server not running, wrong
+  port, address without `/v1`, rejected or missing API key) and what to do about each. The
+  llama.cpp default port is `9931` in current builds, not `8080`.
+- **Docs refresh.** The README, `ROADMAP.md`, `docs/COMMANDS.md` and `docs/CONFIG.md` now match
+  the current commands and settings. The docs site has new guides for undo and branch, the
+  settings form and the language setting, and the install page covers Homebrew, the macOS
+  Gatekeeper warning and the glibc 2.35 requirement of the Linux ARM64 download. A new check,
+  `python scripts/check_settings_docs.py`, fails CI when a setting in the Settings form is missing
+  from the configuration docs.
+- **Clearer docs.** The sidebar is grouped as Start, Use kunji, Providers, Costs & safety,
+  Reference and Help, with the how-to articles and extra guides in a "Guides & articles" group
+  at the bottom. Every page now opens with a one-paragraph summary and a copyable example, and
+  the docs build fails if a page has no description. The theme is lighter: system fonts for
+  text and code, one accent colour, no gradients, light or dark following your OS, and wide
+  tables scroll on small screens. New: an [API keys](https://kunji.iamsuraj.me/docs/guides/keys/)
+  page, and a section on model aliases in "Models & aliases".
+- **Simpler website.** The landing page is now one screen: the pitch, install commands for
+  macOS/Linux and Windows with a copy button, links to Docs and GitHub, a short terminal demo
+  and three points (any provider, the cost of every answer, keys stay in your keychain). The
+  footer has Docs, Changelog, GitHub, Privacy, Terms and the English/Hindi switch. The Features
+  page is removed (the docs cover it), and the page now loads under 100 KB without fonts.
+
 ### Added
-- **Tools in chat (`kunji chat --tools`).** The model can read files with `read_file` and
-  `list_dir`, one provider request per step, each with its own usage row and budget check. Every
-  call asks first (Allow once, Always allow this session for read-only tools, Deny, Stop); there is
-  no way to auto-approve. Paths are limited to `tools.roots`, and `.env*`, keys and kunji's own
-  folders are never read. New: `/tools`, `/tools show`, `tools.*` settings (`tools.max_steps`
-  defaults to 8, at most 25), a `tools: N` toolbar entry and a step summary on the answer
-  (`3 steps · 14.2k in / 0.9k out · $0.0123`). Saved chats keep tool calls and results so
-  `--resume` continues them. Part of #61.
+- **Provider plugins.** A separate package can add a provider by registering a `kunji.providers`
+  entry point; `kunji.plugin_api` is the stable import surface for plugin authors
+  (`API_VERSION = 1`). Plugins are off by default and nothing from one is imported until you
+  allow it by name (`plugins.allow = ["example"]`; `plugins.enabled = false` turns them all
+  off). A plugin that fails to load is a warning in `kunji doctor`, never a crash, and its keys
+  work like any built-in provider's. Install with `uv tool install kunji --with <plugin>` or
+  `pipx inject kunji <plugin>`; the standalone download can't load plugins. Docs:
+  [docs/WRITING_PLUGINS.md](docs/WRITING_PLUGINS.md) and an example in
+  `examples/kunji-provider-example/`.
+- **`kunji providers scan` finds local model servers.** It looks on this computer only
+  (`127.0.0.1`) for Ollama, LM Studio, llama.cpp, vLLM and Jan, shows how many models each one
+  has, and asks whether to save each as a provider (`--yes` saves them all). Nothing is probed
+  unless you run the command (first-run setup asks before it looks), and it ignores proxy
+  settings.
+- **Azure OpenAI.** Use your company's Azure deployments with `kunji chat -m azure:<deployment>`.
+  `kunji keys add azure` asks for your resource name and checks the key; the key can also come
+  from `AZURE_OPENAI_API_KEY`. kunji sends it in the `api-key` header, and streaming, usage and
+  cost work as with OpenAI. Pick the API version with `providers.azure.api_version`, or set
+  `providers.azure.base_url` to your `https://<resource>.openai.azure.com/openai/v1/` address.
+  See the new Azure OpenAI page in the docs.
+- **Amazon Bedrock.** `kunji chat -m bedrock:anthropic.claude-3-5-sonnet-20241022-v2:0` now
+  streams answers, with token usage, from Bedrock's Converse API, so you can use Claude, Llama,
+  Mistral and Nova models billed to your AWS account. Sign in with a Bedrock API key
+  (`kunji keys add bedrock`, or `AWS_BEARER_TOKEN_BEDROCK`). The region comes from
+  `providers.bedrock.region` or `AWS_REGION` and defaults to `us-east-1`. Signing in with
+  your normal AWS credentials is not supported yet.
+- **Google Vertex AI provider.** Use Gemini and partner models on Google Cloud with
+  `kunji chat -m vertex:gemini-2.5-flash`. There is no API key: kunji signs in with your
+  `gcloud` login (`gcloud auth print-access-token`) or with a service account JSON file
+  (`providers.vertex.credentials` or `GOOGLE_APPLICATION_CREDENTIALS`), and renews the
+  short-lived token itself. Set the project and region with
+  `kunji config set providers.vertex.project <id>` and `providers.vertex.location` (default
+  `us-central1`; `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_LOCATION` also work). `kunji doctor`
+  says which credential source it will use, without showing a path or token. Tokens stay in
+  memory. Vertex has no model list endpoint here, so `kunji models vertex` shows a fixed set of
+  Gemini ids; any other model id still works.
+- **`--max-cost` caps what one run can spend.** `kunji chat`, `ask` and `compare` accept
+  `--max-cost 0.50` (in your display currency). Before each turn kunji estimates the input cost
+  and refuses to send it if the run would pass the limit. While an answer streams, kunji stops
+  the request once the running cost passes the limit, keeps the partial answer and says why.
+  When the cap is hit, the command exits with code 3 so scripts can tell. Prices come from your
+  `[pricing]` overrides, the kunji catalog or OpenRouter; a model with no known price is refused
+  because its cost cannot be limited. `compare --json` adds a `capped` field per model.
+- **Encrypted key file for systems without a keychain.** `kunji keys migrate --to file` keeps
+  your API keys in `data/keys.enc`, encrypted with a passphrase you choose (asked once per
+  session, or taken from `KUNJI_KEYS_PASSPHRASE` for scripts; never stored). The file is private
+  to you, and a wrong passphrase gives a clear error without touching it. `--to keychain` moves
+  keys back, and `kunji doctor` suggests the file when no keychain is found. Limits are
+  explained in `docs/PRIVACY.md`.
+- **`kunji ask --json-schema schema.json` and `--json`.** Get a JSON answer for scripts: only the
+  JSON is printed, so it pipes into `jq`. The schema is sent the way each provider expects
+  (`response_format` for OpenAI-compatible providers including Gemini, a forced tool call for
+  Anthropic) and the answer is checked locally. An invalid answer is sent back once with the
+  error, then kunji exits 4. `--json` accepts any JSON object. Providers or models that cannot
+  do structured output give a clear error. Adds the `jsonschema` dependency.
+- **Reasoning effort and visible thinking.** `chat.reasoning` (`off`, `low`, `medium`, `high`) and
+  `/think <level>` in chat set how hard a reasoning model thinks: Anthropic gets a
+  `thinking.budget_tokens` (and a larger `max_tokens`, as the API requires), OpenAI-compatible
+  providers get `reasoning_effort`. While the model thinks, a dim lane shows the last three lines
+  of its reasoning, then it collapses to `Thought for 12.0s · 1.8k tokens`. `/thoughts` prints
+  the full reasoning of the last answer. Reasoning is not saved to history unless
+  `chat.save_thinking` is `true`. Works from 40 to 200 columns; English and Hindi text.
+- **Anthropic prompt caching.** Claude requests now mark the system prompt and the last earlier
+  message with `cache_control: {"type": "ephemeral"}`, so long chats pay the cheaper cached rate
+  for the repeated part. The line under each answer shows it, for example
+  `12,400 in (9,800 cached) · saved $0.03`. Turn it off with
+  `kunji config set providers.anthropic.prompt_cache false`.
+- **Secret warning before sending.** Messages and attached files are checked offline for likely
+  secrets (`sk-`, `sk-ant-`, `ghp_`, `github_pat_`, `AKIA`, `xoxb-`/`xoxp-`, `AIza`, private-key
+  blocks, JWTs and your own stored provider keys). Chat shows where, masked, and asks **Redact and
+  send**, **Send anyway** or **Cancel**. `kunji ask` refuses with exit code 2 unless
+  `--allow-secrets`. Detected values are masked on screen and removed from saved chats. Turn it off
+  with `security.secret_scan = false`.
+- **Saved prompts as system prompts.** `/system @reviewer` in a chat, or `-s @reviewer` with
+  `kunji chat` and `kunji ask`, uses the saved prompt `reviewer` as the system prompt. Tab
+  completes the names after `/system @`, and `/system` on its own shows which `@name` is in use.
+  Prompts that contain `{input}` or `{git_diff}` are refused with a short message, since they
+  expect text or a diff to be filled in.
+- **Clearer error screens.** Provider, network and budget errors in chat, `kunji ask`,
+  `kunji compare` and `kunji keys test` now show one card: what happened, why, a **Try** line
+  with the exact command to run next (for example `kunji keys add openai`, `/model openai:...`
+  or `kunji config set network.timeout 360`), and the provider's own message as dimmed
+  details with keys masked. Covered cases: key rejected, model not found (with close matches),
+  rate limit (with the wait time), out of credits, timeouts, DNS and proxy problems, conversation
+  too long, provider outages and the daily budget limit.
+- **Plain mode for screen readers.** `kunji --plain`, `display.plain = true` or a `TERM=dumb`
+  terminal turns off boxes and live views. Answers print once, when they are finished. Statuses
+  are full sentences such as "Finished: Verifying key. Took 1.2s.", and tables, cards and forms
+  become `label: value` lines that show every column at any width. `FORCE_COLOR` keeps
+  colour on in pipes and CI, and `NO_COLOR` still turns it off. A test checks that both themes meet the
+  WCAG AA text contrast of 4.5:1. It has not been tried with NVDA or Orca yet.
+- **Code blocks you can read and copy.** Code in answers is now highlighted in a theme that
+  follows `display.theme`, under a small header such as `python · 12 lines · [1]`. Blocks over 15
+  lines get line numbers on terminals 60 columns or wider, and long lines wrap instead of running
+  off the screen (40 to 200 columns). `/copy code` copies the last code block, `/copy code 2` a
+  specific one by its `[n]`, and `/copy all` the whole answer. Plain `/copy` works as before.
+  While an answer streams, only the block still being written is redrawn.
+- **Command palette in chat (Ctrl+K).** Press Ctrl+K to search slash commands, saved `@prompts`,
+  models, aliases and recent chats in one list, with a short description and the keyboard
+  shortcut for each. Letters only need to appear in order, so `mdl` finds `/model`. Enter runs
+  the item, or puts it in the input when it needs more from you (like `/file` or a prompt). Esc
+  closes it. It opens instantly even with hundreds of models. In a terminal that cannot draw it
+  (piped input, `TERM=dumb`) Ctrl+K does nothing and `/help` still works.
+- **A proper changelog page.** https://kunji.iamsuraj.me/changelog/ shows one card per release
+  with the date, a short summary and coloured Added / Changed / Fixed / Security groups, a
+  link to each version (for example `/changelog/#0.1.4`) and a "Compare on GitHub" link.
+  "Unreleased" is at the top and marked as not released. Follow it with the feed at
+  `/changelog/feed.xml`. The site footer and docs sidebar now point to it, and `kunji upgrade`,
+  the update notice and the end-of-chat message link to the page for the new version. This file
+  is still the only source, and CI now checks that it is valid Keep a Changelog.
+- **Signed releases.** The release workflow now makes build provenance attestations for every
+  release file (binaries, sdist, wheel, installers and `SHA256SUMS.txt`), signs `SHA256SUMS.txt`
+  with cosign (keyless, `SHA256SUMS.txt.sigstore.json`) and publishes to PyPI with PEP 740
+  attestations. Check a download with `gh attestation verify kunji-linux-x64 --repo
+  testwithsuraj/kunji --signer-workflow testwithsuraj/kunji/.github/workflows/release.yml`; see
+  `SECURITY.md`. Also fixes a duplicate `needs` key that made
+  `release.yml` invalid.
+- **Dependency vulnerability scanning and an SBOM.** CI now runs `pip-audit` and fails when a
+  dependency has a known vulnerability with a fixed version. Each release includes a CycloneDX
+  SBOM (`kunji-<version>.cdx.json`) that lists kunji's runtime dependencies as resolved on Linux
+  x64 (other platforms' binaries may differ), and
+  `SECURITY.md` says how quickly binaries are rebuilt for dependency fixes.
 - **Tool-calling groundwork (provider layer).** Both provider kinds can now send tool
   definitions and tool results and stream back complete tool calls. Nothing uses it yet and
   requests without tools are unchanged. Part of #61.
+- **Project instructions.** `kunji chat` and `kunji ask` add a `KUNJI.md` (or `AGENTS.md`) from the
+  current folder or a parent, up to the git root, to the system prompt (32 KB at most). The chat
+  header shows `using KUNJI.md (1.2k tokens)` and `/context` prints what was loaded. Turn it off
+  with `--no-project` or `chat.project_file = false`.
+- **Shell mode: `kunji do "…"`.** Describe what you want ("find files over 100 MB in my home
+  folder") and kunji asks your model for one command for your shell and OS. You see the command,
+  what it does and a risk label (read-only, changes files, needs admin, network, destructive),
+  then choose Run, Edit or Cancel. The default is Cancel, and nothing runs until you pick Run:
+  there is no `--yes` and no setting that skips the question. Kunji also checks the command
+  itself, so a model that calls `rm -rf ~` "read-only" still shows as destructive. Dangerous
+  commands ask you to type `run` as a second step. The command's output appears live and kunji
+  exits with its exit code. `--dry-run` shows the command without offering to run it, `--shell`
+  picks the shell, and the menu has a "Run a command from a description" entry. Your API keys
+  are removed from the environment the command sees. A command with control characters, zero-width characters (joiners used in Indic text and emoji are allowed) or
+  hidden text direction marks is refused, and a command kunji does not recognise is shown as
+  "not recognised" instead of read-only. See [docs/shell-mode.md](docs/shell-mode.md).
+- **Optional encryption of saved chats.** `kunji config set chat.encrypt true` saves new chats
+  encrypted (AES-256-GCM) with a random key kept in your OS keychain, so someone who copies your
+  data folder can't read them. It is off by default. Where there is no keychain, set
+  `KUNJI_CHAT_KEY`. `kunji history encrypt` and `kunji history decrypt` convert the chats you
+  already have, safely and in either direction. `kunji history key export`, `import` and `delete`
+  back up and restore the key: without it encrypted chats can't be opened, and `kunji history`
+  tells you how many are waiting instead of hiding them. Titles, prompts and answers are
+  protected; the chat id, last-used time and size are not, and `history export`, input history
+  (↑) and old plain copies stay plain. Search keeps working, but while encryption is on it reads
+  each chat instead of using the search index, which is deleted when you turn encryption on.
 - **Linux ARM64 single-file download.** Releases include `kunji-linux-arm64` for Raspberry Pi
   4/5 and ARM servers, listed in `SHA256SUMS.txt`. It needs glibc 2.35 or newer (Debian 12,
   Ubuntu 22.04 and later).
@@ -145,6 +320,14 @@ All notable changes are listed here. The format follows
   `kunji chat -m fireworks:accounts/fireworks/models/glm-5p3-flash`. Prices for Fireworks models are
   not taken from OpenRouter's list, so costs show as unknown until you set them under
   `[pricing."fireworks:<model>"]`.
+- **Eight more providers.** Add each with `kunji keys add <id>`, or set its key variable, and list
+  its models with `kunji models <id>`. All use OpenAI-compatible APIs:
+  `moonshot` (Moonshot AI Kimi, `MOONSHOT_API_KEY`), `qwen` (Alibaba Qwen through DashScope's
+  international endpoint, `DASHSCOPE_API_KEY`), `zai` (Z.ai GLM, `ZAI_API_KEY`), `minimax`
+  (`MINIMAX_API_KEY`), `cohere` (`COHERE_API_KEY`), `nvidia` (NVIDIA NIM at build.nvidia.com,
+  `NVIDIA_API_KEY`), `nebius` (Nebius Token Factory, `NEBIUS_API_KEY`) and `vercel` (Vercel AI
+  Gateway, `AI_GATEWAY_API_KEY`). Prices for these models are not taken from OpenRouter's list, so
+  costs show as unknown until you set them under `[pricing."<id>:<model>"]`.
 - **Hugging Face provider.** Add it with `kunji keys add huggingface` (key from `HF_TOKEN` or a
   token from huggingface.co/settings/tokens; a read token is enough). It uses Hugging Face
   Inference Providers' OpenAI-compatible router (`https://router.huggingface.co/v1`), and
@@ -198,7 +381,25 @@ All notable changes are listed here. The format follows
   in your display currency, estimated) so you can open it in Excel or LibreOffice.
   Example: `kunji usage --csv -d 30 > ai-costs.csv`.
 
+### Security
+- **Release provenance as a file, and a hardened build.** Each GitHub release now also carries
+  `kunji-X.Y.Z.intoto.jsonl`, the signed build provenance, so `gh attestation verify --bundle`
+  works without the GitHub API (see `SECURITY.md`). Every CI and release workflow now installs its
+  tools and dependencies from hash-pinned lock files in `requirements/`, workflow tokens get write
+  access only in the job that needs it, CodeQL also scans pull requests, and two Atheris fuzz
+  targets (`fuzz/`) check key redaction and the SSE stream parser. Installing kunji is unchanged.
+- **Hardened GitHub Actions workflows.** Every action is pinned to a full commit SHA, the
+  Pages deploy permissions are limited to the deploy job, an OpenSSF Scorecard workflow and
+  badge were added, and `zizmor` now checks workflow changes in CI.
+
 ### Fixed
+- **`kunji do` no longer ships untranslated.** The shell-mode screens added in #209 used
+  `do.*` messages that were never added to `locales/en.py` or `locales/hi.py`, so
+  `python scripts/check_i18n.py` reported 29 missing keys and the i18n and shell tests failed
+  on `main`. English and Hindi text added for each.
+- API keys are now also hidden from error messages when a provider echoes them back
+  URL-encoded or split over two lines. A new leak-canary test suite checks that keys never reach
+  the terminal, files under `KUNJI_HOME`, or any host other than their own provider.
 - `/edit` no longer loses or blocks edits. Stopping the resent message before any answer arrives
   now brings back your previous question and answer (they were left in the saved chat while the
   edited question stayed on screen), and the edit is kept for `/edit`. A problem creating the
@@ -309,16 +510,17 @@ First release with these features (0.1.1 was built but never published).
 - Responsive, minimal theme that adapts to any terminal width.
 - Update notice via PyPI and signed (Ed25519) cloud check-in client (off until a server URL
   is configured).
-
-### Build
 - Standalone downloads for Windows (`kunji-windows-x64.exe`) and Linux; macOS users install
   with `pipx install kunji` (a macOS download can be switched on later).
 - Releases run automatically when the version number changes, with notes taken from this
   changelog.
 
-### Design
+### Changed
 - Compact one-row summary tables (`Strip`) for the chat header, `/cost`, `keys add`,
   `usage` totals and `version` — 5 lines instead of ~11, more room for the conversation.
 - `kunji compare` summary is now a table: time, tokens, cost and fastest/cheapest badges
   for every model.
 - README badges restyled for readability on light and dark GitHub themes.
+
+[Unreleased]: https://github.com/testwithsuraj/kunji/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/testwithsuraj/kunji/compare/v0.1.4...v0.1.5

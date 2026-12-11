@@ -28,6 +28,7 @@ shows the model, tokens, cost and time:
 | Enter | Send |
 | Alt+Enter or Ctrl+J | New line (for longer messages or pasted code) |
 | ↑ / ↓ | Bring back a message you typed earlier |
+| Ctrl+K | Command palette: type to search commands, `@prompts`, models, aliases and recent chats; Enter runs or inserts, Esc closes. Does nothing in a terminal that cannot draw it (`TERM=dumb`, piped input) |
 | Ctrl+R | Search earlier messages: type part of one, press Enter to put it back in the input (Enter again to send, Esc or Ctrl+C to cancel) |
 | Tab | Complete commands, model names, prompt names and file paths |
 | Ctrl+C | Stop the answer that's being written (what's written so far is kept) |
@@ -49,6 +50,7 @@ Type `/` to see them all. The most useful ones:
 | `/edit` | Edit your last message in `$VISUAL` or `$EDITOR` and resend it |
 | `/undo` | Remove your last question and its answer (repeat to go further back). Cost already spent is not refunded |
 | `/branch` | Save this chat and continue in a new copy, keeping the original. Needs saved chats (not `--no-history`) |
+| `/copy code` | Copy the last code block of the answer (`/copy code 2` copies block `[2]`, `/copy all` the whole answer) |
 | `/new` | Start a fresh conversation |
 | `/save notes.md` | Export the chat as Markdown |
 
@@ -70,7 +72,10 @@ kunji chat --system-file reviewer.md
 kunji ask --system-file persona.txt "hello"
 ```
 
-Inside a chat: `/system Answer in Hindi.` and `/system off` to clear it. To use one for every
+Inside a chat: `/system Answer in Hindi.` and `/system off` to clear it. `/system @reviewer` (or
+`kunji chat -s @reviewer`, `kunji ask -s @reviewer`) uses a saved prompt as the system prompt; Tab
+completes the names, and `/system` on its own shows which `@name` is active. Prompts that contain
+`{input}` or `{git_diff}` are refused. To use one for every
 new chat, set it in **Settings → Default system prompt** or:
 
 ```bash

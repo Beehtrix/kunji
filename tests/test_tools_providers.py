@@ -52,9 +52,12 @@ def an_provider(chunks, seen=None, status=200):
             return httpx.Response(status, json={"error": {"message": "nope"}})
         return httpx.Response(200, content=chunks)
 
-    return make_provider(
+    provider = make_provider(
         BUILTIN["anthropic"], api_key="sk-ant-abcdefghijkl", transport=httpx.MockTransport(handler)
     )
+    # These tests pin the plain wire format; prompt caching has its own test file.
+    provider.prompt_cache = False
+    return provider
 
 
 def calls_of(events):

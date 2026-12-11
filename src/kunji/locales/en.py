@@ -6,7 +6,7 @@ in every translation too. `python scripts/check_i18n.py` verifies all of this.
 
 MESSAGES: dict[str, str] = {
     # Shared by every picker
-    "picker.hint": "(↑/↓ enter · ctrl+c back)",
+    "picker.hint": "(\u2191/\u2193 enter · ctrl+c back)",
     # Home menu: header
     "home.tagline": "your keys · every model · one terminal",
     "home.header.default_model": "Default model",
@@ -40,4 +40,305 @@ MESSAGES: dict[str, str] = {
     "home.menu.upgrade_note": "{version} is ready",
     "home.menu.exit": "Exit",
     "home.bye": "bye",
+    "project.using": "using {name} ({tokens} tokens)",
+    "project.truncated": "{name} is longer than {kb} KB; only the first {kb} KB are used.",
+    "project.none": (
+        "No project instructions loaded "
+        "(KUNJI.md or AGENTS.md in this folder or a parent up to the git root)."
+    ),
+    "project.edit_note": (
+        "Changes to the file apply to the next chat. /system replaces these instructions."
+    ),
+    # Chat toolbar
+    "chat.ctx": "ctx",
+    # Providers status
+    "providers.status.title": "Provider status",
+    "providers.status.none": "No providers to check. Add one: kunji keys add",
+    "providers.status.col.provider": "Provider",
+    "providers.status.col.status": "Status",
+    "providers.status.col.latency": "Latency",
+    "providers.status.col.reason": "Reason",
+    "providers.status.no_key": "no key",
+    "providers.status.key_rejected": "key rejected",
+    "providers.status.rate_limited": "rate limited",
+    "providers.status.server_error": "server error",
+    "providers.status.timeout": "timeout",
+    "providers.status.http_error": "error",
+    "providers.status.unreachable": "unreachable",
+    # `kunji do`: plain English in, a shell command out
+    "do.menu": "Do a task",
+    "do.question": "Run, edit or cancel?",
+    "do.choice.run": "Run it",
+    "do.choice.run_twice": "Run it (asks again)",
+    "do.choice.edit": "Edit the command",
+    "do.choice.cancel": "Cancel",
+    "do.confirm_word": "Type run to confirm",
+    "do.risk.none": "no warnings",
+    "do.card.title": "Run this command?",
+    "do.card.command": "Command",
+    "do.card.shell": "Shell",
+    "do.card.why": "Why",
+    "do.card.risk": "Risk",
+    "do.card.checks": "Checks",
+    "do.unknown": "This command was not recognised, so read it yourself before running it.",
+    "do.privacy": (
+        "Your request and this folder's path go to your provider. "
+        "The command runs on your computer."
+    ),
+    "do.privacy_no_cwd": ("Your request goes to your provider. The command runs on your computer."),
+    "do.thinking": "Thinking\u2026",
+    "do.empty_reply": "The model returned nothing.",
+    "do.no_command": "No command in that reply. Try asking again in different words.",
+    "do.dry_run": "Dry run: nothing was run.",
+    "do.unchanged": "The command was not changed.",
+    "do.one_line": "The command must be a single line.",
+    "do.cancelled": "Cancelled. Nothing ran.",
+    "do.run.not_started": "Could not start {shell}: {error}",
+    "do.run.signal": "Stopped by signal {signal} after {seconds}",
+    "do.run.not_found": "{shell}: command not found.",
+
+    # `kunji providers scan`: local servers found on this computer
+    "scan.start": "Looking for local model servers on this computer\u2026",
+    "scan.none": "No local model servers found.",
+    "scan.none_hint": "Start Ollama, LM Studio, llama.cpp, vLLM or Jan, then run this again.",
+    "scan.state.saved": "already added as {id}",
+    "scan.state.new": "new",
+    "scan.col.server": "Server",
+    "scan.col.port": "Port",
+    "scan.col.models": "Models",
+    "scan.col.status": "Status",
+    "scan.title": "Local model servers",
+    "scan.save_hint": "Run `kunji providers scan --yes` to save these servers.",
+    "scan.ask": "Add {name}?",
+    "scan.saved": "{name} added.",
+    "scan.next": "Try `kunji use {id}:<model>`.",
+    "scan.first_run": "Look for local model servers (Ollama, LM Studio, llama.cpp, vLLM, Jan)?",
+    # Azure OpenAI: resource name and base URL
+    "azure.resource.prompt": "Azure OpenAI resource name",
+    "azure.resource.missing": "That is not a valid Azure OpenAI resource name.",
+    "azure.resource.help": ("Your Azure OpenAI resource name, the part before .openai.azure.com"),
+    "azure.resource.unset": "No Azure resource set for {name}.",
+    "azure.resource.unset_hint": "Set it with: kunji keys add azure --resource <name>",
+    "azure.base_url.insecure": "The {name} base URL must use https",
+    "azure.base_url.insecure_hint": (
+        "Use an https:// base URL so the api-key is never sent in cleartext"
+    ),
+    # Amazon Bedrock
+    "bedrock.no_structured": "Amazon Bedrock cannot enforce a JSON Schema yet",
+    "bedrock.stream.error": "stream error",
+    "bedrock.stream.damaged": "the response stream was damaged ({detail})",
+    # Google Vertex AI: credentials, doctor and errors
+    "vertex.login": "gcloud or service account",
+    "vertex.state.login": "SIGNED IN",
+    "vertex.src.file_missing": "Service account file not found: {where}",
+    "vertex.src.file": "Using the service account file set in {where}",
+    "vertex.src.none": "No Google credentials: gcloud is not installed",
+    "vertex.src.gcloud": "Using your gcloud login",
+    "doctor.vertex.ok": "Vertex AI credentials",
+    "doctor.vertex.fail": "Vertex AI credentials missing",
+    "doctor.vertex.fix": "run: gcloud auth login",
+    "doctor.vertex.fix_file": "fix the providers.vertex.credentials setting",
+    "vertex.sa.read": "Could not read the service account file",
+    "vertex.sa.read_hint": (
+        "Could not read it ({error}). Set GOOGLE_APPLICATION_CREDENTIALS to a readable file, "
+        "or run: gcloud auth login"
+    ),
+    "vertex.sa.json": "The service account file is not valid JSON",
+    "vertex.sa.fresh_key": "Download a fresh key from the Google Cloud console",
+    "vertex.sa.not_key": ("This file is not a Google service account, or it has no private_key"),
+    "vertex.sa.not_key_hint": "Download a fresh JSON key from the Google Cloud console",
+    "vertex.sa.private_key": "The private key in the service account file is unusable",
+    "vertex.sa.not_rsa": "The service account key is not an RSA key",
+    "vertex.token.unreachable": "Could not reach Google's token endpoint: {detail}",
+    "vertex.token.rejected": "Google rejected the service account ({status})",
+    "vertex.token.rejected_hint": "Check that the account has the Vertex AI User role",
+    "vertex.gcloud.none": "gcloud is not installed",
+    "vertex.gcloud.none_hint": (
+        "Install the Google Cloud CLI (gcloud auth login), or set "
+        "GOOGLE_APPLICATION_CREDENTIALS to a service account file"
+    ),
+    "vertex.gcloud.run": "Could not run gcloud ({error})",
+    "vertex.gcloud.run_hint": (
+        "Install the Google Cloud CLI, or set GOOGLE_APPLICATION_CREDENTIALS to a "
+        "service account file"
+    ),
+    "vertex.gcloud.token": "gcloud did not return an access token",
+    "vertex.gcloud.token_hint": "Run: gcloud auth login",
+    "vertex.project.unset": "No Google Cloud project is set for Vertex AI",
+    "vertex.project.unset_hint": "Set it with: kunji config set providers.vertex.project <id>",
+    "vertex.base_url.insecure": "The Vertex base URL must use https",
+    "vertex.base_url.insecure_hint": (
+        "Use an https:// base URL so the access token is never sent in cleartext"
+    ),
+    "vertex.refused": "{name} refused the request ({status})",
+    "vertex.refused_hint": (
+        "Check that the Vertex AI API is enabled and the account has the Vertex AI User role"
+    ),
+
+    "cap.refused": (
+        "Not sent: --max-cost {limit} would be passed. Spent {spent} so far in this run, "
+        "and this input alone is about {estimate}."
+    ),
+    "cap.refused_hint": "Raise --max-cost, or send less text.",
+    "cap.stopped": (
+        "Stopped at the --max-cost limit of {limit} (about {spent} spent). "
+        "The answer above is partial."
+    ),
+    "cap.unpriced": "No price is known for {model}, so --max-cost cannot be enforced.",
+    "cap.unpriced_hint": (
+        "Add a [pricing] entry (see docs/CONFIG.md), choose a priced model, or drop --max-cost."
+    ),
+    "cap.exceeded": (
+        "The run went past the --max-cost limit of {limit} (about {spent} spent). "
+        "The answer above is complete."
+    ),
+    "cap.invalid": "--max-cost must be a number above 0, for example 0.50.",
+    # Key stores: the encrypted key file and moving keys between stores
+    "keys.where.file": "file",
+    "keys.remove.deleted": "Key deleted from {store}.",
+    "keys.remove.none": "There was no key to delete.",
+    "keys.migrate.opt_to": "Where to keep your keys: file or keychain",
+    "keys.migrate.unknown": "Unknown store '{to}'.",
+    "keys.migrate.unknown_hint": "Use --to file or --to keychain.",
+    "keys.migrate.already": "Your keys are already in {store}.",
+    "keys.migrate.none_found": "There were no keys to move.",
+    "keys.migrate.kept_old": "Old copies are still there for: {names}",
+    "keys.migrate.removed_old": "Old copies were removed.",
+    "keys.migrate.moved_one": "Moved 1 key to {store}.",
+    "keys.migrate.moved": "Moved {count} keys to {store}.",
+    "keys.migrate.missing": "No key found for: {names}",
+    "keys.migrate.choose_passphrase": "Choose a passphrase for the key file.",
+    "keys.migrate.or_set_env": "Or set {env} to skip this question.",
+    "keys.backend.invalid": 'keys.backend must be "keychain" or "file" (got {value}).',
+    "doctor.keys.file_label": "Key file",
+    "doctor.keys.file_perms": "{path} can be read by other users.",
+    "doctor.keys.recommend_file": (
+        "No keychain found. Keep keys in an encrypted file: kunji keys migrate --to file"
+    ),
+    "keystore.unknown_store": "Unknown store '{target}'.",
+    "keystore.no_keychain": "No keychain is available on this system.",
+    "keystore.no_keychain_migrate_hint": "Use --to file to keep keys in an encrypted file.",
+    "keystore.keychain_read_failed": "Could not read the key for {name}: {error}",
+    "keystore.keychain_save_failed": "Could not save the key to the keychain: {error}",
+    "keystore.passphrase_needed": "The key file needs a passphrase.",
+    "keystore.passphrase_needed_hint": "Set {env} or run kunji keys migrate to choose one.",
+    "keystore.prompt": "Passphrase: ",
+    "keystore.prompt_repeat": "Passphrase again: ",
+    "keystore.passphrase_empty": "The passphrase cannot be empty.",
+    "keystore.passphrase_mismatch": "The two passphrases are different.",
+    "keystore.wrong": "Wrong passphrase.",
+    "keystore.unchanged_file": "Nothing changed in {path}.",
+    "keystore.read_failed": "Could not read the key file: {error}",
+    "keystore.bad_format": "This is not a kunji key file.",
+    "keystore.save_failed": "Could not save the key: {error}",
+    "keystore.key_empty": "The key cannot be empty.",
+    "keystore.readback_file": "The key did not read back the same from the file.",
+    "keystore.readback_keychain": "The key did not read back the same from the keychain.",
+    # `kunji ask --json` / --json-schema
+    "ask.json.both": "Use either --json or --json-schema, not both.",
+    "ask.json.invalid": "{model} did not return a valid answer, even after one retry.",
+    "ask.json.no_schema": (
+        "{provider} cannot enforce a schema; it accepts a plain JSON object. Use --json instead."
+    ),
+    "ask.json.no_schema_hint": "Use --json for any JSON object, or pick another provider.",
+    "ask.json.unsupported": "{model} does not support structured JSON: {message}",
+    "ask.json.unsupported_hint": "Try --json, or pick a model that supports JSON output.",
+    "ask.json.anthropic_object": "Anthropic can only force a JSON object at the top level.",
+    "ask.json.anthropic_object_hint": "Use a schema whose top level is an object.",
+    "ask.json.schema_unreadable": "Could not read {path}: {error}",
+    "ask.json.schema_not_json": "{path} is not valid JSON: {error}",
+    "ask.json.schema_not_object": "{path} must contain a JSON object.",
+    "ask.json.schema_invalid": "{path} is not a valid JSON Schema: {error}",
+    # Reasoning: /think and /thoughts
+    "chat.think.current": "Reasoning is {level}.",
+    "chat.think.set": "Reasoning set to {level}.",
+    "chat.think.unknown": "Unknown reasoning level '{level}'.",
+    "chat.think.usage": "Use /think off, low, medium or high.",
+    "chat.thinking.summary": "Thought for {time} · {tokens} tokens",
+    "chat.thoughts.none": "No reasoning was kept for this chat.",
+    "chat.thoughts.title": "Reasoning",
+    # Chat header: token counts and cache savings
+    "chat.meta.cached": "({count} cached)",
+    "chat.meta.saved": "saved {amount}",
+
+    "secrets.title": "Possible secrets found",
+    "secrets.prompt": "This looks like it contains a secret. What now?",
+    "secrets.redact": "Redact and send",
+    "secrets.send": "Send anyway",
+    "secrets.cancel": "Cancel",
+    "secrets.cancelled": "Nothing was sent.",
+    "secrets.refused": "The input looks like it contains a secret, so nothing was sent.",
+    "secrets.refused_hint": "Remove it, or send anyway with: kunji ask --allow-secrets",
+    # Error cards: one title per failure kind, plus the card's own labels
+    "errors.try": "Try",
+    "errors.details": "Details",
+    "errors.provider": "the provider",
+    "errors.model": "that model",
+    "errors.auth.title": "Key rejected",
+    "errors.auth.reason": "{name} rejected your key. Check it with kunji keys.",
+    "errors.notfound.title": "Model not found",
+    "errors.notfound.reason": "{name} does not have {model}.",
+    "errors.notfound.close": "Did you mean: {matches}?",
+    "errors.credits.title": "Out of credits",
+    "errors.credits.reason": "{name} says this key is out of credits or over its quota.",
+    "errors.rate.title": "Rate limit reached",
+    "errors.rate.reason": "{name} is rate limiting you right now.",
+    "errors.rate.reason_wait": "{name} is rate limiting you. Wait {wait}.",
+    "errors.context.title": "Conversation too long",
+    "errors.context.reason": "{name} says this conversation is longer than the model allows.",
+    "errors.timeout.title": "No answer in time",
+    "errors.timeout.reason": "{name} did not answer within {seconds} s.",
+    "errors.dns.title": "Cannot find the server",
+    "errors.dns.reason": "The name {name} uses could not be looked up. Check your network.",
+    "errors.proxy.title": "Proxy problem",
+    "errors.proxy.reason": "The proxy refused the request to {name}.",
+    "errors.network.title": "Cannot connect",
+    "errors.network.reason": "Could not reach {name}.",
+    "errors.server.title": "Provider error",
+    "errors.server.reason": "{name} returned a server error.",
+    "errors.other.title": "Request failed",
+    "errors.budget.title": "Daily budget reached",
+    "errors.budget.reason": "Today's budget for {scope} is used up: {spent} / {limit}.",
+
+    "plain.waiting": "Waiting for the answer.",
+    "plain.rate_limited": "Rate limited. Retrying in {seconds} seconds. Press ctrl+c to skip.",
+    "plain.success": "Success: {message}",
+    "plain.warning": "Warning: {message}",
+    "plain.error": "Error: {message}",
+    "plain.step.started": "Working on: {label}.",
+    "plain.step.done": "Finished: {label}. Took {elapsed}.",
+    "plain.step.failed": "Failed: {label}. Took {elapsed}.",
+    "plain.step.warned": "Warning: {label}. Took {elapsed}.",
+    "plain.row.selected": "This row is selected.",
+    "plain.compare.start": "Asking {count} models. Each result is listed as it finishes.",
+    "plain.lane.done": "{ref} finished in {elapsed}.",
+    "plain.lane.failed": "{ref} failed: {reason}",
+
+    "code.line": "1 line",
+    "code.lines": "{count} lines",
+    "copy.latest": "Copied the latest assistant response",
+    "copy.code": "Copied code block [{index}] ({language})",
+    "copy.none": "No response to copy yet.",
+    "copy.failed": "Could not copy to the clipboard.",
+    "copy.no_code": "The latest response has no code blocks.",
+    "copy.bad_number": "There is no code block {index}.",
+    "copy.bad_number_hint": (
+        "The latest response has {count}. Use /copy code 1 to /copy code {count}."
+    ),
+    "copy.usage": "Unknown option: {arg}",
+    "copy.usage_hint": "Use /copy, /copy all, /copy code or /copy code <number>.",
+
+    "palette.kind.command": "command",
+    "palette.kind.prompt": "prompt",
+    "palette.kind.model": "model",
+    "palette.kind.alias": "alias",
+    "palette.kind.chat": "chat",
+    "palette.desc.model": "Switch to this model",
+    "palette.desc.chat": "Recent chat, {model} ({id})",
+    "palette.empty": "Nothing matches",
+    "palette.hint": "type to search · ↑/↓ choose · enter run or insert · esc close",
+
+    "upgrade.whats_new": "What's new",
+    "upgrade.whats_new_in": "What's new in {version}: {url}",
+    "upgrade.whats_new_url": "What's new: {url}",
 }

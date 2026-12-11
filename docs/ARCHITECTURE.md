@@ -10,7 +10,9 @@ src/kunji/
 │   ├── base.py         ProviderSpec, Message (+ ImagePart), Usage, StreamEvent, ProviderError, SSE helper
 │   ├── openai_compat.py  Any OpenAI-compatible API (most providers, Ollama, custom)
 │   ├── anthropic.py    Anthropic Messages API
-│   └── registry.py     Built-in providers, custom servers, "provider:model" refs
+│   ├── plugins.py      Provider plugins: entry point discovery, allow-list, isolation
+│   └── registry.py     Built-in providers, custom servers, plugins, "provider:model" refs
+├── plugin_api.py       The stable, versioned names a provider plugin may import
 ├── keystore.py         OS keychain + env vars; mask() and redact()
 ├── config.py           TOML config, platform paths, atomic writes
 ├── catalog.py          Prices (your overrides → kunji catalog → OpenRouter), money format
@@ -78,6 +80,14 @@ immediately. `Card` stacks label/value below 56 columns; `ResponsiveTable` hides
 low-priority columns that don't fit. `Tail` keeps only the lines that fit on screen while an
 answer streams; the full answer is printed when it finishes. `kunji compare` prints its answers
 side by side (rows of up to 3) from 140 columns, ignoring `display.max_width`, and stacked below that.
+
+## Shell mode (`kunji do`)
+
+`shell.py` detects the shell, asks the model for a JSON proposal through `engine.stream_turn`,
+and shows the confirm card. `shellrisk.py` adds local risk labels the model cannot lower.
+`shellrun.execute()` is the only function that starts the command; a test checks that no other
+module starts processes (besides `editor.py`, `upgrade.py` and the git calls in `prompts.py`).
+See [shell-mode.md](shell-mode.md).
 
 ## Data on disk
 

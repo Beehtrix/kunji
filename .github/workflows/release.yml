@@ -18,15 +18,17 @@
 # fork) the publish and the public GitHub Release are skipped, and the files that would be
 # released (including SHA256SUMS.txt) are uploaded as the "release-files" workflow artifact.
 #
-# Testing on a fork: PyPI publishing only runs in testwithsuraj/kunji. On any other repo (a
-# fork) the publish and the public GitHub Release are skipped, and the files that would be
-# released (including SHA256SUMS.txt) are uploaded as the "release-files" workflow artifact.
-#
 # One-time setup (already done):
 #   - pypi.org → Publishing → trusted publisher: owner testwithsuraj, repo kunji,
 #     workflow release.yml, environment pypi
 #   - GitHub → Settings → Environments → "pypi" with you as required reviewer
 # No PyPI token is stored anywhere — trusted publishing uses short-lived OIDC tokens.
+#
+# Provenance: the PyPI files are published with PEP 740 attestations, and every file of the
+# GitHub Release (binaries, sdist, wheel, installers, SHA256SUMS.txt) gets a signed build
+# provenance attestation. SHA256SUMS.txt is also signed with cosign (keyless) and uploaded with
+# SHA256SUMS.txt.sigstore.json. The provenance bundle is attached too, as kunji-X.Y.Z.intoto.jsonl.
+# How to verify: SECURITY.md.
 
 name: Release
 
@@ -51,7 +53,7 @@ jobs:
       version: ${{ steps.check.outputs.version }}
       release: ${{ steps.check.outputs.release }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Decide whether to release
@@ -72,24 +74,57 @@ jobs:
           fi
       - name: Changelog has a section for this version
         if: steps.check.outputs.release == 'true'
-        run: python3 scripts/release_notes.py "${{ steps.check.outputs.version }}" > /dev/null
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: python3 scripts/release_notes.py "$VERSION" > /dev/null
 
   dist:
     needs: verify
     if: needs.verify.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python -m pip install build twine && python -m build && python -m twine check dist/*
-      - uses: actions/upload-artifact@v7
+      - run: python -m pip install --require-hashes -r requirements/build.txt
+      - run: python -m build && python -m twine check dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
+
+  # CycloneDX SBOM of kunji's runtime dependencies as resolved on Linux x64 (Python 3.12); attached
+  # to the release. The binaries resolve their own dependencies per platform, so it can differ.
+  sbom:
+    needs: verify
+    if: needs.verify.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Generate the SBOM
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          python -m pip install --require-hashes -r requirements/sbom.txt
+          python -m venv --without-pip "$RUNNER_TEMP/sbom-env"
+          python -m pip --python "$RUNNER_TEMP/sbom-env/bin/python" install --require-hashes -r requirements/runtime.txt
+          python -m pip --python "$RUNNER_TEMP/sbom-env/bin/python" install --no-deps .
+          mkdir out
+          cyclonedx-py environment "$RUNNER_TEMP/sbom-env" --pyproject pyproject.toml \
+            --of JSON --sv 1.6 -o "out/kunji-${VERSION}.cdx.json"
+          python scripts/stamp_sbom.py "out/kunji-${VERSION}.cdx.json" "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: out/*.cdx.json
 
   # Required standalone binaries. To add a platform, add a line to the matrix.
   binaries:
@@ -110,13 +145,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python -m pip install -e ".[dev]"
+      - run: python -m pip install --require-hashes -r requirements/dev.txt && python -m pip install --no-deps -e .
       - run: pyinstaller packaging/kunji.spec --noconfirm --clean
       - name: Rename and smoke-test the binary
         shell: bash
@@ -124,7 +159,7 @@ jobs:
           mkdir -p out
           if [ "${{ runner.os }}" = "Windows" ]; then cp dist/kunji.exe "out/${{ matrix.name }}"; else cp dist/kunji "out/${{ matrix.name }}"; fi
           "./out/${{ matrix.name }}" --version
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.name }}
           path: out/${{ matrix.name }}
@@ -141,20 +176,20 @@ jobs:
         include:
           - name: kunji-macos-arm64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python -m pip install -e ".[dev]"
+      - run: python -m pip install --require-hashes -r requirements/dev.txt && python -m pip install --no-deps -e .
       - run: pyinstaller packaging/kunji.spec --noconfirm --clean
       - name: Rename and smoke-test the binary
         run: |
           mkdir -p out
           cp dist/kunji "out/${{ matrix.name }}"
           "./out/${{ matrix.name }}" --version
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.name }}
           path: out/${{ matrix.name }}
@@ -167,35 +202,38 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           # Re-running a release must not fail if PyPI already has these files.
           skip-existing: true
+          # PEP 740 attestations (the default with trusted publishing; stated so it stays on).
+          attestations: true
 
   github-release:
-    needs: [verify, dist, binaries, publish-pypi]
-    # On a fork PyPI is skipped, so only the required binaries are needed; the public Release
-    # step below is skipped there.
-    needs: [verify, dist, binaries, binaries-macos, publish-pypi]
+    needs: [verify, dist, sbom, binaries, binaries-macos, publish-pypi]
     # Runs even if the optional macOS build failed. On a fork PyPI is skipped, so it only needs
     # the required binaries; the public Release step below is skipped there.
     if: >-
       ${{ always() && needs.verify.outputs.release == 'true' && needs.dist.result == 'success' &&
       needs.binaries.result == 'success' &&
+      needs.sbom.result == 'success' &&
       (needs.publish-pypi.result == 'success' ||
       (github.repository != 'testwithsuraj/kunji' && needs.publish-pypi.result == 'skipped')) }}
     runs-on: ubuntu-latest
+    # id-token and attestations are needed only here, to sign the release files.
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts/
       - name: Collect files and checksums
@@ -205,13 +243,31 @@ jobs:
           # Copies of the installers (the website serves them too: kunji.iamsuraj.me/install.sh)
           cp install.sh install.ps1 release/
           cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - uses: actions/upload-artifact@v7
+      - name: Attest build provenance of every release file
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+      # The same signed provenance as a release file, so it can be checked without the GitHub
+      # API (and OpenSSF Scorecard's Signed-Releases check finds it).
+      - name: Attach the provenance bundle
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: cp "$BUNDLE" "release/kunji-${VERSION}.intoto.jsonl"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign SHA256SUMS.txt with cosign (keyless)
+        working-directory: release
+        run: cosign sign-blob --yes --bundle SHA256SUMS.txt.sigstore.json SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files
           path: release/*
       - name: Write release notes from CHANGELOG.md
-        run: python3 scripts/release_notes.py "${{ needs.verify.outputs.version }}" > notes.md
-      - uses: softprops/action-gh-release@v3
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: python3 scripts/release_notes.py "$VERSION" > notes.md
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         if: github.repository == 'testwithsuraj/kunji'
         with:
           tag_name: v${{ needs.verify.outputs.version }}
