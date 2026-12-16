@@ -27,7 +27,16 @@ from kunji.providers import (
     Usage,
     make_provider,
 )
-from kunji.tools import Tool, ToolError, ToolRun, ToolSession, describe_call, details_of
+from kunji.tools import (
+    MAX_ERROR_CHARS,
+    Tool,
+    ToolError,
+    ToolRun,
+    ToolSession,
+    describe_call,
+    details_of,
+    redact_text,
+)
 
 
 class Decision(Enum):
@@ -246,7 +255,13 @@ def _run_calls(
     for call in calls:
         tool = session.tools.get(call.name)
         summary = describe_call(tool, call.name, call.arguments, session.secrets)
-        run = ToolRun(call.name, summary, "error", arguments=call.arguments)
+        run = ToolRun(
+            call.name,
+            summary,
+            "error",
+            arguments=call.arguments,
+            server=tool.server if tool else "",
+        )
         result = _one_call(call, tool, run, session, approve, stop)
         if run.status == "stopped":
             stop = True
@@ -268,7 +283,10 @@ def _one_call(
 ) -> ToolResult:
     def fail(text: str, status: str, note: str = "") -> ToolResult:
         run.status, run.note = status, note
-        return ToolResult(call.id, text, is_error=True)
+        # Error text can echo a key too (a server's error, a bad argument): mask it like results.
+        # Mask first, then cut, so a secret that straddles the cut leaves no fragment.
+        masked = redact_text(text, session.secrets)[:MAX_ERROR_CHARS]
+        return ToolResult(call.id, masked, is_error=True)
 
     if stopping:
         return fail(STOPPED_TEXT, "stopped", "not run")
@@ -303,7 +321,10 @@ def _one_call(
             return fail(DENIED_TEXT, "denied", "denied")
     started = time.monotonic()
     try:
-        content = session.fit_result(tool.run(call.arguments, session.ctx))
+        # Mask first, then cut: a secret that straddles the cut must not leave a fragment.
+        content = session.fit_result(
+            redact_text(tool.run(call.arguments, session.ctx), session.secrets)
+        )
     except ToolError as exc:
         run.elapsed = time.monotonic() - started
         return fail(str(exc), "error")

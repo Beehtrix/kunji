@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **MCP servers as chat tools (optional `kunji[mcp]`).** `kunji mcp add/list/remove/test` and
+  `[mcp.servers.<name>]` in the config add tools from stdio MCP servers to `kunji chat --tools`.
+  A server starts only after you approve its exact command line (asked again if it changes), gets
+  a minimal environment without your API keys, and its tools (`server__tool`) ask every time unless
+  listed in `tools.mcp.<server>.trust`. `kunji doctor` shows one row per approved server. Without
+  the extra, kunji works as before. Fixes #61.
 - **Tool loop in `kunji chat --tools`.** Read-only `read_file` and `list_dir` tools ask for approval per call, keep paths inside `tools.roots`, save tool calls and results in chat history, and add `/tools` plus a step summary. Read-only tools only; write, network and exec tools are not included.
 
 ## [0.1.5] - 2026-12-08

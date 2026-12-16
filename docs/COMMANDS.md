@@ -144,6 +144,10 @@ Chats are stored only on your computer. Stop saving with
 | `kunji models openai` | List a provider's models with prices (`--search llama` or `-q llama` filters, `--limit 100` or `-n 100` shows more than 50) |
 | `kunji models openai --json` | Same list as JSON for scripts (prices in USD per 1M tokens, `null` when unknown) |
 | `kunji use anthropic:claude-sonnet-4-5` | Set your default model (`kunji use` on its own shows the current one) |
+| `kunji mcp add files -- npx -y @modelcontextprotocol/server-filesystem .` | Add a stdio MCP server (needs `pip install "kunji[mcp]"`). Options: `--env NAME=value`, `--env-from NAME`. It does not start until you approve the command line |
+| `kunji mcp list` | Configured MCP servers and whether you approved them (`--json` for scripts). Starts nothing |
+| `kunji mcp test files` | Show the exact command, ask for approval if needed, start the server, list its tools, stop it |
+| `kunji mcp remove files` | Remove a server, its approval and its trusted tools |
 | `kunji keys add groq --model llama-3.3-70b-versatile` | Add a key and set that provider's default model. `--key-stdin` reads the key from stdin, `--no-verify` skips the online check |
 | `kunji keys list` | Providers with keys (keys are always masked) |
 | `kunji keys list --json` | Same list as JSON for scripts: `id`, `name`, `key_source` (`keychain`, `file`, `env:NAME` or `none`), `default_model` and the masked `key` (`null` when there is none). The full key is never printed. Add `--all` to include providers without keys |

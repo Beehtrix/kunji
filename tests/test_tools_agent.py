@@ -384,6 +384,18 @@ def test_without_tools_the_request_has_no_tools_key():
     assert "tools" not in server.requests[0]
 
 
+def test_secret_straddling_the_truncation_cut_is_fully_masked(proj):
+    secret = "plain-bearer-credential-928674"
+    text = "x" * (MAX_RESULT_BYTES - 70) + secret + "y" * 5000
+    (proj / "big.txt").write_text(text, encoding="utf-8")
+    session = make_session(proj)
+    session.secrets.add(secret)
+    server = Server(call_step(("c1", "read_file", {"path": "big.txt"})), text_step())
+    go(server, session, allow)
+    content = tool_results_in(server.requests[1])[0]["content"]
+    assert "plain-bearer" not in content and "[truncated" in content
+
+
 def test_unexpandable_home_path_is_refused_and_chat_continues(proj):
     session = make_session(proj)
     server = Server(

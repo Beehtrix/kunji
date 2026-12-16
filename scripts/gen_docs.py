@@ -64,6 +64,10 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     "providers": [("List supported providers", "kunji providers"),
                   ("Add LM Studio", "kunji providers add lmstudio "
                    "--base-url http://localhost:1234/v1 --no-key")],
+    "mcp": [("Add a stdio MCP server", "kunji mcp add files -- npx -y "
+             "@modelcontextprotocol/server-filesystem ."),
+            ("List configured servers", "kunji mcp list"),
+            ("Test a server and list its tools", "kunji mcp test files")],
     "prompts": [("List prompts", "kunji prompts"),
                 ("Create a prompt", 'kunji prompts add standup -t "Turn into a standup update: '
                  '{input}"'),
@@ -96,6 +100,7 @@ DESCRIPTIONS = {
     "models": "List the models an AI provider offers, with prices.",
     "keys": "Add, list, test and remove AI provider API keys stored in your OS keychain.",
     "providers": "Supported AI providers and custom OpenAI-compatible servers.",
+    "mcp": "Add stdio MCP servers and use their tools in kunji chat.",
     "prompts": "Saved prompts you run with kunji @name.",
     "history": "List, search, show, export and delete saved chats.",
     "usage": "See tokens and cost per AI model.",

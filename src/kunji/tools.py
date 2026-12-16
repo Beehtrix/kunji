@@ -26,11 +26,13 @@ READ = "read"
 WRITE = "write"
 NETWORK = "network"
 EXEC = "exec"
+UNKNOWN = "unknown"  # MCP tools: treated as write/network, so asked about every time
 
 MAX_RESULT_BYTES = 20_000  # one tool result sent to the model
 MAX_TOTAL_RESULT_BYTES = 200_000  # all tool results of one chat, like attachments.MAX_TOTAL_BYTES
 MAX_LIST_ENTRIES = 200
 DEFAULT_MAX_STEPS = 8
+MAX_ERROR_CHARS = 2000  # an error is cut to this (after masking) before it reaches the model
 
 # File names that are never read, even inside the roots (matched on the lower-cased name).
 DENIED_NAMES = (".env*", "*.pem", "id_rsa*")
@@ -63,6 +65,8 @@ class Tool:
     summary: Callable[[dict[str, Any]], str]
     # Short note for the step line, from the result text.
     note: Callable[[str], str] = lambda text: ""
+    server: str = ""  # the MCP server a tool comes from; empty for built-in tools
+    trusted: bool = False  # an MCP tool the user listed in tools.mcp.<server>.trust
 
     @property
     def spec(self) -> ToolSpec:
@@ -70,7 +74,7 @@ class Tool:
 
     @property
     def can_always_allow(self) -> bool:
-        return self.kind == READ
+        return self.kind == READ or self.trusted
 
 
 # Path rules -----------------------------------------------------------------------------
@@ -300,6 +304,7 @@ class ToolRun:
     note: str = ""
     arguments: dict[str, Any] = field(default_factory=dict)
     content: str = ""
+    server: str = ""
 
 
 class ToolSession:
@@ -313,6 +318,7 @@ class ToolSession:
         self.result_bytes = 0
         self.last_runs: list[ToolRun] = []
         self.secrets: set[str] = set()  # API keys in use, masked in anything shown
+        self.closers: list[Callable[[], None]] = []  # run once when the chat ends (MCP servers)
 
     @classmethod
     def from_config(cls, cfg: Config) -> ToolSession:
@@ -321,6 +327,15 @@ class ToolSession:
         steps = cfg.get("tools.max_steps", DEFAULT_MAX_STEPS)
         valid = isinstance(steps, int) and not isinstance(steps, bool) and 1 <= steps <= 25
         return cls(chosen, make_context(cfg), steps if valid else DEFAULT_MAX_STEPS)
+
+    def close(self) -> None:
+        """Stop what the tools started. Safe to call more than once."""
+        closers, self.closers = self.closers, []
+        for closer in closers:
+            try:
+                closer()
+            except Exception:  # noqa: S110 (one stuck server must not keep the others running)
+                pass
 
     def specs(self) -> list[ToolSpec]:
         return [t.spec for t in self.tools.values()]
@@ -345,7 +360,7 @@ class ToolSession:
         return text
 
 
-_KEY_SHAPES = re.compile(
+KEY_SHAPES = re.compile(
     r"\b(?:sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{30,}|"
     r"(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}|xox[abp]-[A-Za-z0-9-]{10,})"
 )
@@ -353,7 +368,7 @@ _KEY_SHAPES = re.compile(
 
 def redact_text(text: str, secrets: Iterable[str | None] = ()) -> str:
     """Mask the given secrets and anything shaped like an API key, for display."""
-    return _KEY_SHAPES.sub(lambda m: mask(m.group(0)), redact(text, *secrets))
+    return KEY_SHAPES.sub(lambda m: mask(m.group(0)), redact(text, *secrets))
 
 
 def describe_call(
