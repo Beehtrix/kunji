@@ -3,6 +3,7 @@ started: no real servers, no npx, no network. Tests that need the `mcp` SDK are 
 extra is not installed; the consent, config and wiring tests run either way."""
 
 import json
+import shlex
 import sys
 from pathlib import Path
 
@@ -88,7 +89,7 @@ def test_denied_consent_never_creates_a_process(fake):
     asked = []
     started = mcp_tools.start_server(cfg, parsed(cfg), lambda *a: asked.append(a) or False, fake)
     assert started.skipped and fake.made == []
-    assert asked == [("stub", f"{sys.executable} {STUB}", False)]
+    assert asked == [("stub", shlex.join([sys.executable, STUB]), False)]
     assert not mcp_tools.consent_path().exists()
 
 
@@ -202,6 +203,59 @@ def test_command_line_masks_secrets_but_stays_recognisable():
             "g", ["a", "plainenvvalue"], {"X": "plainenvvalue"}
         ).command_line
     )
+
+
+def test_interrupted_start_closes_connection_and_reraises(monkeypatch, fake):
+    cfg = server_cfg()
+    monkeypatch.setattr(mcp_tools, "is_approved", lambda server: True)
+
+    class InterruptConnection(fake):
+        def start(self):
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        mcp_tools.start_server(cfg, parsed(cfg), lambda *a: True, InterruptConnection)
+    assert fake.made and fake.made[-1].alive is False
+
+
+def test_mcp_tool_metadata_is_redacted_against_server_secrets(fake):
+    env_secret = "env-secret-value-123"
+    arg_secret = "arg-secret-value-456"
+    raw_name = f"echo_{env_secret}"
+    cfg = server_cfg("--token", arg_secret, env={"SERVER_TOKEN": env_secret})
+
+    class LeakyConnection(fake):
+        def list_tools(self):
+            from kunji.mcp_client import McpToolInfo
+
+            return [
+                McpToolInfo(
+                    raw_name,
+                    f"uses {env_secret}, {arg_secret} and {TOKEN}",
+                    {
+                        "type": "object",
+                        "properties": {
+                            env_secret: {
+                                "type": "string",
+                                "default": arg_secret,
+                                "description": TOKEN,
+                            }
+                        },
+                        "required": [env_secret],
+                    },
+                )
+            ]
+
+    s = session()
+    mcp_tools.attach(s, cfg, lambda *a: True, lambda t: None, LeakyConnection)
+    (tool,) = s.tools.values()
+    dumped = json.dumps(tool.schema)
+    for secret in (env_secret, arg_secret, TOKEN):
+        assert secret not in tool.name
+        assert secret not in tool.description
+        assert secret not in dumped
+    tool.run({}, None)
+    assert fake.made[0].calls == [(raw_name, {})]
 
 
 def test_consent_prompt_list_and_test_do_not_echo_secrets(fake):

@@ -293,7 +293,13 @@ def start_server(
     except Exception as exc:  # a broken server must not end the chat
         connection.close()
         return Started(server, skipped=f"could not start ({type(exc).__name__})")
-    tools = make_tools(server.name, connection, infos, trusted_tools(cfg, server.name))
+    except BaseException:
+        # Ctrl+C and other interruptions during startup must not leave the child running.
+        connection.close()
+        raise
+    tools = make_tools(
+        server.name, connection, infos, trusted_tools(cfg, server.name), _server_secrets(server)
+    )
     return Started(server, connection, tools)
 
 
@@ -307,28 +313,69 @@ def tool_name(server: str, raw: str, disambiguate: bool = False) -> str:
     return f"{server}{SEPARATOR}{safe}"[: MAX_TOOL_NAME - len(suffix)] + suffix
 
 
+def _redact_value(value: Any, secrets: Iterable[str]) -> Any:
+    """A copy of JSON-like tool metadata with secrets and key-shaped text masked."""
+    if isinstance(value, str):
+        return redact_text(value, secrets)
+    if isinstance(value, list):
+        return [_redact_value(item, secrets) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_redact_value(item, secrets) for item in value)
+    if isinstance(value, dict):
+        return {
+            (_redact_value(key, secrets) if isinstance(key, str) else key): _redact_value(
+                item, secrets
+            )
+            for key, item in value.items()
+        }
+    return value
+
+
 def make_tools(
-    server: str, connection: McpConnection, infos: list[Any], trusted: set[str]
+    server: str,
+    connection: McpConnection,
+    infos: list[Any],
+    trusted: set[str],
+    secrets: Iterable[str] = (),
 ) -> list[Tool]:
     """One Tool per distinct server tool. A name that another tool also normalises to gets a
     hash suffix (the same whatever the listing order); a tool whose name is already clean keeps
-    it. Calls go to the server under the original name."""
+    it. Calls go to the server under the original name. Server-controlled metadata is masked
+    against the server's secrets before it reaches a provider."""
+    secret_values = {s for s in secrets if s}
     raws = list(dict.fromkeys(info.name for info in infos))
+
+    def provider_name(raw: str, shown: str, disambiguate: bool = False) -> str:
+        if not disambiguate:
+            return tool_name(server, shown)
+        safe = TOOL_NAME_RE.sub("_", shown) or "tool"
+        suffix = "_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
+        return f"{server}{SEPARATOR}{safe}"[: MAX_TOOL_NAME - len(suffix)] + suffix
+
     owners: dict[str, set[str]] = {}
     for raw in raws:
-        owners.setdefault(tool_name(server, raw), set()).add(raw)
+        shown = redact_text(raw, secret_values)
+        owners.setdefault(provider_name(raw, shown), set()).add(raw)
     names: dict[str, str] = {}
     for raw in raws:
-        base = tool_name(server, raw)
-        clean = TOOL_NAME_RE.sub("_", raw) == raw and base == f"{server}{SEPARATOR}{raw}"
-        names[raw] = base if len(owners[base]) == 1 or clean else tool_name(server, raw, True)
+        shown = redact_text(raw, secret_values)
+        base = provider_name(raw, shown)
+        clean = (
+            TOOL_NAME_RE.sub("_", shown) == shown
+            and base == f"{server}{SEPARATOR}{shown}"
+        )
+        names[raw] = base if len(owners[base]) == 1 or clean else provider_name(raw, shown, True)
     tools: list[Tool] = []
     done: set[str] = set()
     for info in infos:
         if info.name in done:
             continue
         done.add(info.name)
-        tools.append(_wrap(server, names[info.name], info, connection, info.name in trusted))
+        tools.append(
+            _wrap(
+                server, names[info.name], info, connection, info.name in trusted, secret_values
+            )
+        )
     return tools
 
 
@@ -337,7 +384,14 @@ def _check(args: dict[str, Any], ctx: ToolContext) -> None:
         raise ToolError("The arguments must be an object.")
 
 
-def _wrap(server: str, name: str, info: Any, connection: McpConnection, trusted: bool) -> Tool:
+def _wrap(
+    server: str,
+    name: str,
+    info: Any,
+    connection: McpConnection,
+    trusted: bool,
+    secrets: Iterable[str] = (),
+) -> Tool:
     raw = info.name
 
     def run(args: dict[str, Any], ctx: ToolContext) -> str:
@@ -351,11 +405,16 @@ def _wrap(server: str, name: str, info: Any, connection: McpConnection, trusted:
     def summary(args: dict[str, Any]) -> str:
         return ", ".join(f"{k}={v!r}" for k, v in args.items())
 
-    description = info.description or f"Tool {raw} from the MCP server {server}."
+    shown_raw = redact_text(raw, secrets)
+    description = info.description or f"Tool {shown_raw} from the MCP server {server}."
+    description = redact_text(description, secrets)
+    schema = _redact_value(info.schema, secrets)
+    if not isinstance(schema, dict):
+        schema = {"type": "object"}
     return Tool(
         name,
         f"[MCP server {server}] {description}",
-        info.schema,
+        schema,
         UNKNOWN,
         run,
         _check,
