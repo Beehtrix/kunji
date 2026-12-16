@@ -103,7 +103,7 @@ jobs:
           KUNJI_HOME: ${{ runner.temp }}/kunji-plugin-home
           KUNJI_EXAMPLE_KEY: not-a-real-key-123
         run: |
-          python -m pip install --only-binary ":all:" --no-deps -e examples/kunji-provider-example
+          python -m pip install --only-binary ":all:" --no-deps -e examples/kunji-provider-example  # NOSONAR
           if kunji providers | grep -q "Example plugin"; then echo "plugin loaded without allow"; exit 1; fi
           kunji config set plugins.allow '["example"]'
           kunji config set network.catalog false

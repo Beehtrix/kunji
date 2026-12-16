@@ -544,8 +544,21 @@ def redact(text: str, *secrets: str | None) -> str:
         if not secret or len(secret) < 8:
             continue
         replacement = mask(secret)
+        if secret in replacement:
+            replacement = next(c for c in "•▪◦" if c not in secret) * 8
         for form in _spellings(secret):
             tokens = re.findall(r"%[0-9A-Fa-f]{2}|.", form, re.DOTALL)
             wrapped = r"(?:\r?\n[ \t]*)?".join(_char_pattern(tok) for tok in tokens)
-            text = re.sub(wrapped, lambda _m, r=replacement: r, text)
+            pattern = re.compile(wrapped)
+            for _ in range(100):
+                new = pattern.sub(lambda _m, r=replacement: r, text)
+                if new == text:
+                    break
+                text = new
+                if not pattern.search(text):
+                    break
+            else:
+                # A secret made of repeated characters can re-form across two masks.
+                fill = next(c for c in "•▪◦" if c not in secret)
+                text = pattern.sub(lambda _m, r=fill * 8: r, text)
     return text
