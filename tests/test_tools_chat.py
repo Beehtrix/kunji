@@ -311,12 +311,13 @@ def test_approval_offers_always_only_for_read_tools_and_shows_details():
 
 
 def test_chat_flag_exists():
-    from typer.testing import CliRunner
+    import typer
 
     from kunji.cli import app
 
-    out = CliRunner().invoke(app, ["chat", "--help"], env={"COLUMNS": "200"}).output
-    assert "--tools" in out
+    chat = typer.main.get_command(app).commands["chat"]
+    flags = {opt for param in chat.params for opt in getattr(param, "opts", ())}
+    assert "--tools" in flags
 
 
 def test_empty_final_answer_after_tools_is_saved(proj, monkeypatch, console_at):
