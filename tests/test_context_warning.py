@@ -225,7 +225,7 @@ def test_estimates_history_without_real_usage(console_at):
     console = console_at(80)
     session = _session(context=1000)
     _answer(session, 0, 0, estimated=True)
-    session.messages.append(Message("user", "word " * 700))  # ~875 estimated tokens
+    session.messages.append(Message("user", "word " * 900))  # ~830 estimated tokens
     session.send("again", already_added=True)
     assert session.known_tokens is None
     assert "limit is ~1k" in " ".join(_out(console).split())
@@ -380,7 +380,7 @@ def test_changing_the_system_prompt_drops_the_real_count():
     _answer(session, 1000, 100)
     session.send("hello")
     assert session.known_tokens == 1100
-    session.command("/system " + "be very detailed " * 200)
+    session.command("/system " + "be very detailed " * 250)
     assert session.known_tokens is None
     assert session.conversation_tokens() >= 800  # estimated again, including the new prompt
 
@@ -429,7 +429,7 @@ def test_fallback_model_with_smaller_window_warns(console_at, monkeypatch):
 def test_tokens_command_shows_size_context_and_price(console_at):
     console = console_at(120)
     session = _session()
-    session.messages = [Message("user", "x" * 6000), Message("assistant", "y" * 6000)]
+    session.messages = [Message("user", "x" * 6818), Message("assistant", "y" * 6818)]
     session.command("/tokens")
     out = _out(console)
     assert "~3,000 tokens in this conversation" in out
@@ -464,7 +464,7 @@ def test_tokens_command_unknown_price_and_context(console_at):
     cfg = Config.load()
     cfg.set("default_model", "ollama:llama")
     session = ChatSession(cfg)
-    session.messages = [Message("user", "x" * 400)]
+    session.messages = [Message("user", "x" * 455)]
     session.command("/tokens")
     out = _out(console)
     assert "~100 tokens in this conversation" in out

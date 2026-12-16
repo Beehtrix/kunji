@@ -5,11 +5,13 @@ sidebar:
   order: 12
 ---
 
-## Upgrade
+One command upgrades kunji to the newest version.
 
 ```bash
 kunji upgrade
 ```
+
+## What it does
 
 kunji checks PyPI for the newest version and upgrades the same way you installed it: with
 uv if you used the one-line installer, with pip otherwise. Running the installer again
@@ -45,7 +47,7 @@ kunji config set updates.check false
 
 ## What changed?
 
-See the [changelog](/docs/releases/changelog/) or the
+See the [changelog](https://kunji.iamsuraj.me/changelog/) or the
 [GitHub releases](https://github.com/testwithsuraj/kunji/releases).
 
 ## Version numbers

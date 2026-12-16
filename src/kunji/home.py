@@ -18,13 +18,14 @@ from kunji import usage as ledger
 from kunji.attachments import AttachmentError
 from kunji.catalog import fmt_money
 from kunji.config import Config, ConfigError
+from kunji.errors import show_provider_error
 from kunji.history import HistoryError
 from kunji.i18n import t
 from kunji.keystore import KeyStoreError
 from kunji.prompts import PromptError
 from kunji.providers import ProviderError
 from kunji.providers.registry import all_specs, expand_alias, key_for, parse_ref
-from kunji.ui import Capped, Strip, chip, error, get_console, hint, status_text, success
+from kunji.ui import Capped, Strip, chip, error, get_console, hint, is_plain, status_text, success
 from kunji.ui.fullscreen_form import terminal_size_ok
 from kunji.ui.input import interactive, picker_style
 
@@ -75,11 +76,12 @@ def choice(title: str, value: str, note: str = "") -> questionary.Choice:
 
 
 def form_available() -> bool:
-    """True when a full-screen form can run: a real terminal of at least 40x12 that isn't dumb."""
+    """True when a full-screen form can run: a real terminal of at least 40x12 that isn't dumb,
+    and plain mode is off (a screen reader cannot follow a redrawn screen)."""
     import os
     import shutil
 
-    if not interactive() or os.environ.get("TERM", "") == "dumb":
+    if is_plain() or not interactive() or os.environ.get("TERM", "") == "dumb":
         return False
     size = shutil.get_terminal_size((80, 24))
     return terminal_size_ok(size.columns, size.lines)
@@ -104,7 +106,9 @@ class Home:
             fn(*args, **kwargs)
         except typer.Exit:
             pass
-        except (ProviderError, KeyStoreError, PromptError, HistoryError) as exc:
+        except ProviderError as exc:
+            show_provider_error(exc)
+        except (KeyStoreError, PromptError, HistoryError) as exc:
             error(getattr(exc, "message", None) or str(exc), getattr(exc, "hint", ""))
         except (AttachmentError, ConfigError, OSError) as exc:
             error(str(exc))
@@ -116,7 +120,12 @@ class Home:
     def configured(self) -> list[str]:
         out = []
         for pid, spec in all_specs(self.cfg).items():
-            if self.cfg.provider_entry(pid) or (spec.needs_key and key_for(spec)[0]):
+            keyless_custom = spec.custom and not spec.needs_key  # e.g. saved by providers scan
+            if (
+                self.cfg.provider_entry(pid)
+                or keyless_custom
+                or (spec.needs_key and key_for(spec)[0])
+            ):
                 out.append(pid)
         return out
 
@@ -152,7 +161,9 @@ class Home:
         if not self.configured():
             hint("  " + t("home.welcome"))
             self.console.print()
-            self.run_safely(self._keys_add)
+            self.run_safely(self._scan_local)
+            if not self.configured():
+                self.run_safely(self._keys_add)
         while True:
             action = select(t("home.menu.question"), self.main_choices())
             self._prune_for(action)
@@ -191,6 +202,7 @@ class Home:
                 "@explain, @commit, …",  # i18n: ignore
             ),
             choice(t("home.menu.compare"), "compare"),
+            choice(t("do.menu"), "do"),
             questionary.Separator(" "),
             choice(t("home.menu.model"), "model"),
             choice(t("home.menu.providers"), "providers"),
@@ -288,6 +300,13 @@ class Home:
             == "yes"
         ):
             self.run_safely(cli.history_delete, record.id, False, True)
+
+    def do_do(self) -> None:
+        from kunji import shell as shell_mode
+
+        request = text(t("do.menu"))
+        if request and request.strip():
+            self.run_safely(shell_mode.run_do, self.cfg, request.strip())
 
     def do_prompt(self) -> None:
         items = [
@@ -398,7 +417,7 @@ class Home:
                 )
             save_models_cache(pid, found)
         except ProviderError as exc:
-            error(exc.message, exc.hint)
+            show_provider_error(exc, spec=specs[pid])
         current = self.cfg.provider_entry(pid).get("default_model", "")
         try:
             model = pick_or_type("Model (type to search)", found, default=current)
@@ -409,10 +428,19 @@ class Home:
 
             self.run_safely(use, f"{pid}:{model.strip()}")
 
+    def _scan_local(self) -> None:
+        """First-run step: look for local servers, but only if the user says yes."""
+        from kunji.cli import providers_scan
+        from kunji.ui.input import confirm
+
+        if interactive() and confirm(t("scan.first_run"), default=False):
+            providers_scan(yes=False)
+            self.console.print()
+
     def _keys_add(self) -> None:
         from kunji.cli import keys_add
 
-        keys_add(None, None, False, False)
+        keys_add(None, None, False, False, None)
 
     def do_add_provider(self) -> None:
         self.run_safely(self._keys_add)

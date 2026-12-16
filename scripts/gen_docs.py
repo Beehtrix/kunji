@@ -43,6 +43,11 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
             ("System prompt from a file", 'kunji ask --system-file persona.txt "hello"'),
             ("Send command output", 'npm test 2>&1 | kunji ask "Why does this fail?"'),
             ("Plain output for scripts", 'kunji ask --raw "Write a haiku about git" > poem.txt')],
+    "do": [("Describe a task, review the command, then run it",
+            'kunji do "find files over 100 MB"'),
+           ("Only show the command, never run it",
+            'kunji do --dry-run "untrack delete merged branches"'),
+           ("Write it for another shell", 'kunji do --shell pwsh "show listening ports"')],
     "compare": [("Compare two models", 'kunji compare "Explain recursion" '
                  "-m openai:gpt-4o-mini -m groq:llama-3.3-70b-versatile"),
                 ("Compare your configured models", 'kunji compare "Write a regex for emails"'),
@@ -85,6 +90,7 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
 DESCRIPTIONS = {
     "chat": "Chat with any AI model in your terminal using your own API key.",
     "ask": "Ask an AI model one question from the terminal, with pipes and file attachments.",
+    "do": "Describe a task in plain words; kunji shows the command, its risks, then runs it.",
     "compare": "Send one prompt to several AI models and compare speed, cost and answers.",
     "use": "Set the default AI model kunji uses.",
     "models": "List the models an AI provider offers, with prices.",
@@ -100,8 +106,8 @@ DESCRIPTIONS = {
     "version": "Show the kunji version and system details.",
 }
 
-ORDER = ["chat", "ask", "compare", "keys", "models", "use", "providers", "prompts", "history",
-         "usage", "budget", "config", "upgrade", "doctor", "version"]
+ORDER = ["chat", "ask", "do", "compare", "keys", "models", "use", "providers", "prompts",
+         "history", "usage", "budget", "config", "upgrade", "doctor", "version"]
 
 _MARKUP = re.compile(r"\[(?:/|dim|bold|italic|cyan|green|red)[^\]]*\]")
 
@@ -140,6 +146,12 @@ def arg_name(p) -> str:
     return str(name).lower()
 
 
+def flag_list(param) -> str:
+    """The option flags of one Typer parameter, for a table cell."""
+    opts = [*getattr(param, "opts", []), *getattr(param, "secondary_opts", [])]
+    return ", ".join(f"`{o}`" for o in opts)
+
+
 def param_rows(cmd) -> tuple[list[list[str]], list[list[str]]]:
     args, opts = [], []
     for p in cmd.params:
@@ -150,7 +162,7 @@ def param_rows(cmd) -> tuple[list[list[str]], list[list[str]]]:
             name = arg_name(p)
             args.append([f"`{name}`", "yes" if getattr(p, "required", False) else "no", help_text or "—"])
         else:
-            flags = ", ".join(f"`{o}`" for o in [*getattr(p, "opts", []), *getattr(p, "secondary_opts", [])])
+            flags = flag_list(p)
             default = ""
             default_val = getattr(p, "default", None)
             if not getattr(p, "is_flag", False) and default_val not in (None, "", (), []):
@@ -205,7 +217,7 @@ def gen_cli() -> None:
         body = [frontmatter(f"kunji {name}", desc, order=i + 1, label=f"kunji {name}"),
                 desc, ""]
         if EXAMPLES.get(name):
-            body += ["## Examples", "", "```bash"]
+            body += ["```bash"]
             for n, (label, example) in enumerate(EXAMPLES[name]):
                 body += ([""] if n else []) + [f"# {label}", example]
             body += ["```", ""]
@@ -223,11 +235,27 @@ def gen_cli() -> None:
     # The @prompt shortcut is not a Typer command, document it on the overview.
     index_rows.insert(3, [f"[`kunji @name`]({BASE}/guides/saved-prompts/)",
                           "Run a saved prompt, e.g. `kunji @commit`"])
+
+    # Options on the root callback, so the reference never drifts from `kunji --help`.
+    global_rows = []
+    for param in root.params:
+        if getattr(param, "hidden", False) or getattr(param, "name", None) == "help":
+            continue
+        global_rows.append(
+            [flag_list(param), md_escape(clean(getattr(param, "help", "") or "")) or "—"]
+        )
+    global_rows.append(["`-h`, `--help`", "Show the help for `kunji` or for a command."])
     overview = [frontmatter("Command reference", "Every kunji command, option and argument.",
                             order=0, label="Overview"),
                 "Run `kunji` on its own to open the interactive menu. Every action in the menu "
                 "is also a command, listed below. Add `--help` to any command to see its options "
-                "in the terminal.", "",
+                "in the terminal.", "", "```bash", "kunji --help", "```", "",
+                "## Global options", "",
+                "These go before the command and work with all of them:", "",
+                table(["Option", "What it does"], global_rows), "",
+                "For example, `kunji --plain usage` prints the usage table as `label: value` "
+                "lines for a screen reader.", "",
+                "## Commands", "",
                 table(["Command", "What it does"], index_rows), "",
                 f"Inside a chat you can also type slash commands; see "
                 f"[Chat commands]({BASE}/reference/chat-commands/)."]
@@ -244,7 +272,9 @@ def gen_chat_commands() -> None:
             ["Ctrl+D", "Leave the chat (back to the menu if you came from it)"]]
     body = [frontmatter("Chat commands", "Slash commands and keyboard shortcuts inside a kunji "
                         "chat.", order=20),
-            "Type these inside `kunji chat` (or a chat started from the menu).", "",
+            "Type these inside `kunji chat` (or a chat started from the menu). For example, "
+            "switch model without losing the conversation:", "",
+            "```text", "/model groq:llama-3.3-70b-versatile", "```", "",
             "## Slash commands", "", table(["Type", "What it does"], rows), "",
             "## Keyboard shortcuts", "", table(["Key", "Action"], keys), ""]
     (DOCS / "reference" / "chat-commands.md").write_text("\n".join(body), encoding="utf-8")
@@ -258,12 +288,18 @@ def gen_env_vars() -> None:
             rows.append([spec.name, " or ".join(f"`{n}`" for n in names)])
     other = [["`KUNJI_<ID>_API_KEY`", "Key for any provider, including custom ones, e.g. "
                                      "`KUNJI_LMSTUDIO_API_KEY`"],
+             ["`KUNJI_CHAT_KEY`", "Key for encrypted chats (base64, 32 bytes) where there is no "
+                                  "keychain. Wins over the keychain"],
              ["`KUNJI_HOME`", "Keep config, data and cache in one folder (handy for testing)"],
-             ["`NO_COLOR`", "Turn off colours"]]
+             ["`NO_COLOR`", "Turn off colours"],
+             ["`FORCE_COLOR`", "Keep colours on when output goes to a pipe or CI log"],
+             ["`TERM=dumb`", "Turn on plain mode (no boxes or live views, for screen readers)"]]
     body = [frontmatter("Environment variables", "Environment variables kunji reads, including "
                         "API keys for every provider.", order=40),
             "Environment variables override keys stored in the keychain, which makes them handy "
             "for CI and scripts.", "",
+            "```bash", "export GROQ_API_KEY=your-key-here",
+            'kunji ask -m groq:llama-3.3-70b-versatile "Hello"', "```", "",
             "## Provider keys", "", table(["Provider", "Variable"], rows), "",
             "## Other variables", "", table(["Variable", "Purpose"], other), ""]
     (DOCS / "reference" / "environment-variables.md").write_text("\n".join(body),
@@ -278,6 +314,9 @@ PROVIDER_NOTES = {
     "groq": "Groq is known for very fast answers and has a free tier, which makes it a good "
             "first provider.",
     "gemini": "Google AI Studio has a free tier, which makes Gemini a good first provider.",
+    "vertex": "Vertex AI is Google Cloud's hosted Gemini (and some partner models), billed to "
+              "your Google Cloud project. It has no API keys: kunji signs in with your `gcloud` "
+              "login or a service account file.",
 }
 
 
@@ -288,8 +327,11 @@ def gen_providers() -> None:
             f.unlink()
     out_dir.mkdir(parents=True, exist_ok=True)
     for i, spec in enumerate(BUILTIN.values()):
-        kind = ("Runs locally, no key" if not spec.needs_key else
-                "Anthropic API" if spec.kind == "anthropic" else "OpenAI-compatible API")
+        kind = ("Google Cloud sign-in, no key" if spec.kind == "vertex" else
+                "Runs locally, no key" if not spec.needs_key else
+                "Anthropic API" if spec.kind == "anthropic" else
+                "Bedrock Converse API" if spec.kind == "bedrock" else
+                "OpenAI-compatible API")
         title = f"Use {spec.name} in your terminal"
         desc = (f"Chat with {spec.name} models from the command line with kunji: "
                 f"set up your API key, pick a model and start chatting.")
@@ -300,6 +342,20 @@ def gen_providers() -> None:
                       "works, then stores it in your OS keychain.",
                       "3. Pick a default model from the list (type to search).",
                       "4. Run `kunji` and start chatting."]
+        elif spec.kind == "vertex":
+            steps += ["1. Enable the Vertex AI API in your Google Cloud project.",
+                      "2. Sign in with your own login (install "
+                      "[gcloud](https://cloud.google.com/sdk/docs/install) and run "
+                      "`gcloud auth login`), or point kunji at a service account key with "
+                      "the Vertex AI User role: `kunji config set providers.vertex.credentials "
+                      "/path/to/key.json` (or set `GOOGLE_APPLICATION_CREDENTIALS`).",
+                      "3. Set the project: `kunji config set providers.vertex.project "
+                      "my-gcp-project`. The region defaults to `us-central1`; change it with "
+                      "`providers.vertex.location`. `GOOGLE_CLOUD_PROJECT` and "
+                      "`GOOGLE_CLOUD_LOCATION` also work.",
+                      f"4. Run `kunji keys add {spec.id}` to check the sign-in, then "
+                      "`kunji` and start chatting. `kunji doctor` shows which credential "
+                      "source is used, without printing it."]
         else:
             steps += [f"1. Install Ollama from [{spec.key_url}]({spec.key_url}) and download a "
                       "model, for example `ollama pull llama3.2`.",
@@ -314,6 +370,7 @@ def gen_providers() -> None:
         body = [frontmatter(title, desc, order=i + 1, label=spec.name),
                 PROVIDER_NOTES.get(spec.id, f"Use {spec.name} models with your own key. You pay "
                                    f"{spec.name} directly; kunji never sees your bill."), "",
+                "```bash", f"kunji keys add {spec.id}", "```", "",
                 "## Set up", "", *steps, "",
                 "## Details", "", table(["", ""], facts), "",
                 "## Use it", "",
@@ -331,16 +388,34 @@ def gen_providers() -> None:
         (out_dir / f"{spec.id}.md").write_text("\n".join(body), encoding="utf-8")
 
 
+def absolute_repo_links(text: str) -> str:
+    """Point repo-relative markdown links at GitHub.
+
+    A link like [docs/shell-mode.md](docs/shell-mode.md) works from the repository root,
+    but this page is rendered one level deep on the docs site, so the relative target is
+    a dead link there and the link validator fails the build.
+    """
+    return re.sub(
+        r"\]\((?!https?://|/|#|mailto:)([^)\s]+\.md)\)",
+        r"](https://github.com/testwithsuraj/kunji/blob/main/\1)",
+        text,
+    )
+
+
 def gen_changelog() -> None:
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     text = re.sub(r"^# Changelog\s*\n", "", text).strip()
     text = re.sub(r"## \[Unreleased\]\s*\n(?=## )", "", text)
     text = re.sub(r"^## \[([^\]]+)\] - (\S+)", r"## \1 (\2)", text, flags=re.M)
     text = text.replace("### ", "#### ")
+    text = absolute_repo_links(text)
     body = [frontmatter("Changelog", "What's new in every kunji release.", order=1),
             "Every release with its changes, newest first. Downloads are on the "
             "[GitHub releases page](https://github.com/testwithsuraj/kunji/releases).", "",
-            "To update kunji, run `kunji upgrade` (or `pip install --upgrade kunji`).", "",
+            "The same list as cards, with an RSS feed, is on the "
+            "[kunji website](https://kunji.iamsuraj.me/changelog/).", "",
+            "To update kunji, run this (or `pip install --upgrade kunji`):", "",
+            "```bash", "kunji upgrade", "```", "",
             text, ""]
     out = DOCS / "releases"
     out.mkdir(parents=True, exist_ok=True)

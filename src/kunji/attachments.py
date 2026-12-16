@@ -126,7 +126,12 @@ def load(path_str: str) -> Attachment:
         raise AttachmentError(f"File not found: {raw}")
     if path.is_dir():
         raise AttachmentError(f"{raw} is a folder. Attach files one by one.")
-    path = path.resolve()
+    return load_path(path.resolve(), raw)
+
+
+def load_path(path: Path, raw: str | None = None) -> Attachment:
+    """Read an already resolved file with the same size and binary rules as `load`."""
+    raw = raw or str(path)
     size = path.stat().st_size
     with path.open("rb") as handle:
         head = handle.read(32)

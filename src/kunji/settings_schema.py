@@ -85,6 +85,23 @@ SETTINGS: tuple[Setting, ...] = (
         )
     ),
     Setting(Field("chat.history", "Save chats", "bool", "Keep a copy of every chat on disk.")),
+    Setting(
+        Field(
+            "chat.reasoning",
+            "Reasoning",
+            "choice",
+            "How hard reasoning models think (off, low, medium, high). /think changes it per chat.",
+            choices=("off", "low", "medium", "high"),
+        )
+    ),
+    Setting(
+        Field(
+            "chat.save_thinking",
+            "Save reasoning",
+            "bool",
+            "Keep the model's reasoning in saved chats. Off by default.",
+        )
+    ),
     _text(
         "chat.keep_days",
         "Delete chats after",
@@ -109,6 +126,22 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     Setting(
         Field(
+            "providers.anthropic.prompt_cache",
+            "Claude prompt cache",
+            "bool",
+            "Let Anthropic cache the system prompt and earlier messages, so long chats cost less.",
+        )
+    ),
+    Setting(
+        Field(
+            "security.secret_scan",
+            "Secret warning",
+            "bool",
+            "Warn before a message or file with a likely password or API key is sent.",
+        )
+    ),
+    Setting(
+        Field(
             "chat.project_file",
             "Project instructions",
             "bool",
@@ -118,7 +151,12 @@ SETTINGS: tuple[Setting, ...] = (
 )
 
 
+_SETTING_DEFAULTS: dict[str, Any] = {"providers.anthropic.prompt_cache": True}
+
+
 def _default(key: str) -> Any:
+    if key in _SETTING_DEFAULTS:
+        return _SETTING_DEFAULTS[key]
     node: Any = DEFAULTS
     for part in key.split("."):
         node = node.get(part) if isinstance(node, dict) else None
