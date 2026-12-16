@@ -425,6 +425,13 @@ def test_redact_key_split_across_lines(secret, cut, sep):
     assert secret not in out.replace(sep, "")
 
 
+def test_redact_repeated_key_does_not_recombine_at_mask_edges():
+    key = "d" * 29
+    text = "\x7f" * 37 + "d" * 80 + "\x7f" * 31 + "\x01" + key
+    out = keystore.redact(text, key)
+    assert key not in out
+
+
 def test_redact_percent_escapes_in_any_hex_case():
     secret = "sk-ABC/DEF123456"
     for echo in ("sk-ABC%2fDEF123456", "sk-ABC%2FDEF123456"):

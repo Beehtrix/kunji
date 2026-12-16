@@ -315,7 +315,7 @@ def test_chat_flag_exists():
 
     from kunji.cli import app
 
-    out = CliRunner().invoke(app, ["chat", "--help"]).output
+    out = CliRunner().invoke(app, ["chat", "--help"], env={"COLUMNS": "200"}).output
     assert "--tools" in out
 
 
