@@ -21,6 +21,7 @@ import json
 import os
 import re
 import shlex
+import zlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -303,13 +304,18 @@ def start_server(
     return Started(server, connection, tools)
 
 
+def _name_suffix(raw: str) -> str:
+    """A stable short suffix that keeps clashing provider tool names apart."""
+    return f"_{zlib.crc32(raw.encode('utf-8')) & 0xFFFFFFFF:08x}"
+
+
 def tool_name(server: str, raw: str, disambiguate: bool = False) -> str:
-    """The provider-safe name for a server's tool. With `disambiguate` a short hash of the
-    original name is added, so two names that normalise alike stay apart."""
+    """The provider-safe name for a server's tool. With `disambiguate` a short suffix of
+    the original name is added, so two names that normalise alike stay apart."""
     safe = TOOL_NAME_RE.sub("_", raw) or "tool"
     if not disambiguate:
         return f"{server}{SEPARATOR}{safe}"[:MAX_TOOL_NAME]
-    suffix = "_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
+    suffix = _name_suffix(raw)
     return f"{server}{SEPARATOR}{safe}"[: MAX_TOOL_NAME - len(suffix)] + suffix
 
 
@@ -349,7 +355,7 @@ def make_tools(
         if not disambiguate:
             return tool_name(server, shown)
         safe = TOOL_NAME_RE.sub("_", shown) or "tool"
-        suffix = "_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
+        suffix = _name_suffix(raw)
         return f"{server}{SEPARATOR}{safe}"[: MAX_TOOL_NAME - len(suffix)] + suffix
 
     owners: dict[str, set[str]] = {}
