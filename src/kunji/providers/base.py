@@ -25,13 +25,14 @@ from kunji.network import client_options, redact_proxy
 class ProviderSpec:
     id: str
     name: str
-    kind: str  # "openai" (OpenAI-compatible) or "anthropic"
+    kind: str  # "openai" (OpenAI-compatible), "anthropic", "azure" or "bedrock"
     base_url: str
     env_vars: tuple[str, ...] = ()
     needs_key: bool = True
     key_url: str = ""
     openrouter_prefix: str | None = None  # used to look up prices
     custom: bool = False
+    api_version: str = ""  # Azure OpenAI only: the ?api-version= of per-deployment URLs
 
 
 IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif")
@@ -149,6 +150,9 @@ class Message:
     # Images sent with this message. `content` stays the plain text, so code and saved chats
     # that only know about text keep working.
     images: list[ImagePart] = field(default_factory=list)
+    # The model's reasoning for this answer. Kept in memory for /thoughts, never sent back, and
+    # only saved with the chat when chat.save_thinking is on.
+    thinking: str = field(default="", compare=False, repr=False)
     # Tool use. `calls` is set on an assistant message that asked for tools; `results` on the
     # following user-role message that answers them. Plain chats leave both None.
     calls: list[ToolCall] | None = None
@@ -196,10 +200,18 @@ class Usage:
         return self.input_tokens + self.output_tokens
 
 
+@dataclass(frozen=True)
+class StructuredOutput:
+    """Ask the model for JSON. `schema` is a JSON Schema, or None for any JSON object."""
+
+    schema: dict[str, Any] | None = None
+
+
 @dataclass
 class StreamEvent:
     text: str | None = None
     usage: Usage | None = None
+    thinking: str | None = None  # a piece of the model's reasoning, not part of the answer
     # Emitted once per call, only after its arguments are complete.
     tool_call: ToolCall | None = None
 
@@ -243,8 +255,124 @@ def token_count(value: object) -> int:
     return 0
 
 
+# Character costs used by estimate_tokens, measured against OpenAI's cl100k_base tokenizer
+# (tiktoken 0.14.0) on prose, code, JSON, Markdown, Hindi, Chinese, emoji and number samples.
+# A space is usually merged into the next word's token, so spaces are nearly free; `":{` is a
+# single token, so a short punctuation run costs about one; and digits are tokenized in groups
+# of three, so a ten-digit number is four tokens rather than two.
+_TOKEN_WORD_CHAR = 0.22
+_TOKEN_DIGIT_GROUP = 0.9
+_TOKEN_PUNCT_RUN = 1.05
+_TOKEN_PUNCT_EXTRA = 0.15
+_TOKEN_PUNCT_REPEAT = 0.03
+# A rule or banner (`-----`, `=====`) is one or two tokens however long it is: after this many
+# repeats the rest are free, so 100 dashes do not cost 16 tokens.
+_TOKEN_PUNCT_REPEAT_CAP = 20
+_TOKEN_SPACE = 0.04
+_TOKEN_NEWLINE = 0.35
+_TOKEN_INDIC_CHAR = 1.25
+_TOKEN_CJK_CHAR = 1.0
+_TOKEN_OTHER_CHAR = 0.8
+_TOKEN_ASTRAL_CHAR = 2.0  # emoji and other characters above U+FFFF
+
+# Scripts that cl100k_base barely covers: it splits these characters into 2-3 byte tokens, so a
+# character costs about one token instead of the quarter of a token ASCII text costs.
+_INDIC_RANGES = ((0x0900, 0x0DFF),)  # Devanagari, Bengali, Tamil, Telugu, ... Sinhala
+_CJK_RANGES = (
+    (0x1100, 0x11FF),  # Hangul Jamo
+    (0x2E80, 0x303F),  # CJK radicals and punctuation
+    (0x3040, 0x30FF),  # Hiragana and Katakana
+    (0x3400, 0x4DBF),  # CJK unified ideographs extension A
+    (0x4E00, 0x9FFF),  # CJK unified ideographs
+    (0xAC00, 0xD7AF),  # Hangul syllables
+    (0xF900, 0xFAFF),  # CJK compatibility ideographs
+    (0xFF00, 0xFFEF),  # Halfwidth and fullwidth forms
+)
+
+
+def _in_ranges(code: int, ranges: tuple[tuple[int, int], ...]) -> bool:
+    return any(start <= code <= end for start, end in ranges)
+
+
+class _Run:
+    """Where the current character sits in a run of punctuation or digits."""
+
+    __slots__ = ("digits", "previous", "punct", "repeats")
+
+    def __init__(self) -> None:
+        self.punct = 0  # marks in the current punctuation run
+        self.repeats = 0  # how many of those repeat the mark before them
+        self.previous = ""  # the last mark, only read while punct > 0
+        self.digits = 0  # digits in the current number
+
+    def reset(self) -> None:
+        self.punct = self.repeats = self.digits = 0
+        self.previous = ""
+
+
+def _cost(char: str, run: _Run) -> float:
+    """What one character adds to the estimate, updating the run it belongs to."""
+    code = ord(char)
+    if code >= 128:
+        run.reset()
+        if _in_ranges(code, _INDIC_RANGES):
+            return _TOKEN_INDIC_CHAR
+        if _in_ranges(code, _CJK_RANGES):
+            return _TOKEN_CJK_CHAR
+        return _TOKEN_ASTRAL_CHAR if code > 0xFFFF else _TOKEN_OTHER_CHAR
+    if char == "\n":
+        run.reset()
+        return _TOKEN_NEWLINE
+    if char.isspace():
+        run.reset()
+        return _TOKEN_SPACE
+    if "0" <= char <= "9":
+        run.punct = run.repeats = 0
+        run.digits += 1
+        # one token per group of three digits
+        return _TOKEN_DIGIT_GROUP if run.digits % 3 == 1 else 0.0
+    if char.isalnum():
+        run.reset()
+        return _TOKEN_WORD_CHAR
+    run.digits = 0
+    if run.punct == 0:
+        cost, run.repeats = _TOKEN_PUNCT_RUN, 0
+    elif char == run.previous:
+        run.repeats += 1
+        cost = _TOKEN_PUNCT_REPEAT if run.repeats <= _TOKEN_PUNCT_REPEAT_CAP else 0.0
+    else:
+        cost, run.repeats = _TOKEN_PUNCT_EXTRA, 0
+    run.punct += 1
+    run.previous = char
+    return cost
+
+
 def estimate_tokens(text: str) -> int:
-    return max(1, len(text) // 4) if text else 0
+    """Approximate how many tokens a model will see when a provider reports no usage.
+
+    Not exact: tokenizers differ per model family, so this is a calibrated guess (shown with a
+    `~`), built from character classes instead of a flat four characters per token. Text, code,
+    JSON, Markdown, emoji and non-Latin scripts cost very different amounts per character, and
+    this tracks that within 12% of OpenAI's cl100k_base counts on the samples in
+    `tests/test_token_estimates.py`, where the old `len(text) // 4` was 30-75% off for JSON,
+    Hindi and Chinese.
+
+    The calibration is cl100k_base only. o200k_base (gpt-4o and the o-series) splits Devanagari
+    about three times finer — the Hindi sample is ~151 tokens there against 480 here — so for
+    those models non-Latin text is deliberately over-estimated rather than under-estimated.
+    """
+    if not text:
+        return 0
+    total = 0.0
+    run = _Run()
+    for char in text:
+        total += _cost(char, run)
+    return max(1, round(total))
+
+
+REASONING_LEVELS = ("off", "low", "medium", "high")
+# Tokens the model may spend thinking, per level, for providers that take a budget (Anthropic).
+THINKING_BUDGETS = {"low": 2048, "medium": 8192, "high": 16384}
 
 
 class Provider(ABC):
@@ -279,6 +407,11 @@ class Provider(ABC):
     @abstractmethod
     def list_models(self) -> list[str]: ...
 
+    def verify_key(self) -> None:
+        """Raise ProviderError if the key is not accepted. Providers whose model list is public
+        override this with a call that needs the key."""
+        self.list_models()
+
     @abstractmethod
     def stream(
         self,
@@ -286,6 +419,8 @@ class Provider(ABC):
         messages: list[Message],
         system: str = "",
         max_tokens: int = 4096,
+        structured: StructuredOutput | None = None,
+        reasoning: str = "off",
         tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]: ...
 
@@ -294,6 +429,21 @@ class Provider(ABC):
         return self.spec.base_url.rstrip("/") + path
 
     def _error_from_response(self, response: httpx.Response) -> ProviderError:
+        exc = self._tag(self._build_response_error(response))
+        try:
+            code = _extract_error_code(response.text)
+        except (httpx.HTTPError, httpx.StreamError):  # the body may have failed to download
+            code = ""
+        if code:
+            exc.extra.setdefault("code", code)
+        return exc
+
+    def _tag(self, exc: ProviderError) -> ProviderError:
+        exc.extra.setdefault("provider_id", self.spec.id)
+        exc.extra.setdefault("provider_name", self.spec.name)
+        return exc
+
+    def _build_response_error(self, response: httpx.Response) -> ProviderError:
         try:
             response.read()
             body_text = response.text
@@ -330,6 +480,9 @@ class Provider(ABC):
         return ProviderError(f"{name} error ({status}): {detail}", status=status)
 
     def _network_error(self, exc: Exception) -> ProviderError:
+        return self._tag(self._build_network_error(exc))
+
+    def _build_network_error(self, exc: Exception) -> ProviderError:
         hint = ""
         if self.spec.id == "ollama" and not isinstance(exc, httpx.ReadTimeout):
             hint = "Is Ollama running? Start it with: ollama serve"
@@ -348,11 +501,13 @@ class Provider(ABC):
                 retryable=True,
                 hint=f"Wait longer with: kunji config set {key} {max(60, int(seconds * 2))}"
                 + (f"   ({hint})" if hint else ""),
+                extra={"kind": "timeout", "config_key": key, "seconds": seconds},
             )
         return ProviderError(
             f"Could not reach {self.spec.name}: {detail}",
             retryable=True,
             hint=hint,
+            extra={"kind": "network"},
         )
 
 
@@ -397,6 +552,24 @@ def _extract_error_message(body: str) -> str:
         if "message" in data:
             return str(data["message"])[:300]
     return body.strip()[:300]
+
+
+def _extract_error_code(body: str) -> str:
+    """The machine-readable error code or type (e.g. insufficient_quota), if the body has one."""
+    try:
+        data = json.loads(body) if body else None
+    except json.JSONDecodeError:
+        return ""
+    if isinstance(data, list) and data:
+        data = data[0]
+    err = data.get("error", data) if isinstance(data, dict) else None
+    if not isinstance(err, dict):
+        return ""
+    for name in ("code", "type", "status"):
+        value = err.get(name)
+        if isinstance(value, str) and value:
+            return value[:100]
+    return ""
 
 
 _SSE_LINE_BREAK = re.compile(r"\r\n|\r|\n")

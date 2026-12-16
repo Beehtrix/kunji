@@ -13,11 +13,13 @@ from typing import Any
 
 import httpx
 
+from kunji.i18n import t
 from kunji.providers.base import (
     Message,
     Provider,
     ProviderError,
     StreamEvent,
+    StructuredOutput,
     ToolCall,
     ToolSpec,
     Usage,
@@ -25,6 +27,9 @@ from kunji.providers.base import (
     parse_tool_arguments,
     token_count,
 )
+
+# Providers whose API accepts {"type": "json_object"} but not a JSON Schema.
+JSON_OBJECT_ONLY = {"deepseek"}
 
 
 class OpenAICompatProvider(Provider):
@@ -35,6 +40,20 @@ class OpenAICompatProvider(Provider):
         if self.spec.id == "openrouter":
             headers["x-title"] = "kunji"
         return headers
+
+    def verify_key(self) -> None:
+        if self.spec.id != "openrouter":
+            self.list_models()
+            return
+        # OpenRouter's /models is public and answers 200 for any key; /key needs a valid one.
+        try:
+            response = self.client.get(self._url("/key"), headers=self._headers())
+        except httpx.HTTPError as exc:
+            raise self._network_error(exc) from exc
+        if response.status_code != 200:
+            raise self._error_from_response(response)
+    def _chat_url(self, model: str) -> str:
+        return self._url("/chat/completions")
 
     def list_models(self) -> list[str]:
         try:
@@ -100,6 +119,8 @@ class OpenAICompatProvider(Provider):
         system: str,
         max_tokens: int,
         include_usage: bool,
+        structured: StructuredOutput | None = None,
+        reasoning: str = "off",
         tools: list[ToolSpec] | None = None,
     ) -> dict[str, Any]:
         msgs: list[dict[str, Any]] = [{"role": "system", "content": system}] if system else []
@@ -107,7 +128,20 @@ class OpenAICompatProvider(Provider):
             msgs += self._wire_messages(m)
         body: dict[str, Any] = {"model": model, "messages": msgs, "stream": True}
         # OpenAI's newer models require max_completion_tokens; others use max_tokens.
+        body["max_completion_tokens" if self.spec.id in ("openai", "azure") else "max_tokens"] = (
+            max_tokens
+        )
         body["max_completion_tokens" if self.spec.id == "openai" else "max_tokens"] = max_tokens
+        if structured is not None:
+            if structured.schema is None:
+                body["response_format"] = {"type": "json_object"}
+            else:
+                body["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {"name": "kunji_output", "schema": structured.schema},
+                }
+        if reasoning in ("low", "medium", "high"):
+            body["reasoning_effort"] = reasoning
         if include_usage:
             body["stream_options"] = {"include_usage": True}
         if tools:
@@ -130,14 +164,27 @@ class OpenAICompatProvider(Provider):
         messages: list[Message],
         system: str = "",
         max_tokens: int = 4096,
+        structured: StructuredOutput | None = None,
+        reasoning: str = "off",
         tools: list[ToolSpec] | None = None,
     ) -> Iterator[StreamEvent]:
+        if (
+            structured is not None
+            and structured.schema is not None
+            and self.spec.id in JSON_OBJECT_ONLY
+        ):
+            raise ProviderError(
+                t("ask.json.no_schema", provider=self.spec.name),
+                hint=t("ask.json.no_schema_hint"),
+            )
         include_usage = True
         for _attempt in range(2):
-            body = self._body(model, messages, system, max_tokens, include_usage, tools)
+            body = self._body(
+                model, messages, system, max_tokens, include_usage, structured, reasoning, tools
+            )
             try:
                 with self.client.stream(
-                    "POST", self._url("/chat/completions"), json=body, headers=self._headers()
+                    "POST", self._chat_url(model), json=body, headers=self._headers()
                 ) as response:
                     if response.status_code == 400 and include_usage:
                         response.read()
@@ -147,16 +194,35 @@ class OpenAICompatProvider(Provider):
                         raise (
                             self._tools_rejected(response)
                             if tools
-                            else self._error_from_response(response)
+                            else self._structured_refusal(response, model, structured)
                         )
                     if response.status_code == 400 and tools:
                         raise self._tools_rejected(response)
                     if response.status_code != 200:
-                        raise self._error_from_response(response)
+                        raise self._structured_refusal(response, model, structured)
                     yield from self._parse(response)
                     return
             except httpx.HTTPError as exc:
                 raise self._network_error(exc) from exc
+
+    def _structured_refusal(
+        self, response: httpx.Response, model: str, structured: StructuredOutput | None
+    ) -> ProviderError:
+        """The provider's error; a 400/422 about response_format becomes a clear 'unsupported'."""
+        err = self._error_from_response(response)
+        if structured is not None and response.status_code in (400, 422):
+            mentioned = "response_format" in response.text or "json_schema" in response.text
+            if mentioned or "schema" in err.message.lower() or "json" in err.message.lower():
+                return ProviderError(
+                    t(
+                        "ask.json.unsupported",
+                        model=f"{self.spec.id}:{model}",
+                        message=err.message,
+                    ),
+                    status=response.status_code,
+                    hint=t("ask.json.unsupported_hint"),
+                )
+        return err
 
     def _tools_rejected(self, response: httpx.Response) -> ProviderError:
         """A 400 on a request that carried `tools`: say so, since retrying without them would
@@ -190,6 +256,10 @@ class OpenAICompatProvider(Provider):
                 raise ProviderError(f"{self.spec.name}: {msg}")
             for choice in obj.get("choices") or []:
                 delta = choice.get("delta") or {}
+                # DeepSeek, Qwen and others send `reasoning_content`; OpenRouter sends `reasoning`.
+                thought = delta.get("reasoning_content") or delta.get("reasoning")
+                if thought and isinstance(thought, str):
+                    yield StreamEvent(thinking=thought)
                 text = delta.get("content")
                 if text:
                     yield StreamEvent(text=text)

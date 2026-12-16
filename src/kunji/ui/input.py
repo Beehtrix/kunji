@@ -12,10 +12,11 @@ from prompt_toolkit.completion import CompleteEvent, Completer, Completion, Path
 from prompt_toolkit.document import Document
 from prompt_toolkit.filters import is_searching
 from prompt_toolkit.formatted_text import FormattedText
-from prompt_toolkit.history import FileHistory, InMemoryHistory
+from prompt_toolkit.history import FileHistory, History, InMemoryHistory
 from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 from prompt_toolkit.styles import Style
 
+from kunji.ui import palette as command_palette
 from kunji.ui.theme import palette
 
 SLASH_COMMANDS: dict[str, str] = {
@@ -25,6 +26,7 @@ SLASH_COMMANDS: dict[str, str] = {
     "/system": "Show or set the system prompt",
     "/cost": "Cost of this session and today",
     "/tokens": "Size of this conversation and what the next message costs to send",
+    "/context": "Show which project instructions file (KUNJI.md / AGENTS.md) is loaded",
     "/file": "Attach a text file to your next message (/file clear to remove)",
     "/prompts": "List saved prompts; use one with @name <text>",
     "/tools": "Tools the model can use in this chat (/tools show: last calls)",
@@ -33,7 +35,9 @@ SLASH_COMMANDS: dict[str, str] = {
     "/edit": "Edit your last message in $EDITOR and resend it",
     "/undo": "Remove your last question and its answer (repeat to go back further)",
     "/branch": "Save this chat and continue in a new copy, keeping the original",
-    "/copy": "Copy the latest assistant response to the clipboard",
+    "/copy": "Copy the latest response or a code block to the clipboard (/copy code 2: block 2)",
+    "/think": "Set how much the model reasons: /think off|low|medium|high",
+    "/thoughts": "Show the reasoning behind the last answer",
     "/new": "Start a new conversation",
     "/clear": "Start a new conversation (alias for /new)",
     "/save": "Export the conversation as a markdown file",
@@ -115,6 +119,12 @@ class SlashCompleter(Completer):
                 if cmd.startswith(text):
                     yield Completion(cmd, start_position=-len(text), display_meta=desc)
             return
+        if text.startswith("/system @") and " " not in text[8:]:
+            arg = text[8:]
+            for name in self.prompt_names():
+                if name.startswith(arg[1:].lower()):
+                    yield Completion(f"@{name}", start_position=-len(arg))
+            return
         for prefix in ("/model ", "/retry "):
             if not text.startswith(prefix):
                 continue
@@ -122,6 +132,14 @@ class SlashCompleter(Completer):
             for ref in self.model_refs():
                 if arg.lower() in ref.lower():
                     yield Completion(ref, start_position=-len(arg))
+
+
+class PaletteRequested(Exception):
+    """Ctrl+K was pressed. `text` is what was typed so far, so it can be put back."""
+
+    def __init__(self, text: str = ""):
+        super().__init__("command palette")
+        self.text = text
 
 
 def _bindings() -> KeyBindings:
@@ -146,7 +164,26 @@ def _bindings() -> KeyBindings:
     def _newline2(event: KeyPressEvent) -> None:
         event.current_buffer.insert_text("\n")
 
+    # Ctrl+K ends this prompt; the chat loop shows the palette and then prompts again. With no
+    # real terminal (pipe, TERM=dumb) it does nothing, and /help still lists everything.
+    # Not during Ctrl+R search: there the current buffer is the search query, not the draft.
+    @kb.add("c-k", filter=~is_searching)
+    def _palette(event: KeyPressEvent) -> None:
+        if command_palette.palette_available():
+            event.app.exit(exception=PaletteRequested(event.current_buffer.text))
+
     return kb
+
+
+class _ScrubbedFileHistory(FileHistory):
+    """Prompt history on disk that passes each entry through `scrub` first (to drop secrets)."""
+
+    def __init__(self, filename: str, scrub: Callable[[str], str]) -> None:
+        super().__init__(filename)
+        self._scrub = scrub
+
+    def store_string(self, string: str) -> None:
+        super().store_string(self._scrub(string))
 
 
 def chat_prompt(
@@ -154,9 +191,15 @@ def chat_prompt(
     model_refs: Callable[[], Iterable[str]],
     toolbar: Callable[[], list[tuple[str, str]]],
     prompt_names: Callable[[], Iterable[str]] | None = None,
+    scrub: Callable[[str], str] | None = None,
 ) -> PromptSession[str]:
     try:
-        history = FileHistory(history_file) if history_file else InMemoryHistory()
+        if not history_file:
+            history: History = InMemoryHistory()
+        elif scrub:
+            history = _ScrubbedFileHistory(history_file, scrub)
+        else:
+            history = FileHistory(history_file)
     except OSError:
         history = InMemoryHistory()
     return PromptSession(

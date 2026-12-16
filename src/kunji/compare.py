@@ -19,10 +19,23 @@ from rich.text import Text
 from kunji import keystore
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config
-from kunji.engine import TurnResult, stream_turn
-from kunji.providers import Message, ProviderError, resolve_ref
+from kunji.engine import RunCap, TurnResult, stream_turn
+from kunji.errors import provider_error_card
+from kunji.i18n import t
+from kunji.providers import Message, ProviderError, ProviderSpec, resolve_ref
 from kunji.providers.registry import all_specs, expand_alias, key_for
-from kunji.ui import Column, Frame, ResponsiveTable, answer, fmt_elapsed, get_console, hint
+from kunji.ui import (
+    Column,
+    ErrorCard,
+    Frame,
+    ResponsiveTable,
+    answer,
+    fmt_elapsed,
+    get_console,
+    get_err_console,
+    hint,
+    is_plain,
+)
 
 
 @dataclass
@@ -33,6 +46,7 @@ class Lane:
     result: TurnResult | None = None
     error: str | None = None
     error_hint: str = ""
+    card: ErrorCard | None = None
 
     @property
     def done(self) -> bool:
@@ -168,7 +182,7 @@ class AnswerColumns:
         self.results = results
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
-        if options.max_width < WIDE_MIN or len(self.results) < 2:
+        if is_plain() or options.max_width < WIDE_MIN or len(self.results) < 2:
             for r in self.results:
                 yield Frame(answer(r.text), title=r.ref)
                 yield Padding(meta_line(self.cfg, r), (0, 0, 1, 2))
@@ -214,7 +228,15 @@ def default_refs(cfg: Config, limit: int = 3) -> list[str]:
     return list(dict.fromkeys(refs))[:limit]
 
 
-def collect_lanes(cfg: Config, prompt: str, refs: list[str], *, live: bool = True) -> list[Lane]:
+def _lane_sentence(lane: Lane) -> str:
+    if lane.result:
+        return t("plain.lane.done", ref=lane.ref, elapsed=fmt_elapsed(lane.result.elapsed))
+    return t("plain.lane.failed", ref=lane.ref, reason=_short_reason(lane.error or ""))
+
+
+def collect_lanes(
+    cfg: Config, prompt: str, refs: list[str], *, live: bool = True, cap: RunCap | None = None
+) -> list[Lane]:
     """Send the prompt to every model at once and wait for all of them.
 
     With `live=False` nothing is printed. Both the table output and --json use this."""
@@ -225,9 +247,12 @@ def collect_lanes(cfg: Config, prompt: str, refs: list[str], *, live: bool = Tru
 
     def work(lane: Lane) -> None:
         secret: str | None = None
+        spec: ProviderSpec | None = None
+        model: str | None = None
         try:
             spec, model = resolve_ref(cfg, lane.ref)
             secret = key_for(spec)[0]
+            extra = {} if cap is None else {"cap": cap}
             lane.result = stream_turn(
                 cfg,
                 spec,
@@ -235,25 +260,42 @@ def collect_lanes(cfg: Config, prompt: str, refs: list[str], *, live: bool = Tru
                 messages,
                 catalog=catalog,
                 on_text=lambda t: setattr(lane, "chars", lane.chars + len(t)),
+                **extra,
             )
         except ProviderError as exc:
-            lane.error = keystore.redact(exc.message, secret)
+            # `lane.error` marks the lane done, so everything else is set before it
             lane.error_hint = exc.hint
+            lane.card = provider_error_card(
+                exc, spec=spec, model=model, secret=secret, label=lane.ref
+            )
+            lane.error = keystore.redact(exc.message, secret)
         except Exception as exc:  # noqa: BLE001 - one lane failing must not break the others
             lane.error = keystore.redact(str(exc), secret) or type(exc).__name__
 
     threads = [threading.Thread(target=work, args=(lane,), daemon=True) for lane in lanes]
-    if live:
+    if live and is_plain():
+        console = get_console()
+        console.print(Text(t("plain.compare.start", count=len(lanes))))
+        for th in threads:
+            th.start()
+        announced: set[int] = set()
+        while len(announced) < len(lanes):
+            for n, lane in enumerate(lanes):
+                if lane.done and n not in announced:
+                    announced.add(n)
+                    console.print(Text(_lane_sentence(lane)))
+            time.sleep(0.05)
+    elif live:
         with Live(LanesView(lanes), console=get_console(), refresh_per_second=12, transient=False):
-            for t in threads:
-                t.start()
+            for th in threads:
+                th.start()
             while not all(lane.done for lane in lanes):
                 time.sleep(0.05)
     else:
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
     return lanes
 
 
@@ -288,20 +330,21 @@ def compare_json(prompt: str, lanes: list[Lane]) -> dict:
                 "tokens_estimated": None if r is None else r.usage.estimated,
                 "cost_usd": None if r is None else _json_number(r.cost_usd),
                 "interrupted": None if r is None else r.interrupted,
+                "capped": None if r is None else r.capped,
             }
         )
     return {"prompt": prompt, "models": models}
 
 
-def run_compare(cfg: Config, prompt: str, refs: list[str]) -> list[Lane]:
+def run_compare(cfg: Config, prompt: str, refs: list[str], cap: RunCap | None = None) -> list[Lane]:
     console = get_console()
-    lanes = collect_lanes(cfg, prompt, refs)
+    lanes = collect_lanes(cfg, prompt, refs, cap=cap)
     console.print()
 
-    for lane in lanes:
-        if lane.error_hint:
-            hint(f"  {lane.ref}: {lane.error_hint}")
-    if any(lane.error_hint for lane in lanes):
+    cards = [lane.card for lane in lanes if lane.card is not None]
+    for card in cards:
+        get_err_console().print(card)
+    if cards:
         console.print()
 
     answered = [lane.result for lane in lanes if lane.result and lane.result.text]
