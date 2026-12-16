@@ -331,6 +331,46 @@ def _run_turn(
     )
 
 
+def settle_usage(
+    catalog: Catalog,
+    spec: ProviderSpec,
+    model: str,
+    usage: Usage | None,
+    text: str,
+    system: str,
+    messages: list[Message],
+) -> tuple[Usage, float | None]:
+    """The usage to report (estimated when the provider sent none) and its price."""
+    if usage is None or usage.total == 0:
+        guess = estimate_tokens(system) + sum(m.estimated_tokens() for m in messages)
+        usage = Usage(guess, estimate_tokens(text), estimated=True)
+    cost = catalog.cost(
+        spec.id,
+        model,
+        spec.openrouter_prefix,
+        usage.input_tokens,
+        usage.output_tokens,
+        usage.cached_tokens,
+        usage.cache_write_tokens,
+    )
+    return usage, cost
+
+
+def record_usage(spec: ProviderSpec, model: str, usage: Usage, cost: float | None) -> None:
+    """Write one ledger row for one provider request."""
+    ledger.record(
+        spec.id,
+        model,
+        usage.input_tokens,
+        usage.output_tokens,
+        cost,
+        usage.estimated,
+        cached_tokens=usage.cached_tokens,
+        cache_write_tokens=usage.cache_write_tokens,
+        reasoning_tokens=usage.reasoning_tokens,
+    )
+
+
 def _no_vision(spec: ProviderSpec, model: str) -> ProviderError:
     return ProviderError(
         f"{spec.id}:{model} cannot read images.",

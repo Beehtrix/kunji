@@ -175,6 +175,7 @@ Free and local? Install [Ollama](https://ollama.com), then `kunji keys add ollam
 | `/file path` | Attach a text file or an image (PNG/JPEG/WebP/GIF) to your next message (tab completes paths) |
 | `@name text` | Use a saved prompt, e.g. `@explain this error` |
 | `/prompts` · `/history` | List saved prompts · recent chats |
+| `/tools` · `/tools show` | Tools the model may use in this chat (started with `kunji chat --tools`) · the last calls, with arguments and results |
 | `/system …` | Set the system prompt (`/system @name` uses a saved prompt) |
 | `/think off\|low\|medium\|high` · `/thoughts` | Set reasoning effort for this chat · show the reasoning behind the last answer |
 | `/retry [provider:model]` · `/new` / `/clear` · `/save [file]` | Regenerate (optionally with another model, once) · new conversation · export markdown |

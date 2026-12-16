@@ -79,11 +79,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--changelog", default=str(ROOT / "CHANGELOG.md"))
     parser.add_argument("--init", default=str(ROOT / INIT), help="file that sets __version__")
     args = parser.parse_args(argv)
-    raw = Path(args.files).read_text(encoding="utf-8") if args.files else sys.stdin.read()
+    raw = Path(args.files).read_text(encoding="utf-8") if args.files else sys.stdin.read()  # NOSONAR: local CLI reads the caller-supplied path
     labels = [x for x in args.labels.split(",") if x.strip()]
-    changelog = Path(args.changelog).read_text(encoding="utf-8")
+    changelog = Path(args.changelog).read_text(encoding="utf-8")  # NOSONAR: local CLI reads the caller-supplied path
     init = Path(args.init)
-    version = read_version(init.read_text(encoding="utf-8")) if init.is_file() else None
+    version = read_version(init.read_text(encoding="utf-8")) if init.is_file() else None  # NOSONAR: local CLI reads the caller-supplied path
     ok, message = check(raw.splitlines(), labels, changelog, version)
     print(message, file=sys.stderr if not ok else sys.stdout)
     return 0 if ok else 1

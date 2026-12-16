@@ -41,6 +41,13 @@ DEFAULTS: dict[str, Any] = {
         "motion": True,
         "plain": False,
     },
+    "tools": {
+        "enabled": False,
+        "max_steps": 8,
+        "roots": ["."],
+        "builtin": ["read_file", "list_dir"],
+        "allow_paths": [],
+    },
     "do": {"shell": "", "share_cwd": True},
     "budget": {"daily": {}},
     "keys": {"backend": "keychain"},
@@ -193,6 +200,8 @@ def validate_setting(key: str, value: Any) -> None:
         raise ConfigError(f"chat.save_thinking must be true or false (got {value!r}).")
     if key == "chat.encrypt" and not isinstance(value, bool):
         raise ConfigError(f"chat.encrypt must be true or false (got {value!r}).")
+    if key.startswith("tools."):
+        _validate_tools_setting(key, value)
     if key == "display.motion" and not isinstance(value, bool):
         raise ConfigError(f"display.motion must be true or false (got {value!r}).")
     if key == "plugins.enabled" and not isinstance(value, bool):

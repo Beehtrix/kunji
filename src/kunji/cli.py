@@ -347,6 +347,15 @@ def finish_capped(cap) -> None:
         raise typer.Exit(CAP_EXIT_CODE)
 
 
+ToolsOption = Annotated[
+    bool,
+    typer.Option(
+        "--tools",
+        help="Let the model read files here (read_file, list_dir). Each call asks you first.",
+    ),
+]
+
+
 @app.command()
 def chat(
     model: str = typer.Option(None, "--model", "-m", help="provider:model, e.g. openai:gpt-4o"),
@@ -359,6 +368,7 @@ def chat(
     system_file: SystemFileOption = None,
     max_cost: MaxCostOption = None,
     no_project: NoProjectOption = False,
+    tools: ToolsOption = False,
 ) -> None:
     """Interactive chat with streaming answers, /commands and a live cost meter."""
     from kunji import history, prompts
@@ -391,6 +401,7 @@ def chat(
         system,
         resume=record,
         no_history=no_history,
+        tools=tools,
         cap=cap,
         system_source=source,
         project=found,

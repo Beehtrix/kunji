@@ -89,7 +89,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python -m pip install --require-hashes -r requirements/build.txt
+      - run: python -m pip install --only-binary ":all:" --require-hashes -r requirements/build.txt
       - run: python -m build && python -m twine check dist/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -113,10 +113,10 @@ jobs:
         env:
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
-          python -m pip install --require-hashes -r requirements/sbom.txt
+          python -m pip install --only-binary ":all:" --require-hashes -r requirements/sbom.txt
           python -m venv --without-pip "$RUNNER_TEMP/sbom-env"
-          python -m pip --python "$RUNNER_TEMP/sbom-env/bin/python" install --require-hashes -r requirements/runtime.txt
-          python -m pip --python "$RUNNER_TEMP/sbom-env/bin/python" install --no-deps .
+          python -m pip --python "$RUNNER_TEMP/sbom-env/bin/python" install --only-binary ":all:" --require-hashes -r requirements/runtime.txt
+          python -m pip --python "$RUNNER_TEMP/sbom-env/bin/python" install --only-binary ":all:" --no-deps .
           mkdir out
           cyclonedx-py environment "$RUNNER_TEMP/sbom-env" --pyproject pyproject.toml \
             --of JSON --sv 1.6 -o "out/kunji-${VERSION}.cdx.json"
@@ -151,7 +151,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python -m pip install --require-hashes -r requirements/dev.txt && python -m pip install --no-deps -e .
+      - run: python -m pip install --only-binary ":all:" --require-hashes -r requirements/dev.txt && python -m pip install --only-binary ":all:" --no-deps -e .
       - run: pyinstaller packaging/kunji.spec --noconfirm --clean
       - name: Rename and smoke-test the binary
         shell: bash
@@ -182,7 +182,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python -m pip install --require-hashes -r requirements/dev.txt && python -m pip install --no-deps -e .
+      - run: python -m pip install --only-binary ":all:" --require-hashes -r requirements/dev.txt && python -m pip install --only-binary ":all:" --no-deps -e .
       - run: pyinstaller packaging/kunji.spec --noconfirm --clean
       - name: Rename and smoke-test the binary
         run: |

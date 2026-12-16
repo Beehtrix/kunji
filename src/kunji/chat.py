@@ -18,6 +18,7 @@ from rich.text import Text
 
 from kunji import (
     attachments,
+    chat_tools,
     checkin,
     editor,
     history,
@@ -28,6 +29,7 @@ from kunji import (
     usage,
 )
 from kunji import project as project_files
+from kunji.agent import AgentResult
 from kunji.catalog import Catalog, fmt_money, refresh_in_background
 from kunji.config import Config, cache_dir, data_dir, ensure_dir
 from kunji.constants import MAX_TOKENS
@@ -300,6 +302,7 @@ class ChatSession:
         resume: history.ChatRecord | None = None,
         from_menu: bool = False,
         no_history: bool = False,
+        tools: bool = False,
         cap: RunCap | None = None,
         system_source: str | None = None,
         project: project_files.Project | None = None,
@@ -711,7 +714,16 @@ class ChatSession:
             self.known_tokens = None
         else:
             # Reasoning tokens are billed as output but are not kept in the history.
-            kept = result.usage.output_tokens - thinking_tokens(result)
+            last = (
+                result.last_usage
+                if isinstance(result, AgentResult) and result.last_usage
+                else result.usage
+            )
+            kept = last.output_tokens - (
+                last.reasoning_tokens
+                if isinstance(result, AgentResult)
+                else thinking_tokens(result)
+            )
             self.known_tokens = min(
                 last.input_tokens + (max(0, kept) if result.text else 0), MAX_TOKENS
             )
@@ -764,6 +776,8 @@ class ChatSession:
             if index:  # the first model was checked in send(); fallbacks may have smaller windows
                 self.warn_context(spec, model)
             try:
+                if self.tool_session is not None:
+                    return chat_tools.run_turn(self, spec, model, view)
                 with stream_live(view, self.console):
                     result = stream_turn(
                         self.cfg,
@@ -846,6 +860,7 @@ class ChatSession:
         "/file": "cmd_file",
         "/history": "cmd_history",
         "/prompts": "cmd_prompts",
+        "/tools": "cmd_tools",
         "/think": "cmd_think",
         "/thoughts": "cmd_thoughts",
     }

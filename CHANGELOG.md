@@ -6,6 +6,9 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Tool loop in `kunji chat --tools`.** Read-only `read_file` and `list_dir` tools ask for approval per call, keep paths inside `tools.roots`, save tool calls and results in chat history, and add `/tools` plus a step summary. Read-only tools only; write, network and exec tools are not included.
+
 ## [0.1.5] - 2026-12-08
 
 ### Changed

@@ -43,6 +43,7 @@ __all__ = [
     "Steps",
     "Strip",
     "StreamView",
+    "ToolStep",
     "thought_summary",
     "answer",
     "code_blocks",

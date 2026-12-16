@@ -268,7 +268,12 @@ def load_message(saved: dict[str, Any], images: list[Any]) -> Message | None:
     if not (saved.get("content") or images or calls or results):
         return None
     return Message(
-        saved["role"], saved.get("content", ""), saved.get("meta"), images, calls, results
+        saved["role"],
+        saved.get("content", ""),
+        saved.get("meta"),
+        images,
+        calls=calls,
+        results=results,
     )
 
 
